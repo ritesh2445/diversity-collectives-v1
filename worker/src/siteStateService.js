@@ -480,12 +480,16 @@ async function recordSiteStateSnapshot(db, { prevState, prevVersion, newVersion,
         new Date().toISOString()
       ]
     });
-    // Prune older snapshots beyond the 30 most recent entries
+    // Prune older snapshots so the undo queue is strictly capped at 5 steps
     await db.execute({
       sql: `DELETE FROM site_state_history
-            WHERE id NOT IN (
-              SELECT id FROM site_state_history ORDER BY created_at DESC LIMIT 30
-            )`,
+            WHERE undone_at IS NULL
+              AND id NOT IN (
+                SELECT id FROM site_state_history
+                WHERE undone_at IS NULL
+                ORDER BY new_version DESC, created_at DESC
+                LIMIT 5
+              )`,
       args: []
     });
   } catch (err) {
@@ -686,6 +690,19 @@ export async function undoLastSiteStateChange(db, actorEmail = 'admin@diversityc
   }
   await ensureSiteStateTable(db);
   await ensureSiteStateHistoryTable(db);
+
+  // Cap active un-undone queue to 5 most recent entries before popping the latest one
+  await db.execute({
+    sql: `DELETE FROM site_state_history
+          WHERE undone_at IS NULL
+            AND id NOT IN (
+              SELECT id FROM site_state_history
+              WHERE undone_at IS NULL
+              ORDER BY new_version DESC, created_at DESC
+              LIMIT 5
+            )`,
+    args: []
+  });
 
   // Only allow undoing within the 5 most recent un-undone changes
   const histRes = await db.execute({
