@@ -46,47 +46,29 @@ export default function Gallery() {
     canonicalPath: '/gallery'
   });
 
-  const [photos, setPhotos] = useState(() => cmsStore.getGallery());
-  const liveGalleryLoadedRef = useRef(false);
-  
+  const normalizeGalleryPhotos = (list) => (
+    (Array.isArray(list) ? list : []).map((p) => {
+      const firstArrImg = Array.isArray(p?.images) ? p.images.find(Boolean) : '';
+      const localUrl = p?.image_url && String(p.image_url).startsWith('/') ? p.image_url : null;
+      const primaryUrl = p?.image || firstArrImg || localUrl || p?.cdn_url || p?.image_url || '/images/community-gathering.jpg';
+      return {
+        ...p,
+        image: primaryUrl,
+        fallbackImage: localUrl || '/images/community-gathering.jpg'
+      };
+    })
+  );
+
+  const [photos, setPhotos] = useState(() => normalizeGalleryPhotos(cmsStore.getGallery()));
+
   useEffect(() => {
+    setPhotos(normalizeGalleryPhotos(cmsStore.getGallery()));
     const unsubscribe = cmsStore.subscribe((data) => {
-      if (!liveGalleryLoadedRef.current && data?.gallery) setPhotos(data.gallery);
+      if (Array.isArray(data?.gallery)) {
+        setPhotos(normalizeGalleryPhotos(data.gallery));
+      }
     });
     return unsubscribe;
-  }, []);
-
-  // Fetch live photos from GitHub + jsDelivr CDN Gallery API
-  useEffect(() => {
-    let isMounted = true;
-    const fetchLiveGallery = async () => {
-      try {
-        const apiBase = typeof window !== 'undefined' && window.location.origin
-          ? (import.meta.env?.VITE_API_URL || import.meta.env?.VITE_API_BASE_URL || 'https://dcvc-api.diversity-collective-vc.workers.dev/api')
-          : 'https://dcvc-api.diversity-collective-vc.workers.dev/api';
-        const res = await fetch(`${apiBase}/gallery`);
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted && data.success && Array.isArray(data.photos)) {
-            const liveMapped = data.photos.map((p) => {
-              const localUrl = p.image_url && p.image_url.startsWith('/') ? p.image_url : null;
-              const primaryUrl = localUrl || p.cdn_url || p.image_url || p.image || '/images/community-gathering.jpg';
-              return {
-                ...p,
-                image: primaryUrl,
-                fallbackImage: localUrl || '/images/community-gathering.jpg'
-              };
-            });
-            liveGalleryLoadedRef.current = true;
-            setPhotos(liveMapped);
-          }
-        }
-      } catch (err) {
-        console.warn('Live gallery fetch fallback to store:', err);
-      }
-    };
-    fetchLiveGallery();
-    return () => { isMounted = false; };
   }, []);
 
   const handleGalleryImgError = (e, photo) => {
@@ -158,9 +140,15 @@ export default function Gallery() {
 
   const carouselPhotos = photos;
 
+  useEffect(() => {
+    if (carouselPhotos.length > 0 && carouselIndex >= carouselPhotos.length) {
+      setCarouselIndex(0);
+    }
+  }, [carouselPhotos.length, carouselIndex]);
+
   // Auto-advance 3D Carousel every 4.5 seconds unless user is hovering
   useEffect(() => {
-    if (isHovered || expandedPhoto) return;
+    if (isHovered || expandedPhoto || carouselPhotos.length === 0) return;
     const interval = setInterval(() => {
       setCarouselIndex((prev) => (prev + 1) % carouselPhotos.length);
     }, 4500);
@@ -177,13 +165,14 @@ export default function Gallery() {
       if (selectedPhotoIndex !== null) {
         if (e.key === 'Escape') {
           setSelectedPhotoIndex(null);
-        } else if (e.key === 'ArrowRight') {
+        } else if (e.key === 'ArrowRight' && filteredPhotos.length > 0) {
           setSelectedPhotoIndex((prev) => (prev + 1) % filteredPhotos.length);
-        } else if (e.key === 'ArrowLeft') {
+        } else if (e.key === 'ArrowLeft' && filteredPhotos.length > 0) {
           setSelectedPhotoIndex((prev) => (prev - 1 + filteredPhotos.length) % filteredPhotos.length);
         }
         return;
       }
+      if (carouselPhotos.length === 0) return;
       if (e.key === 'ArrowRight') {
         setCarouselIndex((prev) => (prev + 1) % carouselPhotos.length);
       } else if (e.key === 'ArrowLeft') {
@@ -311,13 +300,14 @@ export default function Gallery() {
           {/* Navigation Controls & Slide Counter */}
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold text-slate-500 font-mono">
-              {String(carouselIndex + 1).padStart(2, '0')} / {String(carouselPhotos.length).padStart(2, '0')}
+              {carouselPhotos.length > 0 ? String(carouselIndex + 1).padStart(2, '0') : '00'} / {String(carouselPhotos.length).padStart(2, '0')}
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setCarouselIndex((prev) => (prev - 1 + carouselPhotos.length) % carouselPhotos.length)}
-                className="w-10 h-10 rounded-full bg-white hover:bg-purple-50 text-slate-800 hover:text-[#5A1E65] border border-slate-200/90 shadow-sm flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                disabled={carouselPhotos.length === 0}
+                onClick={() => carouselPhotos.length > 0 && setCarouselIndex((prev) => (prev - 1 + carouselPhotos.length) % carouselPhotos.length)}
+                className="w-10 h-10 rounded-full bg-white hover:bg-purple-50 text-slate-800 hover:text-[#5A1E65] border border-slate-200/90 shadow-sm flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-40"
                 title="Previous Spotlight (Left Arrow)"
                 aria-label="Previous Slide"
               >
@@ -325,8 +315,9 @@ export default function Gallery() {
               </button>
               <button
                 type="button"
-                onClick={() => setCarouselIndex((prev) => (prev + 1) % carouselPhotos.length)}
-                className="w-10 h-10 rounded-full bg-white hover:bg-purple-50 text-slate-800 hover:text-[#5A1E65] border border-slate-200/90 shadow-sm flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                disabled={carouselPhotos.length === 0}
+                onClick={() => carouselPhotos.length > 0 && setCarouselIndex((prev) => (prev + 1) % carouselPhotos.length)}
+                className="w-10 h-10 rounded-full bg-white hover:bg-purple-50 text-slate-800 hover:text-[#5A1E65] border border-slate-200/90 shadow-sm flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-40"
                 title="Next Spotlight (Right Arrow)"
                 aria-label="Next Slide"
               >
