@@ -46,36 +46,28 @@ export default function Gallery() {
     canonicalPath: '/gallery'
   });
 
-  const normalizeGalleryPhotos = (list) => (
-    (Array.isArray(list) ? list : []).map((p) => {
-      const firstArrImg = Array.isArray(p?.images) ? p.images.find(Boolean) : '';
-      const localUrl = p?.image_url && String(p.image_url).startsWith('/') ? p.image_url : null;
-      const primaryUrl = p?.image || firstArrImg || localUrl || p?.cdn_url || p?.image_url || '/images/community-gathering.jpg';
-      return {
-        ...p,
-        image: primaryUrl,
-        fallbackImage: localUrl || '/images/community-gathering.jpg'
-      };
-    })
-  );
-
-  const [photos, setPhotos] = useState(() => normalizeGalleryPhotos(cmsStore.getGallery()));
+  const [photos, setPhotos] = useState(() => cmsStore.getGallery());
 
   useEffect(() => {
-    setPhotos(normalizeGalleryPhotos(cmsStore.getGallery()));
-    const unsubscribe = cmsStore.subscribe((data) => {
-      if (Array.isArray(data?.gallery)) {
-        setPhotos(normalizeGalleryPhotos(data.gallery));
-      }
+    setPhotos(cmsStore.getGallery());
+    const unsubscribe = cmsStore.subscribe(() => {
+      setPhotos(cmsStore.getGallery());
     });
+    cmsStore.syncGalleryFromApi({ broadcast: false });
     return unsubscribe;
   }, []);
 
   const handleGalleryImgError = (e, photo) => {
     const img = e.currentTarget;
-    if (img.dataset.fallbackApplied === 'true') return;
-    img.dataset.fallbackApplied = 'true';
-    img.src = photo?.fallbackImage || '/images/community-gathering.jpg';
+    if (img.dataset.fallbackStage === 'done') return;
+    const fallback = photo?.fallbackImage;
+    if (!img.dataset.fallbackStage && fallback && img.getAttribute('src') !== fallback) {
+      img.dataset.fallbackStage = 'tried';
+      img.src = fallback;
+      return;
+    }
+    img.dataset.fallbackStage = 'done';
+    img.src = '/images/community-gathering.jpg';
   };
 
   // Search Params & Social Deep Link Handling (?photo=<id>)

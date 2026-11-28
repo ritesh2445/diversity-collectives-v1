@@ -209,6 +209,9 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     window.addEventListener(SYNC_EVENTS.CMS_CHANGED, onCmsUpdate);
     window.addEventListener('dcvc-admin-cms-subtab', onSubTabNav);
     window.addEventListener('dcvc-admin-create-podcast', onCreatePodcast);
+    cmsStore.syncGalleryFromApi({ broadcast: false }).then(() => {
+      setCmsData({ ...getLiveCmsData() });
+    });
     return () => {
       window.removeEventListener(SYNC_EVENTS.CMS_CHANGED, onCmsUpdate);
       window.removeEventListener('dcvc-admin-cms-subtab', onSubTabNav);
@@ -3649,12 +3652,19 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   <div className="space-y-2.5">
                     <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-slate-900 relative">
                       <img 
-                        src={photo.image} 
+                        src={photo.image || photo.cdn_url || photo.image_url || '/images/community-gathering.jpg'} 
                         alt={photo.title} 
                         className="w-full h-full object-cover" 
                         onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = '/images/community-gathering.jpg';
+                          const img = e.currentTarget;
+                          const fallback = photo.fallbackImage || (photo.image_url !== img.getAttribute('src') ? photo.image_url : '');
+                          if (!img.dataset.fallbackStage && fallback) {
+                            img.dataset.fallbackStage = 'tried';
+                            img.src = fallback;
+                            return;
+                          }
+                          img.onerror = null;
+                          img.src = '/images/community-gathering.jpg';
                         }}
                       />
                       <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-slate-950/80 text-white text-[10px] font-bold">
@@ -6233,7 +6243,6 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                     <label className="block text-xs font-bold text-slate-700 mb-1">Description</label>
                     <textarea
                       rows={2}
-                      required
                       value={formData.description || ''}
                       onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                       className="w-full px-3 py-2 border rounded-xl text-xs"

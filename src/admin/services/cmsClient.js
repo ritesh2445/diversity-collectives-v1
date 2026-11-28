@@ -175,6 +175,16 @@ export function saveCmsGalleryPhoto(photo) {
 export function deleteCmsGalleryPhoto(id) {
   const list = cmsStore.deleteGalleryPhoto(id);
   publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
+  if (id && typeof fetch === 'function') {
+    const token = getStoredToken();
+    fetch(`${ADMIN_API_BASE}/admin/gallery/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      }
+    }).catch(() => {});
+  }
   return list;
 }
 

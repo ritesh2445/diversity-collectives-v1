@@ -789,6 +789,7 @@ export const INITIAL_CMS_DATA = {
   businesses: businessDirectorySeed || [],
   customKnowledge: [],
   gallery: galleryPhotos || [],
+  deletedGallery: [],
   memoryLane: memoryLaneMilestones || [],
   podcasts: podcastsSeed || [],
   deletedPodcasts: [],
@@ -1423,7 +1424,10 @@ class CmsStoreEngine {
         deletedResources: parsed.deletedResources || [],
         staff: mergeStaffWithDefaults(parsed.staff, INITIAL_CMS_DATA.staff, parsed.deletedStaff || []),
         deletedStaff: parsed.deletedStaff || [],
-        gallery: parsed.gallery || INITIAL_CMS_DATA.gallery,
+        gallery: (Array.isArray(parsed.gallery)
+          ? parsed.gallery.filter(g => !(parsed.deletedGallery || []).includes(g?.id))
+          : INITIAL_CMS_DATA.gallery),
+        deletedGallery: parsed.deletedGallery || [],
         memoryLane: parsed.memoryLane || INITIAL_CMS_DATA.memoryLane,
         podcasts: mergePodcastsWithDefaults(parsed.podcasts, INITIAL_CMS_DATA.podcasts, parsed.deletedPodcasts || []),
         deletedPodcasts: parsed.deletedPodcasts || [],
@@ -1461,6 +1465,7 @@ class CmsStoreEngine {
       deletedNews: Array.from(new Set([...(this.data?.deletedNews || []), ...(data.deletedNews || [])])),
       deletedResources: Array.from(new Set([...(this.data?.deletedResources || []), ...(data.deletedResources || [])])),
       deletedCommunityGroups: Array.from(new Set([...(this.data?.deletedCommunityGroups || []), ...(data.deletedCommunityGroups || [])])),
+      deletedGallery: Array.from(new Set([...(this.data?.deletedGallery || []), ...(data.deletedGallery || [])])),
       sponsorshipPageContent: {
         ...DEFAULT_SPONSORSHIP_PAGE_CONTENT,
         ...(data.sponsorshipPageContent || this.data?.sponsorshipPageContent || {})
@@ -2285,32 +2290,98 @@ class CmsStoreEngine {
   }
 
   // --------------------------------------------------------------------------
-  // Gallery Photos CRUD
+  // Gallery Photos CRUD & Photo Gallery API Unification
   // --------------------------------------------------------------------------
+  normalizeGalleryPhoto(photo) {
+    if (!photo || typeof photo !== 'object') return null;
+    const firstArr = Array.isArray(photo.images) ? photo.images.find(Boolean) : '';
+    const localUrl = photo.image_url && String(photo.image_url).startsWith('/') ? photo.image_url : null;
+    const primaryUrl = photo.image || firstArr || localUrl || photo.cdn_url || photo.image_url || '/images/community-gathering.jpg';
+    const images = Array.isArray(photo.images) && photo.images.filter(Boolean).length > 0
+      ? photo.images.filter(Boolean)
+      : [primaryUrl];
+    const fallback = (photo.image_url && photo.image_url !== primaryUrl)
+      ? photo.image_url
+      : (localUrl || '/images/community-gathering.jpg');
+    return {
+      ...photo,
+      id: photo.id || `gal-${Date.now()}`,
+      title: photo.title || 'Community Photo',
+      category: photo.category || 'Festivals & Pride',
+      year: photo.year || '2026',
+      image: primaryUrl,
+      images,
+      description: photo.description || '',
+      quote: photo.quote || '',
+      fallbackImage: photo.fallbackImage || fallback
+    };
+  }
+
   getGallery() {
-    return this.data.gallery;
+    const deletedSet = new Set(this.data.deletedGallery || []);
+    return (this.data.gallery || [])
+      .filter((g) => g && !deletedSet.has(g.id))
+      .map((g) => this.normalizeGalleryPhoto(g))
+      .filter(Boolean);
   }
 
   saveGalleryPhoto(photo) {
-    const existing = [...this.data.gallery];
-    const index = existing.findIndex(g => g.id === photo.id);
+    const normalized = this.normalizeGalleryPhoto(photo);
+    if (!normalized) return this.getGallery();
+    const existing = [...(this.data.gallery || [])];
+    const index = existing.findIndex(g => g.id === normalized.id);
     if (index >= 0) {
-      existing[index] = { ...existing[index], ...photo };
+      existing[index] = { ...existing[index], ...normalized };
     } else {
-      const newPhoto = {
-        ...photo,
-        id: photo.id || `gal-${Date.now()}`
-      };
-      existing.unshift(newPhoto);
+      existing.unshift(normalized);
     }
-    this.saveData({ ...this.data, gallery: existing });
-    return existing;
+    const deletedGallery = (this.data.deletedGallery || []).filter(id => id !== normalized.id);
+    this.saveData({ ...this.data, gallery: existing, deletedGallery });
+    return this.getGallery();
   }
 
   deleteGalleryPhoto(photoId) {
-    const existing = this.data.gallery.filter(g => g.id !== photoId);
-    this.saveData({ ...this.data, gallery: existing });
-    return existing;
+    const existing = (this.data.gallery || []).filter(g => g.id !== photoId);
+    const deletedGallery = Array.from(new Set([...(this.data.deletedGallery || []), photoId].filter(Boolean)));
+    this.saveData({ ...this.data, gallery: existing, deletedGallery });
+    return this.getGallery();
+  }
+
+  mergePhotoGalleryApiPhotos(apiPhotos = [], { broadcast = false } = {}) {
+    if (!Array.isArray(apiPhotos) || apiPhotos.length === 0) return this.getGallery();
+    const deletedSet = new Set(this.data.deletedGallery || []);
+    const existing = [...(this.data.gallery || [])];
+    const existingIds = new Set(existing.map(g => g?.id).filter(Boolean));
+    const additions = [];
+    for (const raw of apiPhotos) {
+      const normalized = this.normalizeGalleryPhoto(raw);
+      if (!normalized || deletedSet.has(normalized.id) || existingIds.has(normalized.id)) continue;
+      existingIds.add(normalized.id);
+      additions.push(normalized);
+    }
+    if (additions.length === 0) return this.getGallery();
+    const nextGallery = [...additions, ...existing];
+    this.saveData({ ...this.data, gallery: nextGallery }, { broadcast });
+    return this.getGallery();
+  }
+
+  async syncGalleryFromApi({ broadcast = false } = {}) {
+    if (typeof fetch !== 'function') return this.getGallery();
+    try {
+      const apiBase = (typeof window !== 'undefined' && import.meta?.env?.VITE_API_URL)
+        || (typeof window !== 'undefined' && import.meta?.env?.VITE_API_BASE_URL)
+        || 'https://dcvc-api.diversity-collective-vc.workers.dev/api';
+      const res = await fetch(`${apiBase}/gallery`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.photos)) {
+          return this.mergePhotoGalleryApiPhotos(data.photos, { broadcast });
+        }
+      }
+    } catch (err) {
+      console.warn('[CMS Store] Gallery API sync notice:', err);
+    }
+    return this.getGallery();
   }
 
   // --------------------------------------------------------------------------

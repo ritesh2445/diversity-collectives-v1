@@ -1128,6 +1128,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         const data = await res.json();
         if (Array.isArray(data.photos) && data.photos.length > 0) {
           setGalleryPhotos(data.photos);
+          cmsStore.mergePhotoGalleryApiPhotos(data.photos, { broadcast: false });
           setGalleryLoading(false);
           return;
         }
@@ -1213,9 +1214,10 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       const data = await res.json();
 
       if (data.success && data.photo) {
+        cmsStore.saveGalleryPhoto(data.photo);
         setGalleryActionStatus({
           success: true,
-          message: data.message || `Photo "${uploadTitle}" uploaded and live on CDN!`
+          message: data.message || `Photo "${uploadTitle}" uploaded and live on CDN & Community Gallery!`
         });
         setShowUploadModal(false);
         setUploadTitle('');
@@ -1281,6 +1283,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         headers: buildAuthHeaders()
       });
       if (res.ok) {
+        cmsStore.deleteGalleryPhoto(id);
         setGalleryActionStatus({
           success: true,
           message: `Photo "${title}" removed from repository.`

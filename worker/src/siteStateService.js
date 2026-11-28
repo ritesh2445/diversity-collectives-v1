@@ -273,6 +273,7 @@ const CMS_ALLOWED_KEYS = new Set([
   'resources',
   'staff',
   'gallery',
+  'deletedGallery',
   'memoryLane',
   'settings',
   'trainings',
