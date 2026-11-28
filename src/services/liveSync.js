@@ -354,6 +354,12 @@ export function applySiteStatePayload(state, { broadcast = false } = {}) {
     ]));
     const deletedEventsSet = new Set(deletedEventsList.map(x => String(x).toLowerCase().trim()));
 
+    const deletedGalleryList = Array.from(new Set([
+      ...(existing.deletedGallery || []),
+      ...(Array.isArray(state.cmsData.deletedGallery) ? state.cmsData.deletedGallery : [])
+    ]));
+    const deletedGallerySet = new Set(deletedGalleryList.map(x => String(x).toLowerCase().trim()));
+
     const mergedCms = {
       ...existing,
       ...state.cmsData,
@@ -389,6 +395,11 @@ export function applySiteStatePayload(state, { broadcast = false } = {}) {
         return (!id || !deletedCommunityGroupsSet.has(id)) && (!slug || !deletedCommunityGroupsSet.has(slug));
       }),
       deletedCommunityGroups: deletedCommunityGroupsList,
+      gallery: (Array.isArray(state.cmsData.gallery) ? state.cmsData.gallery : (existing.gallery || [])).filter(g => {
+        const id = g?.id ? String(g.id).toLowerCase().trim() : '';
+        return !id || !deletedGallerySet.has(id);
+      }),
+      deletedGallery: deletedGalleryList,
       deletedEvents: deletedEventsList,
       businesses: Array.isArray(state.cmsData.businesses) ? state.cmsData.businesses : (existing.businesses || []),
       weeklySchedule: Array.isArray(state.cmsData.weeklySchedule) ? state.cmsData.weeklySchedule : (existing.weeklySchedule || []),

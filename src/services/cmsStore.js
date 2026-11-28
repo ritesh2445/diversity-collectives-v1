@@ -1452,6 +1452,16 @@ class CmsStoreEngine {
     const mergedDeletedEvents = Array.isArray(data.deletedEvents)
       ? Array.from(new Set(data.deletedEvents))
       : Array.from(new Set(this.data?.deletedEvents || []));
+    const mergedDeletedGallery = Array.from(new Set([...(this.data?.deletedGallery || []), ...(data.deletedGallery || [])]));
+    const deletedGallerySet = new Set(mergedDeletedGallery);
+    const rawGallery = Array.isArray(data.gallery) ? data.gallery : (this.data?.gallery || INITIAL_CMS_DATA.gallery || []);
+    const filteredGallery = rawGallery.filter(g => g && !deletedGallerySet.has(g.id));
+    const existingGalleryIds = new Set(filteredGallery.map(g => g.id).filter(Boolean));
+    const cachedApiAdditions = (this.cachedApiGalleryPhotos || []).filter(
+      p => p && p.id && !deletedGallerySet.has(p.id) && !existingGalleryIds.has(p.id)
+    );
+    const mergedGallery = cachedApiAdditions.length > 0 ? [...cachedApiAdditions, ...filteredGallery] : filteredGallery;
+
     const cleanData = {
       ...data,
       programs: mergeProgramsWithDefaults(data.programs || this.data?.programs, INITIAL_CMS_DATA.programs, data.deletedPrograms || this.data?.deletedPrograms || []),
@@ -1465,7 +1475,8 @@ class CmsStoreEngine {
       deletedNews: Array.from(new Set([...(this.data?.deletedNews || []), ...(data.deletedNews || [])])),
       deletedResources: Array.from(new Set([...(this.data?.deletedResources || []), ...(data.deletedResources || [])])),
       deletedCommunityGroups: Array.from(new Set([...(this.data?.deletedCommunityGroups || []), ...(data.deletedCommunityGroups || [])])),
-      deletedGallery: Array.from(new Set([...(this.data?.deletedGallery || []), ...(data.deletedGallery || [])])),
+      gallery: mergedGallery,
+      deletedGallery: mergedDeletedGallery,
       sponsorshipPageContent: {
         ...DEFAULT_SPONSORSHIP_PAGE_CONTENT,
         ...(data.sponsorshipPageContent || this.data?.sponsorshipPageContent || {})
@@ -2341,6 +2352,7 @@ class CmsStoreEngine {
   }
 
   deleteGalleryPhoto(photoId) {
+    this.cachedApiGalleryPhotos = (this.cachedApiGalleryPhotos || []).filter(g => g.id !== photoId);
     const existing = (this.data.gallery || []).filter(g => g.id !== photoId);
     const deletedGallery = Array.from(new Set([...(this.data.deletedGallery || []), photoId].filter(Boolean)));
     this.saveData({ ...this.data, gallery: existing, deletedGallery });
@@ -2349,13 +2361,16 @@ class CmsStoreEngine {
 
   mergePhotoGalleryApiPhotos(apiPhotos = [], { broadcast = false } = {}) {
     if (!Array.isArray(apiPhotos) || apiPhotos.length === 0) return this.getGallery();
+    const normalizedList = apiPhotos
+      .map((raw) => this.normalizeGalleryPhoto(raw))
+      .filter(Boolean);
+    this.cachedApiGalleryPhotos = normalizedList;
     const deletedSet = new Set(this.data.deletedGallery || []);
     const existing = [...(this.data.gallery || [])];
     const existingIds = new Set(existing.map(g => g?.id).filter(Boolean));
     const additions = [];
-    for (const raw of apiPhotos) {
-      const normalized = this.normalizeGalleryPhoto(raw);
-      if (!normalized || deletedSet.has(normalized.id) || existingIds.has(normalized.id)) continue;
+    for (const normalized of normalizedList) {
+      if (deletedSet.has(normalized.id) || existingIds.has(normalized.id)) continue;
       existingIds.add(normalized.id);
       additions.push(normalized);
     }
