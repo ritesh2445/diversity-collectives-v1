@@ -488,17 +488,21 @@ export default function MultiImagePicker({
             </div>
 
             <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-3 p-1">
-              {DCVC_IMAGE_LIBRARY.map((item) => (
+              {DCVC_IMAGE_LIBRARY.map((item) => {
+                const imgUrl = item.path || item.url;
+                const imgTitle = item.name || item.title;
+                const imgDesc = item.desc || item.category || imgUrl;
+                return (
                 <button
-                  key={item.url}
+                  key={item.id || imgUrl}
                   type="button"
-                  onClick={() => handleSelectFromLibrary(item.url)}
+                  onClick={() => handleSelectFromLibrary(imgUrl)}
                   className="group rounded-xl border border-slate-200 hover:border-[#5A1E65] overflow-hidden bg-slate-50 text-left transition-all hover:shadow-md cursor-pointer flex flex-col"
                 >
                   <div className="aspect-[16/10] bg-slate-900 overflow-hidden relative">
                     <img
-                      src={item.url}
-                      alt={item.title}
+                      src={imgUrl}
+                      alt={imgTitle}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
                     <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[9px] font-bold">
@@ -506,11 +510,12 @@ export default function MultiImagePicker({
                     </span>
                   </div>
                   <div className="p-2">
-                    <div className="text-xs font-bold text-slate-900 truncate">{item.title}</div>
-                    <div className="text-[10px] text-slate-500 truncate">{item.desc}</div>
+                    <div className="text-xs font-bold text-slate-900 truncate">{imgTitle}</div>
+                    <div className="text-[10px] text-slate-500 truncate">{imgDesc}</div>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
 
             <div className="flex justify-end pt-2 border-t">
