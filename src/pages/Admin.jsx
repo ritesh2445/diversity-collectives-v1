@@ -345,6 +345,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     window.location.hostname.endsWith('.workers.dev')
   );
   const [turnstileToken, setTurnstileToken] = useState(() => isPreviewHost ? 'cf-preview-bypass-token' : '');
+  const [otpTurnstileNonce, setOtpTurnstileNonce] = useState(0);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [auth0Exchanging, setAuth0Exchanging] = useState(false);
@@ -1379,10 +1380,14 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       setAuthError('Please enter a valid staff email address.');
       return;
     }
+    const effectiveTurnstile = turnstileToken || (isPreviewHost ? 'cf-preview-bypass-token' : '');
+    if (!effectiveTurnstile) {
+      setAuthError('Please complete the Cloudflare security verification before requesting a passcode.');
+      return;
+    }
     setOtpLoading(true);
     setAuthError('');
     try {
-      const effectiveTurnstile = turnstileToken || (isPreviewHost ? 'cf-preview-bypass-token' : '');
       const res = await fetch(`${API_BASE_URL}/admin/auth/otp/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1404,6 +1409,10 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       setAuthError('Network error connecting to verification service. Please retry.');
     } finally {
       setOtpLoading(false);
+      if (!isPreviewHost) {
+        setTurnstileToken('');
+        setOtpTurnstileNonce((n) => n + 1);
+      }
     }
   };
 
@@ -3203,7 +3212,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
           <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-2xl">
             <button
               type="button"
-              onClick={() => { setAuthMode('otp'); setAuthError(''); }}
+              onClick={() => { setAuthMode('otp'); setAuthError(''); if (!isPreviewHost) { setTurnstileToken(''); setOtpTurnstileNonce((n) => n + 1); } }}
               className={`py-2 px-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 authMode === 'otp'
                   ? 'bg-white text-[#5A1E65] shadow-xs'
@@ -3232,7 +3241,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
             </button>
             <button
               type="button"
-              onClick={() => { setAuthMode('password'); setAuthError(''); }}
+              onClick={() => { setAuthMode('password'); setAuthError(''); if (!isPreviewHost) setTurnstileToken(''); }}
               className={`py-2 px-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 authMode === 'password'
                   ? 'bg-white text-[#5A1E65] shadow-xs'
@@ -3295,6 +3304,17 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                     </p>
                   </div>
 
+                  {/* Cloudflare Turnstile Verification */}
+                  <div className="py-1 flex justify-center">
+                    <TurnstileWidget
+                      key={`otp-turnstile-${otpTurnstileNonce}`}
+                      onVerify={setTurnstileToken}
+                      onExpire={() => setTurnstileToken('')}
+                      theme="light"
+                      size="flexible"
+                    />
+                  </div>
+
                   <button
                     type="submit"
                     disabled={otpLoading}
@@ -3355,6 +3375,16 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                       </>
                     )}
                   </button>
+
+                  <div className="py-1 flex justify-center">
+                    <TurnstileWidget
+                      key={`otp-resend-turnstile-${otpTurnstileNonce}`}
+                      onVerify={setTurnstileToken}
+                      onExpire={() => setTurnstileToken('')}
+                      theme="light"
+                      size="flexible"
+                    />
+                  </div>
 
                   <div className="flex items-center justify-between text-xs pt-1">
                     <button
