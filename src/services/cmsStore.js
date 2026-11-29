@@ -1726,13 +1726,56 @@ class CmsStoreEngine {
   // --------------------------------------------------------------------------
   // Events CRUD
   // --------------------------------------------------------------------------
-  getEvents() {
-    return mergeEventsWithDefaults(this.data.events, INITIAL_CMS_DATA.events, this.data.deletedEvents || []);
+  getEvents({ includeUnpublished = false } = {}) {
+    const merged = mergeEventsWithDefaults(this.data.events, INITIAL_CMS_DATA.events, this.data.deletedEvents || []);
+    const sanitized = merged.map((evt) => {
+      const isAidsWalk = evt.id === 'historical-mini-aids-walk-2026' || evt.id === 'aids-walk-ventura' || evt.slug === 'mini-aids-walk-ventura-2026';
+      if (isAidsWalk && (evt.image === '/images/botanical-flyer.jpg' || evt.hideImage)) {
+        const filteredImages = Array.isArray(evt.images)
+          ? evt.images.filter((img) => img && !img.includes('botanical-flyer.jpg'))
+          : [];
+        return {
+          ...evt,
+          image: evt.image === '/images/botanical-flyer.jpg' ? '' : (evt.image || ''),
+          images: filteredImages,
+          hideImage: true
+        };
+      }
+      return evt;
+    });
+    if (includeUnpublished) return sanitized;
+    return sanitized.filter((evt) => evt.status !== 'draft' && evt.published !== false);
+  }
+
+  generateUniqueEventSlug(titleOrSlug, excludeId = null) {
+    const base = String(titleOrSlug || 'event')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') || 'event';
+    const existing = this.getEvents({ includeUnpublished: true });
+    const sigFallbackSlugs = (annualSignatureEvents || []).map((s) => s.slug || s.id).filter(Boolean);
+    const taken = new Set(
+      [
+        ...existing
+          .filter((e) => !excludeId || (e.id !== excludeId && e.slug !== excludeId))
+          .map((e) => (e.slug || '').toLowerCase().trim()),
+        ...sigFallbackSlugs
+          .filter((s) => !excludeId || s.toLowerCase().trim() !== String(excludeId).toLowerCase().trim())
+          .map((s) => s.toLowerCase().trim())
+      ].filter(Boolean)
+    );
+    if (!taken.has(base)) return base;
+    let counter = 2;
+    while (taken.has(`${base}-${counter}`)) {
+      counter += 1;
+    }
+    return `${base}-${counter}`;
   }
 
   saveEvent(event) {
     if (!event || typeof event !== 'object') return this.getEvents();
-    const existing = this.getEvents();
+    const existing = this.getEvents({ includeUnpublished: true });
     const targetId = event.originalId || event.id;
     const targetSlug = event.originalSlug || event.slug;
     const cleanTitle = (event.title || '').trim().toLowerCase();
@@ -1749,14 +1792,29 @@ class CmsStoreEngine {
     let savedEvent;
     if (index >= 0) {
       const { originalId, originalSlug, ...cleanEvent } = event;
-      savedEvent = normalizeCmsEvent({ ...existing[index], ...cleanEvent });
+      const current = existing[index];
+      const nextStatus = cleanEvent.status || (cleanEvent.published === false ? 'draft' : current.status || 'published');
+      const requestedSlug = (cleanEvent.slug || current.slug || cleanEvent.title || 'event').trim();
+      const uniqueSlug = this.generateUniqueEventSlug(requestedSlug, current.id || current.slug);
+      savedEvent = normalizeCmsEvent({
+        ...current,
+        ...cleanEvent,
+        slug: uniqueSlug,
+        status: nextStatus,
+        published: nextStatus !== 'draft'
+      });
       existing[index] = savedEvent;
     } else {
       const { originalId, originalSlug, ...cleanEvent } = event;
+      const nextId = cleanEvent.id || `evt-${Date.now()}`;
+      const nextStatus = cleanEvent.status || (cleanEvent.published === false ? 'draft' : 'published');
+      const uniqueSlug = this.generateUniqueEventSlug(cleanEvent.slug || cleanEvent.title || 'event', nextId);
       savedEvent = normalizeCmsEvent({
         ...cleanEvent,
-        id: cleanEvent.id || `evt-${Date.now()}`,
-        slug: cleanEvent.slug || (cleanEvent.title || 'event').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+        id: nextId,
+        slug: uniqueSlug,
+        status: nextStatus,
+        published: nextStatus !== 'draft'
       });
       existing.unshift(savedEvent);
     }
@@ -1782,7 +1840,7 @@ class CmsStoreEngine {
   }
 
   toggleEventCancellation(eventId, cancellationNotice = '') {
-    const existing = this.getEvents().map(evt => {
+    const existing = this.getEvents({ includeUnpublished: true }).map(evt => {
       if (evt.id === eventId || evt.slug === eventId) {
         const nextCancelled = !evt.isCancelled;
         return {
@@ -1793,16 +1851,8 @@ class CmsStoreEngine {
       }
       return evt;
     });
-    const savedKeys = new Set(
-      [savedEvent.id, savedEvent.slug, cleanTitle]
-        .filter(Boolean)
-        .map(x => String(x).trim().toLowerCase())
-    );
-    const nextDeletedEvents = (this.data?.deletedEvents || []).filter(
-      d => !savedKeys.has(String(d).trim().toLowerCase())
-    );
 
-    this.saveData({ ...this.data, events: existing, deletedEvents: nextDeletedEvents });
+    this.saveData({ ...this.data, events: existing });
     return existing;
   }
 
@@ -1810,28 +1860,57 @@ class CmsStoreEngine {
     return Array.isArray(this.data?.deletedEvents) ? this.data.deletedEvents : [];
   }
 
-  getSignatureEvents() {
+  getSignatureEvents({ includeUnpublished = false } = {}) {
     const deletedSet = new Set(this.getDeletedEvents().map(d => String(d).trim().toLowerCase()));
-    const allCmsEvents = this.getEvents() || [];
+    const allCmsEvents = this.getEvents({ includeUnpublished }) || [];
     const cmsIds = new Set(allCmsEvents.map(e => (e.id || '').toLowerCase().trim()).filter(Boolean));
     const cmsSlugs = new Set(allCmsEvents.map(e => (e.slug || '').toLowerCase().trim()).filter(Boolean));
     const cmsTitles = new Set(allCmsEvents.map(e => (e.title || '').toLowerCase().trim()).filter(Boolean));
 
+    const normalizeSignatureLink = (evt) => {
+      const slug = evt.slug || evt.id || '';
+      const rawLink = evt.signatureLink || evt.link || '';
+      if (slug === 'diversity-gala' || evt.id === 'diversity-gala') {
+        if (!rawLink || rawLink === '/sponsorships') return '/events/diversity-gala';
+      }
+      if (slug === 'world-aids-day' || evt.id === 'world-aids-day') {
+        if (!rawLink || rawLink === '/programs/diversity-shines') return '/events/world-aids-day';
+      }
+      if (slug === 'pride-prom' || evt.id === 'pride-prom') {
+        if (!rawLink || rawLink === '/programs/rainbow-umbrella') return '/events/pride-prom';
+      }
+      if (slug === 'ventura-county-pride' || evt.id === 'ventura-county-pride') {
+        if (!rawLink || rawLink === '/events') return '/events/ventura-county-pride';
+      }
+      return rawLink || (slug ? `/events/${slug}` : '/events');
+    };
+
     const cmsSignatureEvents = allCmsEvents
       .filter((e) => e.featured === true || e.category === 'Signature Event')
-      .map((e) => ({
-        ...e,
-        id: e.id || e.slug,
-        slug: e.slug,
-        title: e.title,
-        tagline: e.location || e.category || 'Signature Event',
-        schedule: e.date || (e.month && e.day ? `${e.month} ${e.day}, ${e.year || ''}` : 'Signature Event'),
-        description: e.description,
-        image: e.image || (Array.isArray(e.images) && e.images[0]) || '/images/community-gathering.jpg',
-        images: Array.isArray(e.images) && e.images.length > 0 ? e.images : [e.image || '/images/community-gathering.jpg'],
-        link: e.signatureLink || (e.slug ? `/events/${e.slug}` : '/events'),
-        isFallbackSignature: false
-      }));
+      .map((e) => {
+        const isAidsWalk = e.id === 'aids-walk-ventura' || e.id === 'historical-mini-aids-walk-2026' || e.slug === 'mini-aids-walk-ventura-2026';
+        const resolvedImage = isAidsWalk && (!e.image || e.image.includes('botanical-flyer.jpg'))
+          ? ''
+          : (e.image || (Array.isArray(e.images) && e.images[0]) || '/images/community-gathering.jpg');
+        const resolvedImages = isAidsWalk
+          ? (Array.isArray(e.images) ? e.images.filter((img) => img && !img.includes('botanical-flyer.jpg')) : [])
+          : (Array.isArray(e.images) && e.images.length > 0 ? e.images : [resolvedImage]);
+        return {
+          ...e,
+          id: e.id || e.slug,
+          slug: e.slug,
+          title: e.title,
+          tagline: e.tagline || e.location || e.category || 'Signature Event',
+          schedule: e.schedule || e.date || (e.month && e.day ? `${e.month} ${e.day}, ${e.year || ''}` : 'Signature Event'),
+          description: e.description,
+          image: resolvedImage,
+          images: resolvedImages,
+          hideImage: isAidsWalk ? resolvedImages.length === 0 : Boolean(e.hideImage),
+          link: normalizeSignatureLink(e),
+          status: e.status || (e.published === false ? 'draft' : 'published'),
+          isFallbackSignature: false
+        };
+      });
 
     const fallbackSignatureEvents = (annualSignatureEvents || [])
       .filter((sig) => {
@@ -1844,10 +1923,12 @@ class CmsStoreEngine {
       })
       .map((sig) => ({
         ...sig,
+        slug: sig.slug || sig.id,
         category: 'Signature Event',
         featured: true,
+        status: 'published',
         date: sig.schedule || 'Signature Event',
-        images: Array.isArray(sig.images) && sig.images.length > 0 ? sig.images : [sig.image || '/images/community-gathering.jpg'],
+        images: sig.hideImage ? [] : (Array.isArray(sig.images) && sig.images.length > 0 ? sig.images : (sig.image ? [sig.image] : ['/images/community-gathering.jpg'])),
         isFallbackSignature: true
       }));
 

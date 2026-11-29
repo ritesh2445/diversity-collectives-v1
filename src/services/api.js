@@ -143,16 +143,14 @@ export async function submitInquiry(data) {
       return { success: true, message: json.message || 'Submission successfully received.', data: json };
     } else {
       const errJson = await res.json().catch(() => ({}));
-      return { success: false, message: errJson.error || errJson.details || 'Inquiry submission could not be processed.' };
+      const errMsg = errJson.error || errJson.details || 'Inquiry submission could not be processed.';
+      return { success: false, error: errMsg, message: errMsg };
     }
   } catch (err) {
-    console.warn('[API Client] Backend offline, saving client fallback confirmation:', err);
+    console.warn('[API Client] Inquiry submission failed:', err);
+    const errMsg = 'Unable to reach the server to save your submission. Please try again.';
+    return { success: false, error: errMsg, message: errMsg };
   }
-
-  return {
-    success: true,
-    message: 'Your request has been securely recorded and queued for staff review.'
-  };
 }
 
 /**

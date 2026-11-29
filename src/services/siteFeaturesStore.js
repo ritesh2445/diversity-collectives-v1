@@ -188,7 +188,7 @@ export const DEFAULT_FORM_SCHEMAS = {
     title: 'Submit a Community Resource or Provider',
     description: "Help us expand Ventura County's network of vetted, LGBTQ+ affirming healthcare practitioners, social services, and grassroots programs.",
     consentText: 'I confirm that this organization/provider maintains an actively affirming, safe, and non-discriminatory environment for all LGBTQIA+ individuals.',
-    submitLabel: 'Submit Affirming Resource for Review',
+    submitLabel: 'Submit Resource',
     fields: [
       { id: 'organizationName', label: 'Organization or Provider Name', type: 'text', required: true, grid: 'half', placeholder: 'e.g. Ventura Coast Wellness Center' },
       { id: 'category', label: 'Primary Category', type: 'select', required: true, grid: 'half', defaultValue: 'Healthcare & Mental Health', options: [

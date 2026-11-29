@@ -543,39 +543,50 @@ export default function Events() {
                 >
                   <div className="flex flex-col justify-between h-full gap-3.5">
                     
-                    {/* Event Photography Header */}
-                    <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-slate-100 shadow-xs border border-purple-200/60 shrink-0">
-                      <AutoSlideImage
-                        images={Array.isArray(evt.images) && evt.images.length > 0 ? evt.images : [evt.image || '/images/community-gathering.jpg']}
-                        alt={evt.title}
-                        className="w-full h-full"
-                        imageFit="cover"
-                        fallbackSrc="/images/community-gathering.jpg"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent pointer-events-none" />
-                      
-                      {/* Floating Date Badge */}
-                      <div className="absolute bottom-2.5 left-2.5">
-                        <div className={`flex flex-col items-center justify-center min-w-[64px] sm:min-w-[70px] px-2.5 py-1.5 rounded-xl bg-gradient-to-b ${dateGradients[idx % dateGradients.length]} text-white shadow-md backdrop-blur-xs`}>
-                          <span className="text-[10px] font-black uppercase tracking-wider text-amber-200 leading-tight notranslate" translate="no">
-                            {badgeMonth}
-                          </span>
-                          <span className="font-display text-lg sm:text-xl font-black leading-none pt-0.5">{badgeDay}</span>
-                        </div>
-                      </div>
-
-                      {/* Category & Cancellation Chips */}
-                      <div className="absolute top-2.5 right-2.5 left-2.5 flex items-center justify-end gap-1.5 pointer-events-none">
-                        {evt.isCancelled && (
-                          <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white shadow-xs shrink-0">
-                            Cancelled
-                          </span>
-                        )}
-                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs backdrop-blur-md truncate max-w-[65%] ${catBadge}`}>
+                    {/* Event Photography Header (omitted when hideImage is set, e.g. AIDS Walk Ventura) */}
+                    {evt.hideImage ? (
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-2xs ${catBadge}`}>
                           {evt.category}
                         </span>
+                        <span className="text-[11px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-purple-100 text-[#5A1E65]">
+                          {badgeMonth} {badgeDay}
+                        </span>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-slate-100 shadow-xs border border-purple-200/60 shrink-0">
+                        <AutoSlideImage
+                          images={Array.isArray(evt.images) && evt.images.length > 0 ? evt.images : [evt.image || '/images/community-gathering.jpg']}
+                          alt={evt.title}
+                          className="w-full h-full"
+                          imageFit="cover"
+                          fallbackSrc="/images/community-gathering.jpg"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent pointer-events-none" />
+                        
+                        {/* Floating Date Badge */}
+                        <div className="absolute bottom-2.5 left-2.5">
+                          <div className={`flex flex-col items-center justify-center min-w-[64px] sm:min-w-[70px] px-2.5 py-1.5 rounded-xl bg-gradient-to-b ${dateGradients[idx % dateGradients.length]} text-white shadow-md backdrop-blur-xs`}>
+                            <span className="text-[10px] font-black uppercase tracking-wider text-amber-200 leading-tight notranslate" translate="no">
+                              {badgeMonth}
+                            </span>
+                            <span className="font-display text-lg sm:text-xl font-black leading-none pt-0.5">{badgeDay}</span>
+                          </div>
+                        </div>
+
+                        {/* Category & Cancellation Chips */}
+                        <div className="absolute top-2.5 right-2.5 left-2.5 flex items-center justify-end gap-1.5 pointer-events-none">
+                          {evt.isCancelled && (
+                            <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white shadow-xs shrink-0">
+                              Cancelled
+                            </span>
+                          )}
+                          <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs backdrop-blur-md truncate max-w-[65%] ${catBadge}`}>
+                            {evt.category}
+                          </span>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Time & Location Row */}
                     <div className="flex items-center justify-between gap-2 pt-0.5 min-w-0">

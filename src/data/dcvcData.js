@@ -470,7 +470,9 @@ export const liveEvents = [
     "category": "Festival & Celebration",
     "location": "Ventura Promenade / Coast",
     "address": "Ventura Beach Promenade, Ventura, CA",
-    "image": "/images/botanical-flyer.jpg",
+    "image": "",
+    "images": [],
+    "hideImage": true,
     "description": "Annual gathering to honor community members affected by HIV/AIDS, advocate for health equity across Ventura County, and raise vital funds for Diversity SHINES prevention care.",
     "registrationUrl": "/events",
     "contactEmail": "info@diversitycollective.org",
@@ -1498,46 +1500,56 @@ export const sponsorsList = [
 export const annualSignatureEvents = [
   {
     id: "aids-walk-ventura",
+    slug: "mini-aids-walk-ventura-2026",
     title: "AIDS Walk Ventura",
     tagline: "Walking in Remembrance, Advocating for a Healthier Future",
     schedule: "Annual Awareness & Fundraising Walk",
     location: "Ventura, CA",
-    image: "/images/botanical-flyer.jpg",
+    image: "",
+    images: [],
+    hideImage: true,
     description: "Annual awareness, remembrance, and fundraising walk supporting HIV/AIDS education, prevention, and Diversity SHINES free rapid testing and navigation across Ventura County.",
     link: "/events/mini-aids-walk-ventura-2026"
   },
   {
     id: "pride-prom",
+    slug: "pride-prom",
     title: "Pride Prom",
     tagline: "An Unforgettable, Affirming Night for LGBTQ+ Youth",
     schedule: "Annual Youth Celebration (Ages 13–23)",
     location: "Downtown Ventura (The Palomino & Partner Venues)",
+    address: "Downtown Ventura, CA",
     image: "/images/youth-umbrella.jpg",
     description: "Free, safe, and inclusive annual prom hosted by Rainbow Umbrella for LGBTQ+ youth and allies ages 13–23—where everyone can dress authentically, dance freely, and celebrate without fear.",
-    link: "/programs/rainbow-umbrella"
+    link: "/events/pride-prom"
   },
   {
     id: "ventura-county-pride",
+    slug: "ventura-county-pride",
     title: "Ventura County Pride",
     tagline: "The Premier LGBTQ+ Cultural Celebration on the Coast",
     schedule: "Annual Summer Festival (Plaza Park, Ventura)",
     location: "Plaza Park, Downtown Ventura, CA",
+    address: "Plaza Park, Downtown Ventura, CA",
     image: "/images/community-gathering.jpg",
     description: "Our signature annual Ventura County Pride festival featuring main stage entertainment, local artists, vendors, food, and a community resource village uniting LGBTQ+ residents and allies across all 10 county cities.",
-    link: "/events"
+    link: "/events/ventura-county-pride"
   },
   {
     id: "diversity-gala",
+    slug: "diversity-gala",
     title: "Diversity Gala",
     tagline: "Honoring Champions of Equity and Community Leadership",
     schedule: "Annual Benefit Evening",
     location: "Ventura County, CA",
+    address: "Ventura County, CA",
     image: "/images/volunteers.jpg",
     description: "Our annual benefit evening honoring community advocates, corporate allies, and volunteers whose contributions transform lives in Ventura County.",
-    link: "/sponsorships"
+    link: "/events/diversity-gala"
   },
   {
     id: "transgender-day-of-remembrance",
+    slug: "transgender-day-of-remembrance-2026",
     title: "Transgender Day of Remembrance",
     tagline: "Honoring Victims of Violence & Celebrating Trans Resilience",
     schedule: "November 20th Annually",
@@ -1548,13 +1560,19 @@ export const annualSignatureEvents = [
   },
   {
     id: "world-aids-day",
+    slug: "world-aids-day",
     title: "World AIDS Day",
     tagline: "December 1st Global Remembrance & Stigma Reduction",
     schedule: "December 1st Annually",
+    month: "DEC",
+    day: "01",
+    year: "2026",
+    isoDate: "2026-12-01",
     location: "Community Resource Center, Ventura",
+    address: "2471 Portola Road, Suite 100, Ventura, CA 93003",
     image: "/images/shines-screening.jpg",
     description: "Observed on December 1st with candlelight vigils, remembrance quilts, and community education in collaboration with Ventura County Public Health and Diversity SHINES.",
-    link: "/programs/diversity-shines"
+    link: "/events/world-aids-day"
   }
 ];
 

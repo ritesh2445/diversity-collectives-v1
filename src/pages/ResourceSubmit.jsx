@@ -80,6 +80,7 @@ export default function ResourceSubmit() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (status === 'loading') return;
 
     const validationErr = validateSchemaFields(schema.fields, formData);
     if (validationErr) {
@@ -97,6 +98,7 @@ export default function ResourceSubmit() {
     const extraFieldsNote = formatCustomFieldsSummary(schema.fields, formData, STANDARD_RESOURCE_FIELDS);
 
     setStatus('loading');
+    setStatusMsg('');
     const res = await submitInquiry({
       type: 'resource',
       name: formData.contactPerson || formData.organizationName,
@@ -119,7 +121,7 @@ export default function ResourceSubmit() {
 
     if (res.success) {
       setStatus('success');
-      setStatusMsg('Thank you! Your resource submission has been received. Our community curation team will review and publish it.');
+      setStatusMsg('Thank you! Your resource submission has been saved and received. Our community curation team will review and publish it.');
       try {
         confetti({
           particleCount: 70,
@@ -131,7 +133,7 @@ export default function ResourceSubmit() {
       }
     } else {
       setStatus('error');
-      setStatusMsg(res.error || 'Failed to submit resource. Please contact info@diversitycollective.org directly.');
+      setStatusMsg(res.error || res.message || 'Failed to submit resource. Please contact info@diversitycollective.org directly.');
     }
   };
 
@@ -243,7 +245,7 @@ export default function ResourceSubmit() {
                 ) : (
                   <>
                     <Send className="w-4 h-4" />
-                    <span>{schema?.submitLabel || 'Submit Affirming Resource for Review'}</span>
+                    <span>{schema?.submitLabel && schema.submitLabel !== 'Submit Affirming Resource for Review' ? schema.submitLabel : 'Submit Resource'}</span>
                   </>
                 )}
               </button>

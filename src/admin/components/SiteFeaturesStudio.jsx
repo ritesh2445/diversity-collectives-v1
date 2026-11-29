@@ -544,6 +544,21 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
               <Plus className="w-4 h-4" /> Add Field
             </button>
           </div>
+
+          {/* Explicit Save Changes Action */}
+          <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-500 font-medium">
+              Changes sync live to the public form. Click Save Changes to confirm and persist your configuration.
+            </p>
+            <button
+              type="button"
+              onClick={() => updateSchema({ ...activeSchema })}
+              className="px-5 py-2.5 rounded-xl bg-[#5A1E65] hover:bg-[#43144A] text-white text-xs font-extrabold flex items-center gap-2 shadow-sm cursor-pointer transition-colors"
+            >
+              <CheckCircle2 className="w-4 h-4 text-amber-300" />
+              <span>Save Changes</span>
+            </button>
+          </div>
         </div>
       )}
 

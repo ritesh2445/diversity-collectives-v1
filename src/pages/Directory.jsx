@@ -21,6 +21,7 @@ import {
   Clock,
   Navigation,
   LayoutGrid,
+  List as ListIcon,
   Map as MapIcon,
   SlidersHorizontal,
   Building2
@@ -151,7 +152,13 @@ export default function Directory() {
   const [selectedCity, setSelectedCity] = useState(urlCity || 'All');
   const [selectedDateFilter, setSelectedDateFilter] = useState('All');
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 6;
+
+  // Yelp-Style View Modes & Filters
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list' | 'map'
+  const pageSize = viewMode === 'list' ? 15 : 6;
+  const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'open_now' | 'approved' | 'lgbtq_owned' | 'top_rated' | 'most_hyped' | 'saved'
+  const [sortBy, setSortBy] = useState('featured'); // 'featured' | 'rating' | 'hypes' | 'newest' | 'alphabetical'
+  const [savedCount, setSavedCount] = useState(() => directoryService.getSavedBusinesses().length);
 
   // Keep selectedCity in sync if query param changes
   useEffect(() => {
@@ -161,13 +168,9 @@ export default function Directory() {
     }
   }, [urlCity]);
 
-  // Yelp-Style View Modes & Filters
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'map'
-  const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'open_now' | 'approved' | 'lgbtq_owned' | 'top_rated' | 'most_hyped' | 'saved'
-  const [sortBy, setSortBy] = useState('featured'); // 'featured' | 'rating' | 'hypes' | 'newest' | 'alphabetical'
-  const [savedCount, setSavedCount] = useState(() => directoryService.getSavedBusinesses().length);
-
-  // Modals & AirDrop Hype State
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [viewMode, selectedCategory, selectedCity, selectedDateFilter, quickFilter, sortBy]);
   const [ratingModalBiz, setRatingModalBiz] = useState(null);
   const [claimModalBiz, setClaimModalBiz] = useState(null);
   const [activeHypeId, setActiveHypeId] = useState(null);
@@ -182,21 +185,30 @@ export default function Directory() {
     window.addEventListener('storage', handleSync);
     window.addEventListener('dcvc-directory-updated', handleSync);
 
-    // Fetch approved businesses live from cloud API on mount
+    // Fetch approved businesses live from cloud API on mount (paginating cursor for 100+ businesses)
     const fetchCloudDirectory = async () => {
       try {
         const apiBase = typeof window !== 'undefined' && window.location.origin.includes('localhost')
           ? 'http://localhost:8787'
           : 'https://dcvc-api.diversity-collective-vc.workers.dev';
-        const res = await fetch(`${apiBase}/api/directory?limit=100`);
-        if (res.ok) {
+        const allBusinesses = [];
+        let cursor = null;
+        for (let page = 0; page < 10; page += 1) {
+          const qs = cursor ? `limit=50&cursor=${encodeURIComponent(cursor)}` : 'limit=50';
+          const res = await fetch(`${apiBase}/api/directory?${qs}`);
+          if (!res.ok) break;
           const data = await res.json();
-          if (Array.isArray(data.businesses) && data.businesses.length > 0 && isMounted) {
-            setBusinessesList(data.businesses);
-            try {
-              localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data.businesses));
-            } catch (_) {}
+          if (Array.isArray(data.businesses) && data.businesses.length > 0) {
+            allBusinesses.push(...data.businesses);
           }
+          if (!data.hasMore || !data.nextCursor) break;
+          cursor = data.nextCursor;
+        }
+        if (allBusinesses.length > 0 && isMounted) {
+          setBusinessesList(allBusinesses);
+          try {
+            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(allBusinesses));
+          } catch (_) {}
         }
       } catch (err) {
         console.warn('[Directory] Cloud fetch fallback to local:', err);
@@ -384,7 +396,7 @@ export default function Directory() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            {/* View Mode Toggle: Grid vs Map */}
+            {/* View Mode Toggle: Card View vs List View vs Map */}
             <div className="inline-flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 shadow-xs">
               <button
                 type="button"
@@ -396,7 +408,19 @@ export default function Directory() {
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>Card Grid</span>
+                <span>Card View</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-[#5A1E65] text-white shadow-xs font-black'
+                    : 'text-slate-600 hover:text-slate-950'
+                }`}
+              >
+                <ListIcon className="w-3.5 h-3.5" />
+                <span>List View</span>
               </button>
               <button
                 type="button"
@@ -560,7 +584,7 @@ export default function Directory() {
       <section className="container-clean py-14 space-y-10">
         <div className="flex items-center justify-between text-xs text-slate-500 font-bold">
           <span>Showing {filteredBusinesses.length} Verified Affirming Listings</span>
-          {viewMode === 'grid' && <span>Page {currentPage} of {totalPages}</span>}
+          {(viewMode === 'grid' || viewMode === 'list') && <span>Page {currentPage} of {totalPages}</span>}
         </div>
 
         {viewMode === 'map' ? (
@@ -594,9 +618,123 @@ export default function Directory() {
               <span>Reset All Filters</span>
             </button>
           </div>
+        ) : viewMode === 'list' ? (
+          /* ================================================================
+             2A. COMPACT SCANNABLE LIST VIEW (BUILT FOR 100+ BUSINESSES)
+             ================================================================ */
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
+            {paginatedBusinesses.map((biz) => {
+              const isApproved = biz.is_verified !== undefined
+                ? Boolean(biz.is_verified)
+                : (biz.isVerifiedAffirming !== undefined
+                    ? Boolean(biz.isVerifiedAffirming)
+                    : (biz.affirmingPledgeSignedAt || Boolean(biz.ownerName)));
+              const stats = directoryService.getBusinessStats(biz);
+              const isSaved = directoryService.getSavedBusinesses().includes(biz.id || biz.slug);
+
+              return (
+                <div
+                  key={biz.id || biz.slug}
+                  className="p-4 sm:p-5 hover:bg-purple-50/30 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={`/directory/${biz.slug}`}
+                        className="font-display text-base sm:text-lg font-black text-slate-950 hover:text-[#5A1E65] transition-colors"
+                      >
+                        {biz.name}
+                      </Link>
+                      {biz.category && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-100 text-[#5A1E65]">
+                          {biz.category}
+                        </span>
+                      )}
+                      {isApproved && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          <ShieldCheck className="w-3 h-3" />
+                          <span>DCVC Approved</span>
+                        </span>
+                      )}
+                      {biz.isLGBTQOwned && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200">
+                          LGBTQ+ Owned
+                        </span>
+                      )}
+                    </div>
+
+                    {biz.description && (
+                      <p className="text-xs sm:text-sm text-slate-600 line-clamp-1">
+                        {biz.description}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-500 pt-0.5">
+                      <span className="inline-flex items-center gap-1 text-slate-700">
+                        <MapPin className="w-3.5 h-3.5 text-[#5A1E65] shrink-0" />
+                        <span>{biz.address ? `${biz.address}${biz.city ? `, ${biz.city}` : ''}` : (biz.city || 'Ventura County')}</span>
+                      </span>
+                      {stats.ratingCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-amber-700">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                          <span>{stats.rating.toFixed(1)} ({stats.ratingCount})</span>
+                        </span>
+                      )}
+                      {biz.phone && (
+                        <a
+                          href={`tel:${biz.phone.replace(/[^0-9]/g, '')}`}
+                          className="inline-flex items-center gap-1 text-[#5A1E65] hover:underline"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          <span>{biz.phone}</span>
+                        </a>
+                      )}
+                      {isValidBusinessWebsite(biz.website) && (
+                        <a
+                          href={biz.website}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-slate-600 hover:text-[#5A1E65] truncate max-w-xs"
+                        >
+                          <Globe className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{biz.website.replace(/^https?:\/\//i, '')}</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        directoryService.toggleSaveBusiness(biz.id || biz.slug);
+                        setSavedCount(directoryService.getSavedBusinesses().length);
+                      }}
+                      className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                        isSaved
+                          ? 'bg-rose-50 border-rose-200 text-rose-600'
+                          : 'bg-white border-slate-200 text-slate-500 hover:text-rose-600'
+                      }`}
+                      title={isSaved ? 'Remove from Saved' : 'Save Business'}
+                      aria-label={isSaved ? `Unsave ${biz.name}` : `Save ${biz.name}`}
+                    >
+                      <Heart className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+                    </button>
+                    <Link
+                      to={`/directory/${biz.slug}`}
+                      className="px-4 py-2 rounded-xl bg-[#5A1E65] hover:bg-[#43144A] !text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs"
+                    >
+                      <span>View Profile</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : (
           /* ================================================================
-             2. YELP-STYLE CARDS GRID WITH AIRDROP PULSE & LIVE METRICS
+             2B. YELP-STYLE CARDS GRID WITH AIRDROP PULSE & LIVE METRICS
              ================================================================ */
           <MobileCarousel cols={3} autoScrollMs={0} cardClassName="h-full flex flex-col">
             {paginatedBusinesses.map((biz) => {
@@ -898,8 +1036,8 @@ export default function Directory() {
           </MobileCarousel>
         )}
 
-        {/* Pagination Controls (Grid View only) */}
-        {viewMode === 'grid' && totalPages > 1 && (
+        {/* Pagination Controls (Grid & List Views) */}
+        {(viewMode === 'grid' || viewMode === 'list') && totalPages > 1 && (
           <div className="pt-8 border-t border-slate-100 flex items-center justify-between">
             <button
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}

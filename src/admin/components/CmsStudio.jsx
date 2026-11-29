@@ -41,8 +41,17 @@ import {
   CheckCircle,
   MessageSquare,
   Shield,
-  Headphones
+  Headphones,
+  QrCode,
+  Copy,
+  Globe,
+  EyeOff
 } from 'lucide-react';
+import {
+  getCanonicalPublicEventUrl,
+  generateEventQrPngDataUrl,
+  generateEventQrSvg
+} from '../../utils/eventQr';
 import ImagePicker from './ImagePicker.jsx';
 import MultiImagePicker from './MultiImagePicker.jsx';
 import AutoSlideImage from '../../components/AutoSlideImage.jsx';
@@ -135,6 +144,10 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
   const [trainingPageData, setTrainingPageData] = useState(() => getCmsTrainingPageContent());
   const [staffFilter, setStaffFilter] = useState('all'); // 'all' | 'board' | 'staff'
   const [eventFilter, setEventFilter] = useState('all'); // 'all' | 'signature' | 'active' | 'cancelled'
+  const [qrEventModal, setQrEventModal] = useState(null);
+  const [qrPngDataUrl, setQrPngDataUrl] = useState('');
+  const [qrSvgString, setQrSvgString] = useState('');
+  const [qrCopied, setQrCopied] = useState(false);
 
   // Community Group Dedicated Sub-Managers State
   const [activeCommunityGroupManager, setActiveCommunityGroupManager] = useState(null); // { group, mode: 'announcements' | 'stories' | 'members' | 'broadcast' }
@@ -164,8 +177,69 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
   }, [cmsData]);
 
   const signatureEventsList = useMemo(() => {
-    return cmsStore.getSignatureEvents();
+    return cmsStore.getSignatureEvents({ includeUnpublished: true });
   }, [cmsData]);
+
+  const openQrModal = async (sig) => {
+    const publicUrl = getCanonicalPublicEventUrl(sig);
+    setQrEventModal({ ...sig, publicUrl });
+    setQrCopied(false);
+    try {
+      const [png, svg] = await Promise.all([
+        generateEventQrPngDataUrl(publicUrl, 512),
+        generateEventQrSvg(publicUrl)
+      ]);
+      setQrPngDataUrl(png);
+      setQrSvgString(svg);
+    } catch (err) {
+      showToast(`Unable to generate QR code: ${err.message}`, 'error');
+    }
+  };
+
+  const handleDownloadQrPng = () => {
+    if (!qrPngDataUrl || !qrEventModal) return;
+    const link = document.createElement('a');
+    link.href = qrPngDataUrl;
+    link.download = `${qrEventModal.slug || qrEventModal.id || 'signature-event'}-qr.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleDownloadQrSvg = () => {
+    if (!qrSvgString || !qrEventModal) return;
+    const blob = new Blob([qrSvgString], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${qrEventModal.slug || qrEventModal.id || 'signature-event'}-qr.svg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleToggleSignaturePublish = (sig) => {
+    const nextStatus = sig.status === 'draft' || sig.published === false ? 'published' : 'draft';
+    saveCmsEvent({
+      ...sig,
+      originalId: sig.id,
+      originalSlug: sig.slug,
+      featured: true,
+      category: sig.category || 'Signature Event',
+      date: sig.date || sig.schedule || 'Signature Event',
+      time: sig.time || sig.schedule || 'All Day',
+      location: sig.location || sig.tagline || 'Ventura County, CA',
+      status: nextStatus,
+      published: nextStatus !== 'draft'
+    });
+    refreshData();
+    showToast(
+      nextStatus === 'published'
+        ? `"${sig.title}" published live at /events/${sig.slug || sig.id}`
+        : `"${sig.title}" unpublished (hidden from public site).`
+    );
+  };
 
   // Reload data
   const refreshData = () => {
@@ -808,15 +882,31 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       saveCmsProgram(payload);
       showToast(`Program "${formData.title}" published live.`);
     } else if (modalType === 'event') {
-      const eventImg = formData.image || formData.images?.[0] || '/images/community-gathering.jpg';
+      const cleanTitle = (formData.title || '').trim();
+      if (!cleanTitle) {
+        showToast('Please enter an event title.', 'error');
+        return;
+      }
+      const uniqueSlug = cmsStore.generateUniqueEventSlug(
+        formData.slug || cleanTitle,
+        editingItem?.id || editingItem?.slug || formData.originalId || formData.originalSlug
+      );
+      const eventStatus = formData.status || (formData.published === false ? 'draft' : 'published');
+      const isAidsWalk = (editingItem?.id || formData.id || uniqueSlug) === 'aids-walk-ventura' || uniqueSlug === 'mini-aids-walk-ventura-2026';
+      const eventImg = formData.image || formData.images?.[0] || (isAidsWalk ? '' : '/images/community-gathering.jpg');
       const eventPayload = {
         ...formData,
+        title: cleanTitle,
+        slug: uniqueSlug,
+        status: eventStatus,
+        published: eventStatus !== 'draft',
+        signatureLink: formData.signatureLink || (formData.featured ? `/events/${uniqueSlug}` : undefined),
         image: eventImg,
-        images: Array.isArray(formData.images) && formData.images.length > 0 ? formData.images : [eventImg]
+        images: Array.isArray(formData.images) && formData.images.length > 0 ? formData.images : (eventImg ? [eventImg] : [])
       };
       const normalizedEvent = normalizeCmsEvent(eventPayload);
       saveCmsEvent(normalizedEvent);
-      showToast(`Event "${normalizedEvent.title}" saved & synced to website Calendar.`);
+      showToast(`Event "${normalizedEvent.title}" saved (${eventStatus === 'draft' ? 'Draft' : 'Published'} at /events/${uniqueSlug}).`);
     } else if (modalType === 'news') {
       const cleanTitle = (formData.title || '').trim();
       if (!cleanTitle) {
@@ -2704,24 +2794,45 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {signatureEventsList.map((sig) => (
+                {signatureEventsList.map((sig) => {
+                  const isDraft = sig.status === 'draft' || sig.published === false;
+                  const publicUrl = getCanonicalPublicEventUrl(sig);
+                  const publicPath = sig.link || `/events/${sig.slug || sig.id}`;
+                  return (
                   <div
                     key={`sig-admin-${sig.id || sig.slug || sig.title}`}
-                    className="rounded-2xl bg-white border border-purple-200/80 overflow-hidden shadow-xs flex flex-col justify-between"
+                    className={`rounded-2xl bg-white border overflow-hidden shadow-xs flex flex-col justify-between ${
+                      isDraft ? 'border-amber-300 opacity-90' : 'border-purple-200/80'
+                    }`}
                   >
                     <div>
                       <div className="aspect-[16/9] bg-slate-100 relative overflow-hidden">
-                        <img
-                          src={sig.image || sig.images?.[0] || '/images/community-gathering.jpg'}
-                          alt={sig.title}
-                          decoding="async"
-                          className="w-full h-full object-cover"
-                        />
+                        {sig.hideImage ? (
+                          <div className="w-full h-full bg-gradient-to-br from-[#5A1E65] via-purple-800 to-indigo-900 flex flex-col items-center justify-center p-4 text-center text-white">
+                            <Sparkles className="w-6 h-6 text-amber-300 mb-1.5" />
+                            <span className="font-display text-sm font-black">{sig.title}</span>
+                            <span className="text-[10px] text-purple-200 mt-0.5">No promotional image displayed</span>
+                          </div>
+                        ) : (
+                          <img
+                            src={sig.image || sig.images?.[0] || '/images/community-gathering.jpg'}
+                            alt={sig.title}
+                            decoding="async"
+                            className="w-full h-full object-cover"
+                          />
+                        )}
                         <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/95 text-[#5A1E65] font-black text-[10px] uppercase shadow-xs">
                           {sig.schedule || sig.date || 'Signature Event'}
                         </span>
+                        <span className={`absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase shadow-xs ${
+                          isDraft
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        }`}>
+                          {isDraft ? 'Draft (Unpublished)' : 'Published'}
+                        </span>
                       </div>
-                      <div className="p-4 space-y-1.5">
+                      <div className="p-4 space-y-2">
                         <h4 className="font-display text-base font-black text-slate-950 line-clamp-1">
                           {sig.title}
                         </h4>
@@ -2731,10 +2842,37 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                         <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
                           {sig.description}
                         </p>
+                        <div className="flex items-center justify-between gap-2 pt-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px]">
+                          <span className="font-mono text-slate-700 truncate" title={publicUrl}>
+                            {publicPath}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(publicUrl);
+                                showToast(`Copied public URL: ${publicUrl}`);
+                              }}
+                              className="p-1 text-slate-500 hover:text-[#5A1E65] cursor-pointer"
+                              title="Copy Public Event URL"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <a
+                              href={publicPath}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-1 text-slate-500 hover:text-[#5A1E65]"
+                              title="Open Public Event Page"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => openEditModal('event', {
@@ -2746,25 +2884,40 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                           date: sig.date || sig.schedule || 'Signature Event',
                           time: sig.time || sig.schedule || 'All Day',
                           location: sig.location || sig.tagline || 'Ventura County, CA',
-                          signatureLink: sig.signatureLink || sig.link || '/events'
+                          signatureLink: sig.signatureLink || sig.link || `/events/${sig.slug || sig.id}`
                         })}
                         className="flex-1 px-3 py-2 rounded-xl text-xs font-bold text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         title="Edit Signature Event & Pictures"
                       >
                         <Edit className="w-3.5 h-3.5" />
-                        <span>Edit &amp; Photos</span>
+                        <span>Edit</span>
                       </button>
 
-                      {!sig.isFallbackSignature && (
+                      {!isDraft && (
                         <button
                           type="button"
-                          onClick={() => handleUnfeatureSignatureEvent(sig)}
-                          className="px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
-                          title="Remove from Signature Spotlight (keep on Calendar)"
+                          onClick={() => openQrModal(sig)}
+                          className="px-3 py-2 rounded-xl text-xs font-bold text-slate-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 flex items-center gap-1.5 transition-colors cursor-pointer"
+                          title="Generate & Download QR Code for Public Event Page"
                         >
-                          Unpin
+                          <QrCode className="w-3.5 h-3.5 text-[#5A1E65]" />
+                          <span>QR Code</span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSignaturePublish(sig)}
+                        className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1 ${
+                          isDraft
+                            ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+                            : 'text-slate-700 bg-slate-50 hover:bg-slate-100 border-slate-200'
+                        }`}
+                        title={isDraft ? 'Publish Signature Event Live' : 'Unpublish Signature Event'}
+                      >
+                        {isDraft ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        <span>{isDraft ? 'Publish' : 'Unpublish'}</span>
+                      </button>
 
                       <button
                         type="button"
@@ -2776,7 +2929,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -5641,15 +5795,63 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
               {/* Event Form Fields */}
               {modalType === 'event' && (
                 <>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Event Title</label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.title || ''}
-                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-xl text-xs"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Event Title</label>
+                      <input
+                        type="text"
+                        required
+                        value={formData.title || ''}
+                        onChange={(e) => {
+                          const nextTitle = e.target.value;
+                          const autoSlug = nextTitle.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+                          setFormData((prev) => ({
+                            ...prev,
+                            title: nextTitle,
+                            slug: (!editingItem || !prev.slug) ? autoSlug : prev.slug
+                          }));
+                        }}
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Public URL Slug (/events/{formData.slug || 'slug'})
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.slug || ''}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+/, '')
+                        })}
+                        placeholder="auto-generated-from-title"
+                        className="w-full px-3 py-2 border rounded-xl text-xs font-mono bg-slate-50"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Publish Status</label>
+                      <select
+                        value={formData.status || (formData.published === false ? 'draft' : 'published')}
+                        onChange={(e) => setFormData({
+                          ...formData,
+                          status: e.target.value,
+                          published: e.target.value !== 'draft'
+                        })}
+                        className="w-full px-3 py-2 border rounded-xl text-xs font-bold bg-white"
+                      >
+                        <option value="published">Published (Live Public Page)</option>
+                        <option value="draft">Unpublished (Draft — Admin Only)</option>
+                      </select>
+                    </div>
+                    <div className="flex items-end">
+                      <div className="w-full px-3 py-2 rounded-xl bg-purple-50 border border-purple-200 text-[11px] font-mono text-[#5A1E65] truncate">
+                        https://diversitycollective.org/events/{formData.slug || 'event-slug'}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -6685,7 +6887,13 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   className="px-5 py-2 rounded-xl bg-[#5A1E65] hover:bg-[#43144A] disabled:opacity-50 text-white text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   {isSavingModal && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{isSavingModal ? 'Saving...' : 'Save & Publish Live'}</span>
+                  <span>
+                    {isSavingModal
+                      ? 'Saving...'
+                      : modalType === 'resource'
+                        ? (editingItem ? 'Save Changes' : 'Save Resource')
+                        : 'Save & Publish Live'}
+                  </span>
                 </button>
               </div>
 
@@ -6791,6 +6999,101 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
               >
                 Confirm Factory Reset
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================================
+          SIGNATURE EVENT QR CODE MODAL
+          ====================================================================== */}
+      {qrEventModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`QR Code for ${qrEventModal.title}`}
+          className="fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="max-w-md w-full bg-white rounded-3xl p-6 shadow-2xl border-2 border-purple-200 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#5A1E65] bg-purple-50 px-2.5 py-0.5 rounded-full border border-purple-200">
+                  Public Event QR Code
+                </span>
+                <h3 className="font-display text-lg font-black text-slate-950 mt-1.5">
+                  {qrEventModal.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQrEventModal(null)}
+                aria-label="Close QR Code modal"
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center justify-center p-5 rounded-2xl bg-slate-50 border border-slate-200">
+              {qrPngDataUrl ? (
+                <img
+                  src={qrPngDataUrl}
+                  alt={`QR code linking to ${qrEventModal.publicUrl}`}
+                  className="w-52 h-52 rounded-xl bg-white p-2 border border-slate-200 shadow-xs"
+                />
+              ) : (
+                <div className="w-52 h-52 flex items-center justify-center text-xs text-slate-500">
+                  Generating QR Code...
+                </div>
+              )}
+              <p className="text-[11px] font-mono text-slate-600 mt-3 text-center break-all">
+                {qrEventModal.publicUrl}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadQrPng}
+                disabled={!qrPngDataUrl}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-[#5A1E65] hover:bg-[#43144A] text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download PNG</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadQrSvg}
+                disabled={!qrSvgString}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download SVG</span>
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(qrEventModal.publicUrl);
+                  setQrCopied(true);
+                  setTimeout(() => setQrCopied(false), 2000);
+                }}
+                className="text-xs font-bold text-[#5A1E65] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {qrCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{qrCopied ? 'Public URL Copied!' : 'Copy Public URL'}</span>
+              </button>
+              <a
+                href={qrEventModal.publicUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-bold text-slate-600 hover:text-[#5A1E65] inline-flex items-center gap-1"
+              >
+                <span>Open Page</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
             </div>
           </div>
         </div>

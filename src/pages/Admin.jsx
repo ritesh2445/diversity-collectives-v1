@@ -623,6 +623,10 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
   });
   const [directoryFilter, setDirectoryFilter] = useState('all'); // 'all' | 'approved' | 'pending' | 'rejected'
   const [directorySearch, setDirectorySearch] = useState('');
+  const [directoryViewMode, setDirectoryViewMode] = useState('cards'); // 'cards' | 'list'
+  const [directorySort, setDirectorySort] = useState('default'); // 'default' | 'name-asc' | 'name-desc' | 'city'
+  const [directoryPage, setDirectoryPage] = useState(1);
+  const directoryPageSize = directoryViewMode === 'list' ? 20 : 12;
   const [directoryLoading, setDirectoryLoading] = useState(false);
   const [directoryActionMsg, setDirectoryActionMsg] = useState(null);
   const [directoryDeletingId, setDirectoryDeletingId] = useState(null);
@@ -678,8 +682,24 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         }
       }
       return true;
+    }).sort((a, b) => {
+      if (directorySort === 'name-asc') return (a.name || '').localeCompare(b.name || '');
+      if (directorySort === 'name-desc') return (b.name || '').localeCompare(a.name || '');
+      if (directorySort === 'city') return (a.city || '').localeCompare(b.city || '') || (a.name || '').localeCompare(b.name || '');
+      return 0;
     });
-  }, [directoryBusinesses, directoryFilter, directorySearch]);
+  }, [directoryBusinesses, directoryFilter, directorySearch, directorySort]);
+
+  const directoryTotalPages = Math.max(1, Math.ceil(filteredDirectoryBusinesses.length / directoryPageSize));
+  const safeDirectoryPage = Math.min(directoryPage, directoryTotalPages);
+  const paginatedDirectoryBusinesses = useMemo(() => {
+    const start = (safeDirectoryPage - 1) * directoryPageSize;
+    return filteredDirectoryBusinesses.slice(start, start + directoryPageSize);
+  }, [filteredDirectoryBusinesses, safeDirectoryPage, directoryPageSize]);
+
+  useEffect(() => {
+    setDirectoryPage(1);
+  }, [directoryFilter, directorySearch, directoryViewMode, directorySort]);
 
   const [inquiries, setInquiries] = useState([]);
   const [inquiryType, setInquiryType] = useState('contact');
@@ -4761,25 +4781,64 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                 ))}
               </div>
 
-              {/* Search input */}
-              <div className="relative flex-1 sm:max-w-xs">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={directorySearch}
-                  onChange={(e) => setDirectorySearch(e.target.value)}
-                  placeholder="Filter by name, city, category..."
-                  className="w-full pl-9 pr-7 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-400/40 bg-slate-50/50"
-                />
-                {directorySearch && (
+              {/* Search, Sort & View Mode Toggle */}
+              <div className="flex flex-wrap items-center gap-2 flex-1 sm:justify-end">
+                <div className="relative flex-1 sm:max-w-xs min-w-[180px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={directorySearch}
+                    onChange={(e) => setDirectorySearch(e.target.value)}
+                    placeholder="Filter by name, city, category..."
+                    className="w-full pl-9 pr-7 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-400/40 bg-slate-50/50"
+                  />
+                  {directorySearch && (
+                    <button
+                      type="button"
+                      onClick={() => setDirectorySearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  aria-label="Sort directory businesses"
+                  value={directorySort}
+                  onChange={(e) => setDirectorySort(e.target.value)}
+                  className="px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 bg-white text-slate-700 outline-none cursor-pointer"
+                >
+                  <option value="default">Sort: Default</option>
+                  <option value="name-asc">Name (A–Z)</option>
+                  <option value="name-desc">Name (Z–A)</option>
+                  <option value="city">City (A–Z)</option>
+                </select>
+
+                <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
                   <button
                     type="button"
-                    onClick={() => setDirectorySearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    onClick={() => setDirectoryViewMode('cards')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      directoryViewMode === 'cards'
+                        ? 'bg-[#5A1E65] text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
-                    <X className="w-3 h-3" />
+                    Card View
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setDirectoryViewMode('list')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      directoryViewMode === 'list'
+                        ? 'bg-[#5A1E65] text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    List View
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -4826,9 +4885,162 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                   </>
                 )}
               </div>
+            ) : directoryViewMode === 'list' ? (
+              <div className="space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-xs">
+                  <table className="w-full text-left border-collapse min-w-[760px]">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                        <th className="py-3 px-4">Business</th>
+                        <th className="py-3 px-3">Category</th>
+                        <th className="py-3 px-3">Location</th>
+                        <th className="py-3 px-3">Status &amp; Badge</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {paginatedDirectoryBusinesses.map((biz) => {
+                        const isPending = biz.status === 'pending';
+                        const isRejected = biz.status === 'rejected' || biz.status === 'archived';
+                        const isApproved = biz.status === 'approved' || (!biz.status && !isPending && !isRejected);
+                        const isDeleting = directoryDeletingId === biz.id;
+                        const isDcvcApproved = biz.is_verified !== undefined
+                          ? Boolean(biz.is_verified)
+                          : (biz.isVerifiedAffirming !== undefined
+                              ? Boolean(biz.isVerifiedAffirming)
+                              : (biz.affirmingPledgeSignedAt || Boolean(biz.ownerName)));
+
+                        return (
+                          <tr key={biz.id || biz.slug} className="hover:bg-purple-50/30 transition-colors">
+                            <td className="py-3 px-4">
+                              <div className="font-extrabold text-slate-950">{biz.name}</div>
+                              {biz.website && (
+                                <a
+                                  href={biz.website.startsWith('http') ? biz.website : `https://${biz.website}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-[11px] text-[#5A1E65] hover:underline font-medium"
+                                >
+                                  {biz.website.replace(/^https?:\/\//i, '')}
+                                </a>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-[#5A1E65]">
+                                {biz.category}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-slate-700 font-semibold">
+                              {biz.city || 'Ventura'}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {isPending && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-100 text-amber-900">
+                                    Pending
+                                  </span>
+                                )}
+                                {isApproved && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-800">
+                                    Approved
+                                  </span>
+                                )}
+                                {isRejected && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-rose-100 text-rose-800">
+                                    Rejected
+                                  </span>
+                                )}
+                                {isDcvcApproved && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-purple-100 text-purple-900">
+                                    DCVC Approved
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {isPending && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleModerateBusiness(biz.id, 'approved', biz.name)}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                                  >
+                                    Approve
+                                  </button>
+                                )}
+                                {!isRejected && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleModerateBusiness(biz.id, 'rejected', biz.name)}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer"
+                                  >
+                                    Reject
+                                  </button>
+                                )}
+                                {isRejected && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleModerateBusiness(biz.id, 'approved', biz.name)}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-[11px] cursor-pointer"
+                                  >
+                                    Re-Approve
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditBusiness(biz)}
+                                  className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-purple-700 hover:bg-purple-50 cursor-pointer"
+                                  title="Edit"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteBusiness(biz)}
+                                  disabled={isDeleting}
+                                  className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white cursor-pointer disabled:opacity-50"
+                                  title="Delete"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {directoryTotalPages > 1 && (
+                  <div className="flex items-center justify-between pt-2 text-xs font-bold text-slate-600">
+                    <span>
+                      Page {safeDirectoryPage} of {directoryTotalPages} ({filteredDirectoryBusinesses.length} listings)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDirectoryPage((p) => Math.max(1, p - 1))}
+                        disabled={safeDirectoryPage <= 1}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDirectoryPage((p) => Math.min(directoryTotalPages, p + 1))}
+                        disabled={safeDirectoryPage >= directoryTotalPages}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="space-y-3">
-                {filteredDirectoryBusinesses.map((biz) => {
+                {paginatedDirectoryBusinesses.map((biz) => {
                   const isPending = biz.status === 'pending';
                   const isRejected = biz.status === 'rejected' || biz.status === 'archived';
                   const isApproved = biz.status === 'approved' || (!biz.status && !isPending && !isRejected);
@@ -5027,6 +5239,31 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                     </div>
                   );
                 })}
+                {directoryTotalPages > 1 && (
+                  <div className="flex items-center justify-between pt-2 text-xs font-bold text-slate-600">
+                    <span>
+                      Page {safeDirectoryPage} of {directoryTotalPages} ({filteredDirectoryBusinesses.length} listings)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDirectoryPage((p) => Math.max(1, p - 1))}
+                        disabled={safeDirectoryPage <= 1}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDirectoryPage((p) => Math.min(directoryTotalPages, p + 1))}
+                        disabled={safeDirectoryPage >= directoryTotalPages}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

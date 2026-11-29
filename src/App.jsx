@@ -337,7 +337,7 @@ function AppLayout() {
               <Route path="/virtual-vendors" element={<Navigate to="/directory" replace />} />
               <Route path="/pride-vendor" element={<Navigate to="/directory" replace />} />
               <Route path="/sponsor" element={<Navigate to="/sponsors" replace />} />
-              <Route path="/venturapride" element={<Navigate to="/events" replace />} />
+              <Route path="/venturapride" element={<Navigate to="/events/ventura-county-pride" replace />} />
               <Route path="/dcvc-events" element={<Navigate to="/events" replace />} />
               <Route path="/calendar" element={<Navigate to="/events" replace />} />
               <Route path="/schedule" element={<Navigate to="/events" replace />} />

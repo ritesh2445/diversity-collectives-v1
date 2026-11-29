@@ -892,15 +892,17 @@ export default function Home() {
                 scale={1}
                 glare={false}
               >
-                <div className="aspect-[16/10] overflow-hidden bg-slate-100 relative shrink-0">
-                  <AutoSlideImage
-                    images={sigEvt.images}
-                    alt={sigEvt.title}
-                    className="w-full h-full"
-                    imageFit="cover"
-                    fallbackSrc="/images/community-gathering.jpg"
-                  />
-                </div>
+                {!sigEvt.hideImage && (
+                  <div className="aspect-[16/10] overflow-hidden bg-slate-100 relative shrink-0">
+                    <AutoSlideImage
+                      images={sigEvt.images}
+                      alt={sigEvt.title}
+                      className="w-full h-full"
+                      imageFit="cover"
+                      fallbackSrc="/images/community-gathering.jpg"
+                    />
+                  </div>
+                )}
                 <div className="p-5 sm:p-6 space-y-2 flex-1 flex flex-col">
                   <span className="inline-block w-fit text-[11px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-purple-100 text-[#5A1E65] border border-purple-200 shrink-0">
                     {String(idx + 1).padStart(2, '0')} · {sigEvt.schedule || 'Signature Event'}

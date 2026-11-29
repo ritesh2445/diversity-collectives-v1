@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link, Navigate } from 'react-router-dom';
+import { useParams, Link, Navigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   MapPin,
@@ -16,9 +16,10 @@ import {
   ArrowRight,
   Clock
 } from 'lucide-react';
-import { liveEvents, orgInfo } from '../data/dcvcData';
+import { liveEvents, annualSignatureEvents, orgInfo } from '../data/dcvcData';
 import { useLiveOrgInfo } from '../hooks/useCmsLive';
 import SendVoicemailButton from '../components/SendVoicemailButton';
+import SignatureEventSections from '../components/SignatureEventSections';
 import { cmsStore } from '../services/cmsStore';
 import { submitEventRsvp } from '../services/api';
 import TurnstileWidget from '../components/TurnstileWidget';
@@ -31,8 +32,32 @@ import { isPastEvent } from '../utils/eventDates';
 export default function EventDetail() {
   const liveOrg = useLiveOrgInfo();
   const { slug } = useParams();
-  const event = cmsStore.getEvents().find(e => e.slug === slug || e.id === slug) || liveEvents.find(e => e.slug === slug);
-  const isExpired = event ? isPastEvent(event) : false;
+  const location = useLocation();
+  const isAdminPreview = location.search.includes('admin_preview=1');
+
+  const signatureEvents = cmsStore.getSignatureEvents({ includeUnpublished: isAdminPreview });
+  const cmsEvents = cmsStore.getEvents({ includeUnpublished: isAdminPreview });
+  const allStoredEvents = cmsStore.getEvents({ includeUnpublished: true });
+  const deletedKeys = new Set(cmsStore.getDeletedEvents().map((d) => String(d).trim().toLowerCase()));
+  const normalizedSlug = String(slug || '').trim().toLowerCase();
+  const isUnpublishedOrDeleted =
+    !isAdminPreview &&
+    (deletedKeys.has(normalizedSlug) ||
+      allStoredEvents.some(
+        (e) =>
+          (String(e.slug || '').toLowerCase() === normalizedSlug || String(e.id || '').toLowerCase() === normalizedSlug) &&
+          (e.status === 'draft' || e.published === false)
+      ));
+
+  const event = isUnpublishedOrDeleted
+    ? null
+    : (cmsEvents.find(e => e.slug === slug || e.id === slug) ||
+       signatureEvents.find(e => e.slug === slug || e.id === slug || e.link === `/events/${slug}`) ||
+       liveEvents.find(e => e.slug === slug || e.id === slug) ||
+       annualSignatureEvents.find(e => e.slug === slug || e.id === slug || e.link === `/events/${slug}`));
+
+  const hasExplicitDate = Boolean(event?.isoDate || (event?.month && event?.day && event?.year));
+  const isExpired = event && hasExplicitDate ? isPastEvent(event) : false;
   const [copied, setCopied] = useState(false);
   const [rsvpForm, setRsvpForm] = useState({
     attendeeName: '',
@@ -78,13 +103,21 @@ export default function EventDetail() {
   usePageMeta({
     title: event ? event.title : 'Event Details',
     description: event ? event.description : 'Event and community calendar details for Diversity Collective Ventura County.',
-    canonicalPath: event ? `/events/${event.slug}` : '/events',
-    ogImage: event?.image
+    canonicalPath: event ? `/events/${event.slug || event.id}` : '/events',
+    ogImage: event?.hideImage ? undefined : event?.image
   });
 
   if (!event) {
     return <Navigate to="/events" replace />;
   }
+
+  const isCustomSignaturePage = ['diversity-gala', 'world-aids-day', 'ventura-county-pride', 'pride-prom'].includes(
+    (event.slug || event.id || '').toLowerCase()
+  );
+  const showImageBanner = !event.hideImage && Boolean(event.image || (Array.isArray(event.images) && event.images.length > 0));
+  const eventScheduleDisplay = event.month && event.day
+    ? `${event.month} ${event.day}${event.year ? `, ${event.year}` : ''}${event.time ? ` · ${event.time}` : ''}`
+    : (event.schedule || event.date || event.time || 'Annual Signature Event');
 
   const handleShare = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -94,7 +127,8 @@ export default function EventDetail() {
     }
   };
 
-  const isWeeklyOrMonthly = event.slug.includes('weekly') || event.slug.includes('monthly') || event.title.toLowerCase().includes('weekly');
+  const eventSlugStr = String(event.slug || event.id || '');
+  const isWeeklyOrMonthly = eventSlugStr.includes('weekly') || eventSlugStr.includes('monthly') || (event.title || '').toLowerCase().includes('weekly');
 
   return (
     <div className="pt-8 md:pt-14 pb-20 bg-transparent text-slate-800">
@@ -139,10 +173,10 @@ export default function EventDetail() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full bg-purple-50 text-[#5A1E65] border border-purple-200">
-                  {event.category}
+                  {event.category || 'Signature Event'}
                 </span>
                 <span className="text-xs text-slate-500 font-bold">
-                  {event.month} {event.day}, {event.year} · {event.time}
+                  {eventScheduleDisplay}
                 </span>
                 {isWeeklyOrMonthly && (
                   <span className="text-xs font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
@@ -155,10 +189,15 @@ export default function EventDetail() {
               <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-black tracking-tight text-slate-950 leading-[1.08] break-words min-w-0">
                 {event.title}
               </h1>
+              {event.tagline && (
+                <p className="font-serif italic text-lg sm:text-xl text-[#5A1E65] font-semibold">
+                  {event.tagline}
+                </p>
+              )}
             </div>
 
             {/* Image Banner */}
-            {(event.image || (Array.isArray(event.images) && event.images.length > 0)) && (
+            {showImageBanner && (
               <div className="rounded-3xl overflow-hidden aspect-[16/9] shadow-xl border-2 border-slate-200">
                 <AutoSlideImage
                   images={Array.isArray(event.images) && event.images.length > 0 ? event.images : [event.image || '/images/community-gathering.jpg']}
@@ -173,6 +212,9 @@ export default function EventDetail() {
               </div>
             )}
 
+            {/* Dedicated Signature Event Sections (Gala, World AIDS Day, VC Pride, Pride Prom) */}
+            {isCustomSignaturePage && <SignatureEventSections event={event} />}
+
             {/* Description Body */}
             <div className="space-y-4 text-base text-slate-600 leading-relaxed font-medium">
               <h2 className="font-display text-2xl font-black text-slate-950">
@@ -186,34 +228,36 @@ export default function EventDetail() {
               </p>
             </div>
 
-            {/* Add to Calendar Button Row */}
-            <div className="p-6 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-3">
-              <span className="text-xs font-black uppercase tracking-wider text-[#5A1E65] flex items-center gap-1.5">
-                <Calendar className="w-4 h-4" />
-                <span>Add Event to Your Calendar</span>
-              </span>
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => downloadIcsFile(event)}
-                  className="py-2.5 px-4 rounded-xl bg-white border border-slate-300 hover:border-purple-500 text-slate-900 text-xs font-bold shadow-xs hover:shadow-md transition-all inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#5A1E65]" />
-                  <span>Download .ICS (Apple & Outlook)</span>
-                </button>
+            {/* Add to Calendar Button Row (when event has a confirmed date) */}
+            {hasExplicitDate && (
+              <div className="p-6 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-3">
+                <span className="text-xs font-black uppercase tracking-wider text-[#5A1E65] flex items-center gap-1.5">
+                  <Calendar className="w-4 h-4" />
+                  <span>Add Event to Your Calendar</span>
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => downloadIcsFile(event)}
+                    className="py-2.5 px-4 rounded-xl bg-white border border-slate-300 hover:border-purple-500 text-slate-900 text-xs font-bold shadow-xs hover:shadow-md transition-all inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#5A1E65]" />
+                    <span>Download .ICS (Apple & Outlook)</span>
+                  </button>
 
-                <a
-                  href={getGoogleCalendarUrl(event)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="py-2.5 px-4 rounded-xl bg-[#5A1E65] !text-white text-xs font-bold shadow-xs hover:shadow-md transition-all inline-flex items-center gap-2 hover:bg-[#43144A]"
-                >
-                  <Calendar className="w-3.5 h-3.5 text-amber-300" />
-                  <span className="!text-white font-bold">Add to Google Calendar</span>
-                  <ArrowUpRight className="w-3 h-3 !text-white" />
-                </a>
+                  <a
+                    href={getGoogleCalendarUrl(event)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2.5 px-4 rounded-xl bg-[#5A1E65] !text-white text-xs font-bold shadow-xs hover:shadow-md transition-all inline-flex items-center gap-2 hover:bg-[#43144A]"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-amber-300" />
+                    <span className="!text-white font-bold">Add to Google Calendar</span>
+                    <ArrowUpRight className="w-3 h-3 !text-white" />
+                  </a>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Action Bar */}
             <div className="pt-4 flex flex-wrap items-center gap-4">
@@ -454,33 +498,47 @@ export default function EventDetail() {
               {/* Date Box */}
               <div className="flex items-center gap-4 pb-6 border-b border-slate-200">
                 <div className="flex flex-col items-center justify-center min-w-[76px] p-3 rounded-2xl bg-gradient-to-b from-[#5A1E65] to-purple-900 text-white shadow-md">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">{event.month}</span>
-                  <span className="font-display text-2xl font-black">{event.day}</span>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                    {event.month || 'ANNUAL'}
+                  </span>
+                  <span className="font-display text-2xl font-black">
+                    {event.day || '★'}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">DATE & TIME</span>
-                  <p className="font-black text-slate-900 text-sm sm:text-base">{event.month} {event.day}, {event.year}</p>
-                  <p className="text-xs text-slate-600 font-medium">{event.time}</p>
+                  <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">DATE &amp; SCHEDULE</span>
+                  <p className="font-black text-slate-900 text-sm sm:text-base">
+                    {event.month && event.day
+                      ? `${event.month} ${event.day}${event.year ? `, ${event.year}` : ''}`
+                      : (event.schedule || event.date || 'Annual Signature Event')}
+                  </p>
+                  {event.time && (
+                    <p className="text-xs text-slate-600 font-medium">{event.time}</p>
+                  )}
                 </div>
               </div>
 
               {/* Location Box */}
               <div className="space-y-2 pb-6 border-b border-slate-200">
                 <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">LOCATION</span>
-                <p className="font-bold text-slate-900 text-sm">{event.location}</p>
-                <p className="text-xs text-slate-600 font-medium">{event.address}</p>
-                <div className="pt-2">
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.address)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5A1E65] hover:underline"
-                  >
-                    <MapPin className="w-3.5 h-3.5 text-amber-500" />
-                    <span>View Map Directions</span>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </a>
-                </div>
+                <p className="font-bold text-slate-900 text-sm">{event.location || 'Ventura County, CA'}</p>
+                {event.address && (
+                  <p className="text-xs text-slate-600 font-medium">{event.address}</p>
+                )}
+                {(event.address || event.location) && (
+                  <div className="pt-2">
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.address || event.location)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5A1E65] hover:underline"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-amber-500" />
+                      <span>View Map Directions</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
               </div>
 
               {/* Host & Questions */}
