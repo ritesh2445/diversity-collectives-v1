@@ -234,7 +234,14 @@ export default function MemoryLaneSection({ className = '' }) {
     } else if (platform === 'whatsapp') {
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(`${text} ${shareUrl}`)}`, '_blank', 'noopener,noreferrer');
     } else if (platform === 'native' && navigator.share) {
-      navigator.share({ title: photo.title, text, url: shareUrl }).catch(() => {});
+      import('../utils/shareWithImage').then(({ shareCardWithImage }) => {
+        shareCardWithImage({
+          title: photo.title,
+          text,
+          url: shareUrl,
+          imageUrl: photo.image || photo.imageUrl || (Array.isArray(photo.images) && photo.images[0])
+        });
+      });
     }
   };
 

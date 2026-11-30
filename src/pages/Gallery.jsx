@@ -38,6 +38,7 @@ import { cmsStore } from '../services/cmsStore';
 import { getOptimizedImageUrl } from '../lib/cloudinary';
 import { usePageMeta } from '../utils/seo';
 import { useScrollLock } from '../utils/scrollLock';
+import { shareCardWithImage } from '../utils/shareWithImage';
 
 export default function Gallery() {
   const [photos, setPhotos] = useState(() => cmsStore.getGallery());
@@ -125,7 +126,12 @@ export default function Gallery() {
       const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text + '\n' + shareUrl)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
     } else if (platform === 'native' && navigator.share) {
-      navigator.share({ title, text, url: shareUrl }).catch(() => {});
+      shareCardWithImage({
+        title,
+        text,
+        url: shareUrl,
+        imageUrl: photo.imageUrl || photo.image
+      });
     }
   };
 

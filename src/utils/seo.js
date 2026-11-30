@@ -20,11 +20,14 @@ export function usePageMeta({ title, description, canonicalPath, ogImage }) {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://diversitycollective.org';
     const canonicalUrl = `${origin}${canonicalPath || ''}`;
     const rawOgImage = String(ogImage || '').trim();
-    const previewImage = !rawOgImage
+    const absImage = !rawOgImage
       ? `${origin}/images/hero-community.jpg`
       : rawOgImage.startsWith('/')
         ? `${origin}${rawOgImage}`
         : rawOgImage;
+    const previewImage = /\.webp(\?.*)?$/i.test(absImage)
+      ? `https://wsrv.nl/?url=${encodeURIComponent(absImage)}&output=jpg&w=1200&q=85`
+      : absImage;
 
     // 1. Title
     document.title = fullTitle;

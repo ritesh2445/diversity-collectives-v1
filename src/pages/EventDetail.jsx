@@ -128,9 +128,20 @@ export default function EventDetail() {
     ? `${event.month} ${event.day}${event.year ? `, ${event.year}` : ''}${event.time ? ` · ${event.time}` : ''}`
     : (event.schedule || event.date || event.time || 'Annual Signature Event');
 
-  const handleShare = () => {
+  const handleShare = async () => {
+    const shareUrl = window.location.href;
+    if (typeof navigator !== 'undefined' && navigator.share && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+      const { shareCardWithImage } = await import('../utils/shareWithImage');
+      const shared = await shareCardWithImage({
+        title: event.title,
+        text: event.description || event.tagline || event.title,
+        url: shareUrl,
+        imageUrl: event.hideImage ? undefined : (event.image || (Array.isArray(event.images) && event.images[0]))
+      });
+      if (shared) return;
+    }
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
+      navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     }

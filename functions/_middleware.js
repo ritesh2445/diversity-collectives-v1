@@ -12,18 +12,31 @@ const DEFAULT_TITLE = 'Diversity Collective Ventura County | You Are Welcome Her
 const DEFAULT_DESC = 'Diversity Collective Ventura County is a 501(c)(3) nonprofit providing advocacy, visibility, safety, and wellness for the LGBTQ+ community throughout Ventura County.';
 const DEFAULT_IMAGE_PATH = '/images/hero-community.jpg';
 
+function toFacebookSafeImageUrl(absUrl) {
+  if (!absUrl) return absUrl;
+  if (absUrl.includes('cdn.sanity.io')) {
+    const sep = absUrl.includes('?') ? '&' : '?';
+    return absUrl.includes('fm=') ? absUrl : `${absUrl}${sep}fm=jpg&q=85&w=1200`;
+  }
+  // Facebook & iOS sharer frequently drop .webp og:image previews; serve as JPEG
+  if (/\.webp(\?.*)?$/i.test(absUrl)) {
+    return `https://wsrv.nl/?url=${encodeURIComponent(absUrl)}&output=jpg&w=1200&q=85`;
+  }
+  return absUrl;
+}
+
 function toAbsolutePublicImageUrl(rawUrl, origin) {
   const clean = String(rawUrl || '').trim();
   if (!clean || clean.startsWith('data:')) {
     return `${origin}${DEFAULT_IMAGE_PATH}`;
   }
   if (clean.startsWith('http://') || clean.startsWith('https://')) {
-    return clean;
+    return toFacebookSafeImageUrl(clean);
   }
   if (clean.startsWith('/')) {
-    return `${origin}${clean}`;
+    return toFacebookSafeImageUrl(`${origin}${clean}`);
   }
-  return `${origin}/${clean}`;
+  return toFacebookSafeImageUrl(`${origin}/${clean}`);
 }
 
 async function fetchLiveCmsData() {
@@ -224,6 +237,16 @@ export async function onRequest(context) {
     .on('meta[property="og:image:secure_url"]', {
       element(el) {
         el.setAttribute('content', meta.image);
+      }
+    })
+    .on('meta[property="og:image:width"]', {
+      element(el) {
+        el.remove();
+      }
+    })
+    .on('meta[property="og:image:height"]', {
+      element(el) {
+        el.remove();
       }
     })
     .on('meta[name="twitter:title"]', {
