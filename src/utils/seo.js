@@ -26,7 +26,7 @@ export function usePageMeta({ title, description, canonicalPath, ogImage }) {
         ? `${origin}${rawOgImage}`
         : rawOgImage;
     const previewImage = /\.webp(\?.*)?$/i.test(absImage)
-      ? `https://wsrv.nl/?url=${encodeURIComponent(absImage)}&output=jpg&w=1200&q=85`
+      ? `https://wsrv.nl/?url=${encodeURIComponent(absImage)}&output=jpg&w=800&q=80`
       : absImage;
 
     // 1. Title

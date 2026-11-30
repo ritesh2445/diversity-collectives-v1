@@ -232,7 +232,7 @@ export default function MemoryLaneSection({ className = '' }) {
     } else if (platform === 'facebook') {
       window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener,noreferrer');
     } else if (platform === 'whatsapp') {
-      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(`${text} ${shareUrl}`)}`, '_blank', 'noopener,noreferrer');
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(`${text}\n${shareUrl}`)}`, '_blank', 'noopener,noreferrer');
     } else if (platform === 'native' && navigator.share) {
       import('../utils/shareWithImage').then(({ shareCardWithImage }) => {
         shareCardWithImage({

@@ -16,11 +16,11 @@ function toFacebookSafeImageUrl(absUrl) {
   if (!absUrl) return absUrl;
   if (absUrl.includes('cdn.sanity.io')) {
     const sep = absUrl.includes('?') ? '&' : '?';
-    return absUrl.includes('fm=') ? absUrl : `${absUrl}${sep}fm=jpg&q=85&w=1200`;
+    return absUrl.includes('fm=') ? absUrl : `${absUrl}${sep}fm=jpg&q=80&w=800`;
   }
-  // Facebook & iOS sharer frequently drop .webp og:image previews; serve as JPEG
+  // Facebook, WhatsApp & iOS sharer frequently drop .webp or oversized og:image previews; serve as JPEG <=800px
   if (/\.webp(\?.*)?$/i.test(absUrl)) {
-    return `https://wsrv.nl/?url=${encodeURIComponent(absUrl)}&output=jpg&w=1200&q=85`;
+    return `https://wsrv.nl/?url=${encodeURIComponent(absUrl)}&output=jpg&w=800&q=80`;
   }
   return absUrl;
 }
