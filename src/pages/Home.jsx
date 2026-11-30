@@ -957,7 +957,7 @@ export default function Home() {
           </div>
 
           <MobileCarousel cols={2} autoScrollMs={5000} className="items-stretch" cardClassName="h-full flex flex-col">
-            {specialEngagements.map((eng) => (
+            {cmsStore.getSpecialEngagements().map((eng) => (
               <CardSpotlight
                 key={eng.id}
                 className="card-vibrant-indigo overflow-hidden h-full w-full flex flex-col shadow-md hover:shadow-xl"
@@ -970,7 +970,7 @@ export default function Home() {
                 <div className="flex flex-col flex-1">
                   <div className="w-full h-56 sm:h-64 shrink-0 overflow-hidden bg-slate-100 relative">
                     <img
-                      src={eng.image || '/images/youth-umbrella.jpg'}
+                      src={eng.image || (Array.isArray(eng.images) && eng.images[0]) || '/images/youth-umbrella.jpg'}
                       alt={eng.title}
                       className="w-full h-full object-cover object-center block"
                       onError={(e) => { e.target.src = '/images/crc-building.jpg'; }}
@@ -989,7 +989,7 @@ export default function Home() {
                 </div>
                 <div className="px-6 sm:px-7 pb-6 sm:pb-7 pt-2 mt-auto">
                   <Link to={eng.link || '/programs'} className="btn-secondary w-full justify-center text-xs font-bold">
-                    <span>Learn More</span>
+                    <span>{eng.ctaText || 'Learn More'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>

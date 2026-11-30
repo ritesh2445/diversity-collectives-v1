@@ -19,7 +19,12 @@ export function usePageMeta({ title, description, canonicalPath, ogImage }) {
     const metaDesc = description || defaultDesc;
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://diversitycollective.org';
     const canonicalUrl = `${origin}${canonicalPath || ''}`;
-    const previewImage = ogImage || `${origin}/images/hero-community.jpg`;
+    const rawOgImage = String(ogImage || '').trim();
+    const previewImage = !rawOgImage
+      ? `${origin}/images/hero-community.jpg`
+      : rawOgImage.startsWith('/')
+        ? `${origin}${rawOgImage}`
+        : rawOgImage;
 
     // 1. Title
     document.title = fullTitle;
@@ -44,6 +49,7 @@ export function usePageMeta({ title, description, canonicalPath, ogImage }) {
     setMetaTag('property', 'og:url', canonicalUrl);
     setMetaTag('property', 'og:type', 'website');
     setMetaTag('property', 'og:image', previewImage);
+    setMetaTag('property', 'og:image:secure_url', previewImage);
     setMetaTag('property', 'og:site_name', 'Diversity Collective Ventura County');
 
     // 4. Twitter Card Tags

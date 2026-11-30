@@ -180,6 +180,10 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     return cmsStore.getSignatureEvents({ includeUnpublished: true });
   }, [cmsData]);
 
+  const specialEngagementsList = useMemo(() => {
+    return cmsStore.getSpecialEngagements();
+  }, [cmsData]);
+
   const openQrModal = async (sig) => {
     const publicUrl = getCanonicalPublicEventUrl(sig);
     setQrEventModal({ ...sig, publicUrl });
@@ -601,6 +605,23 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         featured: false,
         ...overrides
       });
+    } else if (type === 'specialEngagement') {
+      setFormData({
+        id: `se-${Date.now()}`,
+        slug: '',
+        title: '',
+        host: 'Hosted Partner Collective at DCVC',
+        schedule: 'Scheduled Weekly Sessions',
+        audience: 'Middle & High School Youth',
+        location: 'DCVC Community Resource Center · 2471 Portola Rd, Suite 100, Ventura',
+        category: 'Special Engagement · Hosted Youth Arts',
+        image: '/images/youth-umbrella.jpg',
+        images: ['/images/youth-umbrella.jpg'],
+        description: '',
+        ctaText: 'Learn More',
+        link: '/programs',
+        ...overrides
+      });
     } else if (type === 'news') {
       const todayFormatted = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       setFormData({
@@ -747,6 +768,19 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     if (type === 'podcast') {
       setFormData({
         ...item
+      });
+    } else if (type === 'specialEngagement') {
+      const seImages = Array.isArray(item.images) && item.images.length > 0
+        ? item.images
+        : (item.image ? [item.image] : ['/images/youth-umbrella.jpg']);
+      setFormData({
+        ...item,
+        images: seImages,
+        image: item.image || seImages[0],
+        ctaText: item.ctaText || 'Learn More',
+        link: item.link || '/programs',
+        originalId: item.id || item.slug,
+        originalSlug: item.slug
       });
     } else if (type === 'community') {
       const groupImages = Array.isArray(item.images) && item.images.length > 0
@@ -907,6 +941,22 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       const normalizedEvent = normalizeCmsEvent(eventPayload);
       saveCmsEvent(normalizedEvent);
       showToast(`Event "${normalizedEvent.title}" saved (${eventStatus === 'draft' ? 'Draft' : 'Published'} at /events/${uniqueSlug}).`);
+    } else if (modalType === 'specialEngagement') {
+      const cleanTitle = (formData.title || '').trim();
+      if (!cleanTitle) {
+        showToast('Please enter a title for the Special Engagement.', 'error');
+        return;
+      }
+      const seImg = formData.image || formData.images?.[0] || '/images/youth-umbrella.jpg';
+      cmsStore.saveSpecialEngagement({
+        ...formData,
+        title: cleanTitle,
+        image: seImg,
+        images: Array.isArray(formData.images) && formData.images.length > 0 ? formData.images : [seImg],
+        originalId: editingItem?.id || formData.originalId,
+        originalSlug: editingItem?.slug || formData.originalSlug
+      });
+      showToast(`Special Engagement "${cleanTitle}" saved live.`);
     } else if (modalType === 'news') {
       const cleanTitle = (formData.title || '').trim();
       if (!cleanTitle) {
@@ -1070,6 +1120,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     else if (type === 'sponsor') deleteCmsSponsor(idOrYear);
     else if (type === 'training') deleteCmsTraining(idOrYear);
     else if (type === 'podcast') deleteCmsPodcast(idOrYear);
+    else if (type === 'specialEngagement') cmsStore.deleteSpecialEngagement(idOrYear);
     refreshData();
     showToast('Content item deleted & synced live.');
   };
@@ -1484,6 +1535,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     { id: 'community', label: 'Community Groups', count: cmsData.communityGroups?.length ?? 0, icon: Users },
     { id: 'events', label: 'Events & Calendar', count: cmsData.events?.length || 0, icon: Calendar },
     { id: 'signatureEvents', label: 'Signature Annual Events', count: signatureEventsList.length, icon: Sparkles },
+    { id: 'specialEngagements', label: 'Special Engagements (Amplify Arts)', count: specialEngagementsList.length, icon: Palette },
     { id: 'weeklySchedule', label: 'Weekly Schedule', count: cmsData.weeklySchedule?.length ?? 0, icon: Clock },
     { id: 'trainings', label: 'P.R.I.D.E. Trainings', count: cmsData.trainings?.length ?? 0, icon: Award },
     { id: 'sponsors', label: 'Sponsors & Partners', count: cmsData.sponsors?.length ?? 0, icon: Heart },
@@ -2931,6 +2983,88 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeSubTab === 'specialEngagements' && (
+        <div className="space-y-6">
+          <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-indigo-50 via-white to-purple-50/60 border-2 border-indigo-200/80 space-y-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 font-black text-[10px] uppercase tracking-wider">
+                  Hosted at DCVC · Homepage Section
+                </span>
+                <h3 className="font-display text-xl font-bold text-slate-950 mt-1">
+                  Special Engagements &amp; Amplify Arts ({specialEngagementsList.length})
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Edit the Amplify Arts (Amplify After Hours) and hosted collective cards displayed on the Homepage.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openCreateModal('specialEngagement')}
+                className="px-4 py-2.5 rounded-xl bg-[#5A1E65] hover:bg-purple-900 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Special Engagement</span>
+              </button>
+            </div>
+
+            {specialEngagementsList.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-white/80 border border-dashed border-indigo-200 text-center text-xs text-slate-500">
+                No Special Engagement cards configured. Click &ldquo;Add Special Engagement&rdquo; to create one.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {specialEngagementsList.map((eng) => (
+                  <div
+                    key={`se-admin-${eng.id || eng.slug || eng.title}`}
+                    className="rounded-2xl bg-white border border-indigo-200/80 overflow-hidden shadow-xs flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="aspect-[16/9] bg-slate-100 relative overflow-hidden">
+                        <img
+                          src={eng.image || eng.images?.[0] || '/images/youth-umbrella.jpg'}
+                          alt={eng.title}
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/95 text-indigo-950 font-black text-[10px] uppercase shadow-xs">
+                          {eng.host || 'Hosted Partner'}
+                        </span>
+                      </div>
+                      <div className="p-4 space-y-2">
+                        <h4 className="font-display text-base font-black text-slate-950 line-clamp-1">{eng.title}</h4>
+                        <p className="text-[11px] font-semibold text-[#5A1E65] line-clamp-1">
+                          {eng.schedule} {eng.audience ? `· ${eng.audience}` : ''}
+                        </p>
+                        <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{eng.description}</p>
+                      </div>
+                    </div>
+                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal('specialEngagement', eng)}
+                        className="flex-1 px-3 py-2 rounded-xl text-xs font-bold text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                        <span>Edit Card</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem('specialEngagement', eng.id || eng.slug || eng.title)}
+                        className="p-2 rounded-xl text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                        title="Delete Special Engagement"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -5345,8 +5479,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
             <div className="p-5 bg-gradient-to-r from-purple-950 via-[#5A1E65] to-indigo-950 text-white flex items-center justify-between shrink-0">
               <h3 className="font-display text-lg font-bold">
                 {editingItem
-                  ? `Edit ${modalType === 'community' ? 'Community Group' : modalType === 'podcast' ? 'Podcast Episode' : modalType}`
-                  : `Create New ${modalType === 'community' ? 'Community Group' : modalType === 'podcast' ? 'Podcast Episode' : modalType}`}
+                  ? `Edit ${modalType === 'community' ? 'Community Group' : modalType === 'podcast' ? 'Podcast Episode' : modalType === 'specialEngagement' ? 'Special Engagement' : modalType}`
+                  : `Create New ${modalType === 'community' ? 'Community Group' : modalType === 'podcast' ? 'Podcast Episode' : modalType === 'specialEngagement' ? 'Special Engagement' : modalType}`}
               </h3>
               <button
                 type="button"
@@ -5359,6 +5493,128 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
 
             <form onSubmit={handleSaveModal} className="flex flex-col flex-1 overflow-hidden min-h-0">
               <div className="p-6 overflow-y-auto space-y-4 flex-1 overscroll-contain">
+
+              {/* Special Engagement (Amplify Arts) Form Fields */}
+              {modalType === 'specialEngagement' && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Card Title <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        required
+                        value={formData.title || ''}
+                        onChange={(e) => {
+                          const title = e.target.value;
+                          const autoSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+                          setFormData({ ...formData, title, slug: formData.slug || autoSlug });
+                        }}
+                        placeholder="e.g. Amplify Arts (Amplify After Hours)"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Host / Partner Badge</label>
+                      <input
+                        type="text"
+                        value={formData.host || ''}
+                        onChange={(e) => setFormData({ ...formData, host: e.target.value })}
+                        placeholder="e.g. Hosted Partner Collective at DCVC"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Schedule</label>
+                      <input
+                        type="text"
+                        value={formData.schedule || ''}
+                        onChange={(e) => setFormData({ ...formData, schedule: e.target.value })}
+                        placeholder="e.g. Scheduled Weekly Youth Creative Sessions"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Audience</label>
+                      <input
+                        type="text"
+                        value={formData.audience || ''}
+                        onChange={(e) => setFormData({ ...formData, audience: e.target.value })}
+                        placeholder="e.g. Middle & High School Youth"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Location</label>
+                      <input
+                        type="text"
+                        value={formData.location || ''}
+                        onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                        placeholder="e.g. DCVC Community Resource Center"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
+                      <input
+                        type="text"
+                        value={formData.category || ''}
+                        onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                        placeholder="e.g. Special Engagement · Hosted Youth Arts"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <ImagePicker
+                      value={formData.image || ''}
+                      onChange={(url) => setFormData({ ...formData, image: url, images: [url] })}
+                      aspectRatio="aspect-[16/10]"
+                      label="Special Engagement Card Picture"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Description</label>
+                    <textarea
+                      rows={3}
+                      value={formData.description || ''}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      placeholder="Describe the hosted collective or special engagement..."
+                      className="w-full px-3 py-2 border rounded-xl text-xs"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Button Label</label>
+                      <input
+                        type="text"
+                        value={formData.ctaText || ''}
+                        onChange={(e) => setFormData({ ...formData, ctaText: e.target.value })}
+                        placeholder="e.g. Learn More"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Button Link</label>
+                      <input
+                        type="text"
+                        value={formData.link || ''}
+                        onChange={(e) => setFormData({ ...formData, link: e.target.value })}
+                        placeholder="e.g. /programs or /community"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               {/* Community Group Form Fields */}
               {modalType === 'community' && (

@@ -387,6 +387,7 @@ import {
   sponsorsList,
   trainingCourses,
   communityGroups,
+  specialEngagements,
   newsArticles,
   galleryPhotos,
   memoryLaneMilestones,
@@ -2814,6 +2815,98 @@ class CmsStoreEngine {
         })
       : this.data.events;
     this.saveData({ ...this.data, communityGroups: existing, events: updatedEvents });
+    return existing;
+  }
+
+  // --------------------------------------------------------------------------
+  // Special Engagements (Amplify Arts & Hosted Collectives) CRUD
+  // --------------------------------------------------------------------------
+  getSpecialEngagements() {
+    const deletedSet = new Set(
+      (Array.isArray(this.data.deletedSpecialEngagements) ? this.data.deletedSpecialEngagements : [])
+        .map((k) => String(k || '').toLowerCase().trim())
+        .filter(Boolean)
+    );
+    const saved = Array.isArray(this.data.specialEngagements) && this.data.specialEngagements.length > 0
+      ? this.data.specialEngagements
+      : (specialEngagements || []);
+    return saved
+      .filter((item) => {
+        const idKey = String(item?.id || '').toLowerCase().trim();
+        const slugKey = String(item?.slug || '').toLowerCase().trim();
+        return !deletedSet.has(idKey) && !deletedSet.has(slugKey);
+      })
+      .map((item, idx) => {
+        const seedMatch = (specialEngagements || []).find(
+          (s) => (s.id && s.id === item.id) || (s.slug && s.slug === item.slug)
+        );
+        const title = item.title || seedMatch?.title || `Special Engagement ${idx + 1}`;
+        const slug = item.slug || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+        const id = item.id || seedMatch?.id || slug;
+        const image = item.image || (Array.isArray(item.images) && item.images[0]) || seedMatch?.image || '/images/youth-umbrella.jpg';
+        return {
+          ...(seedMatch || {}),
+          ...item,
+          id,
+          slug,
+          title,
+          image,
+          images: Array.isArray(item.images) && item.images.length > 0 ? item.images : [image],
+          ctaText: item.ctaText || 'Learn More',
+          link: item.link || seedMatch?.link || '/programs'
+        };
+      });
+  }
+
+  saveSpecialEngagement(item) {
+    if (!item || typeof item !== 'object') return this.getSpecialEngagements();
+    const existing = [...this.getSpecialEngagements()];
+    const title = (item.title || 'Special Engagement').trim();
+    const slug = (item.slug || '').trim() || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const id = item.id || item.originalId || slug;
+    const image = item.image || (Array.isArray(item.images) && item.images[0]) || '/images/youth-umbrella.jpg';
+    const payload = {
+      ...item,
+      id,
+      slug,
+      title,
+      image,
+      images: Array.isArray(item.images) && item.images.length > 0 ? item.images : [image],
+      ctaText: item.ctaText || 'Learn More',
+      link: item.link || '/programs'
+    };
+
+    const index = existing.findIndex(
+      (se) =>
+        (item.originalId && se.id === item.originalId) ||
+        (item.originalSlug && se.slug === item.originalSlug) ||
+        (se.id && se.id === id) ||
+        (se.slug && se.slug === slug)
+    );
+    if (index >= 0) {
+      existing[index] = { ...existing[index], ...payload };
+    } else {
+      existing.unshift(payload);
+    }
+
+    const deleted = (this.data.deletedSpecialEngagements || []).filter(
+      (k) => k !== id && k !== slug && k !== item.originalId && k !== item.originalSlug
+    );
+    this.saveData({ ...this.data, specialEngagements: existing, deletedSpecialEngagements: deleted });
+    return existing;
+  }
+
+  deleteSpecialEngagement(idOrSlug) {
+    if (!idOrSlug) return this.getSpecialEngagements();
+    const target = String(idOrSlug).toLowerCase().trim();
+    const existing = this.getSpecialEngagements().filter(
+      (se) =>
+        String(se.id || '').toLowerCase().trim() !== target &&
+        String(se.slug || '').toLowerCase().trim() !== target &&
+        String(se.title || '').toLowerCase().trim() !== target
+    );
+    const deleted = Array.from(new Set([...(this.data.deletedSpecialEngagements || []), target]));
+    this.saveData({ ...this.data, specialEngagements: existing, deletedSpecialEngagements: deleted });
     return existing;
   }
 

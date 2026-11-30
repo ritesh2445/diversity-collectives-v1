@@ -753,6 +753,84 @@ export default function AppreciationCard() {
     window.print();
   };
 
+  // Render card DOM to PNG with iOS Safari <foreignObject> warm-up, blank-frame detection, and html2canvas fallback
+  const isPngDataUrlBlank = async (dataUrl) => {
+    if (!dataUrl || typeof dataUrl !== 'string' || dataUrl.length < 4000) return true;
+    if (typeof document === 'undefined') return false;
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          const sampleW = 48;
+          const sampleH = 48;
+          canvas.width = sampleW;
+          canvas.height = sampleH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return resolve(false);
+          ctx.drawImage(img, 0, 0, sampleW, sampleH);
+          const { data } = ctx.getImageData(0, 0, sampleW, sampleH);
+          const r0 = data[0], g0 = data[1], b0 = data[2], a0 = data[3];
+          let hasNonUniformPixel = false;
+          for (let i = 4; i < data.length; i += 4) {
+            if (
+              Math.abs(data[i] - r0) > 4 ||
+              Math.abs(data[i + 1] - g0) > 4 ||
+              Math.abs(data[i + 2] - b0) > 4 ||
+              Math.abs(data[i + 3] - a0) > 4
+            ) {
+              hasNonUniformPixel = true;
+              break;
+            }
+          }
+          resolve(!hasNonUniformPixel);
+        } catch {
+          resolve(false);
+        }
+      };
+      img.onerror = () => resolve(true);
+      img.src = dataUrl;
+    });
+  };
+
+  const renderCardToPngDataUrl = async (cardElement, pixelRatio, backgroundColor) => {
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const isIosOrSafari =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (/Safari/i.test(ua) && !/Chrome|CriOS|FxiOS|Edg/i.test(ua));
+
+    const options = {
+      quality: 0.98,
+      pixelRatio,
+      cacheBust: true,
+      skipAutoScale: true,
+      backgroundColor
+    };
+
+    try {
+      // iOS WebKit <foreignObject> requires a warm-up pass so embedded fonts/images paint properly
+      if (isIosOrSafari) {
+        await toPng(cardElement, { ...options, pixelRatio: 1 }).catch(() => null);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+      const dataUrl = await toPng(cardElement, options);
+      const blank = await isPngDataUrlBlank(dataUrl);
+      if (!blank) return dataUrl;
+    } catch (err) {
+      console.warn('html-to-image toPng failed, falling back to html2canvas:', err);
+    }
+
+    const { default: html2canvas } = await import('html2canvas');
+    const canvas = await html2canvas(cardElement, {
+      scale: pixelRatio,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor,
+      logging: false
+    });
+    return canvas.toDataURL('image/png', 0.98);
+  };
+
   const handleDownloadHighRes = async () => {
     const cardElement = cardRef.current;
     if (!cardElement) return;
@@ -767,11 +845,9 @@ export default function AppreciationCard() {
       );
       // Desktop: 2.5x pixel ratio for sharp 300 DPI target; Mobile: 1.75x to safely respect iOS 288MB limit
       const pixelRatio = isMobile ? 1.75 : 2.5;
+      const bg = isDark ? '#0f172a' : '#ffffff';
 
-      const dataUrl = await toPng(cardElement, {
-        quality: 0.98,
-        pixelRatio
-      });
+      const dataUrl = await renderCardToPngDataUrl(cardElement, pixelRatio, bg);
 
       const res = await fetch(dataUrl);
       const blob = await res.blob();
@@ -801,11 +877,9 @@ export default function AppreciationCard() {
         /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
       );
       const pixelRatio = isMobile ? 1.75 : 2.5;
+      const bg = isDark ? '#0f172a' : '#ffffff';
 
-      const dataUrl = await toPng(cardElement, {
-        quality: 0.98,
-        pixelRatio
-      });
+      const dataUrl = await renderCardToPngDataUrl(cardElement, pixelRatio, bg);
 
       const pdf = new jsPDF({
         orientation: 'landscape',

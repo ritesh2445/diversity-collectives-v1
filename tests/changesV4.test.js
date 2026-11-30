@@ -149,4 +149,48 @@ describe('DCVC Changes Version 4 Verification', () => {
       });
     }
   });
+
+  it('supports full CRUD for Special Engagements (Amplify Arts) in cmsStore', () => {
+    const prevSpecial = cmsStore.data.specialEngagements;
+    const prevDeleted = cmsStore.data.deletedSpecialEngagements;
+    try {
+      const initial = cmsStore.getSpecialEngagements();
+      const amplify = initial.find((se) => se.id === 'amplify-arts');
+      assert.ok(amplify, 'Amplify Arts should exist in default special engagements');
+
+      cmsStore.saveSpecialEngagement({
+        ...amplify,
+        title: 'Amplify Arts Updated',
+        host: 'Updated Partner Host',
+        ctaText: 'Join Workshop'
+      });
+
+      const afterSave = cmsStore.getSpecialEngagements();
+      const updated = afterSave.find((se) => se.id === 'amplify-arts');
+      assert.equal(updated.title, 'Amplify Arts Updated');
+      assert.equal(updated.host, 'Updated Partner Host');
+      assert.equal(updated.ctaText, 'Join Workshop');
+    } finally {
+      cmsStore.saveData({
+        ...cmsStore.data,
+        specialEngagements: prevSpecial,
+        deletedSpecialEngagements: prevDeleted
+      });
+    }
+  });
+
+  it('includes static OpenGraph image meta tags in index.html and normalizes relative ogImage paths', () => {
+    const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+    assert.ok(html.includes('property="og:image" content="https://diversitycollective.org/images/hero-community.jpg"'));
+    assert.ok(html.includes('name="twitter:image" content="https://diversitycollective.org/images/hero-community.jpg"'));
+
+    const seoSrc = fs.readFileSync(path.resolve('src/utils/seo.js'), 'utf8');
+    assert.ok(seoSrc.includes("rawOgImage.startsWith('/')"));
+    assert.ok(seoSrc.includes("'og:image:secure_url'"));
+
+    const cardSrc = fs.readFileSync(path.resolve('src/pages/AppreciationCard.jsx'), 'utf8');
+    assert.ok(cardSrc.includes('renderCardToPngDataUrl'));
+    assert.ok(cardSrc.includes('isPngDataUrlBlank'));
+    assert.ok(cardSrc.includes('html2canvas'));
+  });
 });

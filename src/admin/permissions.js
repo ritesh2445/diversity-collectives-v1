@@ -33,6 +33,7 @@ export const CMS_SUBTAB_TO_SECTION = {
   community: 'community',
   events: 'events',
   signatureEvents: 'events',
+  specialEngagements: 'programs',
   weeklySchedule: 'events',
   trainings: 'trainings',
   sponsors: 'sponsors',
