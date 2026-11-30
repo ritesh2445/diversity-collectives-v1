@@ -10,12 +10,16 @@ import {
   ArrowUpRight, 
   CheckCircle2, 
   ShieldCheck, 
-  Heart
+  Heart,
+  Share2,
+  Check
 } from 'lucide-react';
 import { programsList, orgInfo } from '../data/dcvcData';
 import { getCommunityGroupData } from '../data/communityData';
 import { cmsStore } from '../services/cmsStore';
 import { useLiveOrgInfo } from '../hooks/useCmsLive';
+import { usePageMeta } from '../utils/seo';
+import { shareCardWithImage } from '../utils/shareWithImage';
 import SendVoicemailButton from '../components/SendVoicemailButton';
 import CardSpotlight from '../components/CardSpotlight';
 import AutoSlideImage from '../components/AutoSlideImage.jsx';
@@ -24,6 +28,7 @@ export default function ProgramDetail() {
   const liveOrg = useLiveOrgInfo();
   const { slug } = useParams();
   const [programs, setPrograms] = useState(() => cmsStore.getPrograms());
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const unsub = cmsStore.subscribe(() => {
@@ -63,15 +68,42 @@ export default function ProgramDetail() {
     }
   }
 
+  const programImg = program?.heroImage || program?.image || (Array.isArray(program?.images) && program.images[0]);
+
+  usePageMeta({
+    title: program ? program.title : 'Program Details',
+    description: program ? (program.description || program.summary) : 'Explore Diversity Collective Ventura County community programs and free support services.',
+    canonicalPath: program ? `/programs/${program.slug || slug}` : '/programs',
+    ogImage: programImg
+  });
+
   if (!program) {
     return <Navigate to="/programs" replace />;
   }
+
+  const handleShare = async () => {
+    const shareUrl = window.location.href;
+    if (typeof navigator !== 'undefined' && navigator.share && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+      const shared = await shareCardWithImage({
+        title: program.title,
+        text: program.description || program.summary || program.tagline || program.title,
+        url: shareUrl,
+        imageUrl: programImg
+      });
+      if (shared) return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
+  };
 
   return (
     <div className="w-full max-w-full overflow-x-clip pt-8 md:pt-14 pb-20 bg-transparent text-slate-800">
       
       {/* Top Breadcrumb Navigation */}
-      <section className="container-clean pb-6">
+      <section className="container-clean pb-6 flex flex-wrap items-center justify-between gap-3">
         <Link 
           to="/programs" 
           className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-[#5A1E65] transition-colors py-1 px-3 rounded-full bg-slate-100 hover:bg-purple-50 w-fit"
@@ -79,6 +111,15 @@ export default function ProgramDetail() {
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to All Programs</span>
         </Link>
+
+        <button
+          type="button"
+          onClick={handleShare}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#5A1E65] py-1.5 px-3.5 rounded-full border border-slate-200 hover:bg-slate-50 transition-all cursor-pointer"
+        >
+          {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5" />}
+          <span>{copied ? 'Link Copied!' : 'Share Program'}</span>
+        </button>
       </section>
 
       {/* Program Hero Section */}
