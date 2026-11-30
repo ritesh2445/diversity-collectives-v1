@@ -837,6 +837,110 @@ export const INITIAL_CMS_DATA = {
   ]
 };
 
+const LEGACY_EVENT_FALLBACK_IMAGES = new Set([
+  '/images/youth-umbrella.jpg',
+  '/images/shines-screening.jpg',
+  '/images/community-gathering.jpg',
+  '/images/hero-community.jpg',
+  '/images/crc-building.jpg',
+  '/images/volunteers.jpg',
+  '/images/little-unicorns.png'
+]);
+
+function isLegacyOrEmptyEventImage(img) {
+  const clean = String(img || '').trim();
+  return !clean || LEGACY_EVENT_FALLBACK_IMAGES.has(clean);
+}
+
+function findMatchingProgramOrGroupImage(evt, programs = [], groups = []) {
+  const title = String(evt?.title || '').toLowerCase().trim();
+  const slug = String(evt?.slug || '').toLowerCase().trim();
+  const email = String(evt?.contactEmail || '').toLowerCase().trim();
+  if (!title && !slug) return null;
+
+  const matchedGroup = groups.find((g) => {
+    const gName = String(g?.name || g?.title || '').toLowerCase().trim();
+    const gSlug = String(g?.slug || '').toLowerCase().trim();
+    if (!gName && !gSlug) return false;
+    if (gName && (title === gName || title.includes(gName) || gName.includes(title))) return true;
+    if (gSlug && slug && (slug.includes(gSlug) || (title.includes('transverse') && gSlug.includes('transverse')))) return true;
+    if (title === 'pflag' && gSlug.includes('pflag')) return true;
+    return false;
+  });
+
+  if (matchedGroup) {
+    const gImg = matchedGroup.image || (Array.isArray(matchedGroup.images) && matchedGroup.images[0]);
+    if (gImg && !isLegacyOrEmptyEventImage(gImg)) {
+      return {
+        image: gImg,
+        images: Array.isArray(matchedGroup.images) && matchedGroup.images.length > 0 ? matchedGroup.images : [gImg]
+      };
+    }
+  }
+
+  const matchedProg = programs.find((p) => {
+    const pTitle = String(p?.title || '').toLowerCase().trim();
+    const pSlug = String(p?.slug || '').toLowerCase().trim();
+    if (!pTitle && !pSlug) return false;
+    if (pTitle && (title === pTitle || title.includes(pTitle) || pTitle.includes(title))) return true;
+    if (pSlug && slug && slug.includes(pSlug)) return true;
+    if (pSlug === 'diversity-shines' && (title.includes('hiv') || title.includes('sti') || email.includes('shines'))) return true;
+    if (pSlug === 'transverse' && title.includes('transverse')) return true;
+    if (pSlug === 'pflag-ventura' && title === 'pflag') return true;
+    return false;
+  });
+
+  if (matchedProg) {
+    const pImg = matchedProg.heroImage || matchedProg.image || (Array.isArray(matchedProg.images) && matchedProg.images[0]);
+    if (pImg && !isLegacyOrEmptyEventImage(pImg)) {
+      return {
+        image: pImg,
+        images: Array.isArray(matchedProg.images) && matchedProg.images.length > 0 ? matchedProg.images : [pImg]
+      };
+    }
+  }
+
+  return null;
+}
+
+const STALE_OXNARD_VENUES = new Set([
+  'downtown ventura (the palomino & partner venues)',
+  'oxnard performing arts center',
+  'cal lutheran university',
+  'ventura college — guthrie hall',
+  'ventura college guthrie hall & partner community venues'
+]);
+
+function normalizeOxnardVenueEvent(evt) {
+  const id = String(evt?.id || '').toLowerCase().trim();
+  const slug = String(evt?.slug || '').toLowerCase().trim();
+  const isPrideProm = id === 'pride-prom' || slug === 'pride-prom';
+  const isTdor =
+    id === 'historical-tdor-2026' ||
+    id === 'transgender-day-of-remembrance' ||
+    slug === 'transgender-day-of-remembrance-2026';
+  if (!isPrideProm && !isTdor) return evt;
+
+  const locLower = String(evt?.location || '').toLowerCase().trim();
+  const tagLower = String(evt?.tagline || '').toLowerCase().trim();
+  const next = { ...evt };
+  if (STALE_OXNARD_VENUES.has(locLower)) {
+    next.location = 'Oxnard Performing Arts';
+  }
+  if (STALE_OXNARD_VENUES.has(tagLower)) {
+    next.tagline = isPrideProm
+      ? 'An Unforgettable, Affirming Night for LGBTQ+ Youth'
+      : 'Honoring Victims of Violence & Celebrating Trans Resilience';
+  }
+  if (isTdor && String(next.address || '').includes('4667 Telegraph Rd')) {
+    next.address = 'Oxnard, CA';
+  }
+  if (isTdor && next.registrationUrl === '/events') {
+    next.registrationUrl = null;
+  }
+  return next;
+}
+
 class CmsStoreEngine {
   constructor() {
     this.listeners = new Set();
@@ -1648,7 +1752,26 @@ class CmsStoreEngine {
     }
 
     const deleted = (this.data.deletedPrograms || []).filter(s => s !== normalizedProgram.slug && s !== normalizedProgram.id && s !== targetSlug && s !== targetId);
-    this.saveData({ ...this.data, programs: existing, deletedPrograms: deleted });
+    const updatedEvents = Array.isArray(this.data.events)
+      ? this.data.events.map((evt) => {
+          const isAidsWalk = evt.id === 'historical-mini-aids-walk-2026' || evt.id === 'aids-walk-ventura' || evt.slug === 'mini-aids-walk-ventura-2026';
+          if (isAidsWalk) return evt;
+          const evtTitle = String(evt?.title || '').toLowerCase().trim();
+          const evtSlug = String(evt?.slug || '').toLowerCase().trim();
+          const evtEmail = String(evt?.contactEmail || '').toLowerCase().trim();
+          const matchesProg =
+            (matchTitle && (evtTitle === matchTitle || evtTitle.includes(matchTitle) || matchTitle.includes(evtTitle))) ||
+            (progSlug && evtSlug.includes(progSlug)) ||
+            (progSlug === 'diversity-shines' && (evtTitle.includes('hiv') || evtTitle.includes('sti') || evtEmail.includes('shines'))) ||
+            (progSlug === 'transverse' && evtTitle.includes('transverse')) ||
+            (progSlug === 'pflag-ventura' && evtTitle === 'pflag');
+          if (matchesProg && updatedHero && isLegacyOrEmptyEventImage(evt.image)) {
+            return { ...evt, image: updatedHero, images: updatedImages };
+          }
+          return evt;
+        })
+      : this.data.events;
+    this.saveData({ ...this.data, programs: existing, events: updatedEvents, deletedPrograms: deleted });
     return existing;
   }
 
@@ -1728,6 +1851,8 @@ class CmsStoreEngine {
   // --------------------------------------------------------------------------
   getEvents({ includeUnpublished = false } = {}) {
     const merged = mergeEventsWithDefaults(this.data.events, INITIAL_CMS_DATA.events, this.data.deletedEvents || []);
+    const programs = this.getPrograms();
+    const communityGroups = this.getCommunityGroups();
     const sanitized = merged.map((evt) => {
       const isAidsWalk = evt.id === 'historical-mini-aids-walk-2026' || evt.id === 'aids-walk-ventura' || evt.slug === 'mini-aids-walk-ventura-2026';
       if (isAidsWalk && (evt.image === '/images/botanical-flyer.jpg' || evt.hideImage)) {
@@ -1741,7 +1866,18 @@ class CmsStoreEngine {
           hideImage: true
         };
       }
-      return evt;
+      const normalizedEvt = normalizeOxnardVenueEvent(evt);
+      if (!isAidsWalk && isLegacyOrEmptyEventImage(normalizedEvt.image) && (!Array.isArray(normalizedEvt.images) || normalizedEvt.images.every(isLegacyOrEmptyEventImage))) {
+        const synced = findMatchingProgramOrGroupImage(normalizedEvt, programs, communityGroups);
+        if (synced) {
+          return {
+            ...normalizedEvt,
+            image: synced.image,
+            images: synced.images
+          };
+        }
+      }
+      return normalizedEvt;
     });
     if (includeUnpublished) return sanitized;
     return sanitized.filter((evt) => evt.status !== 'draft' && evt.published !== false);
@@ -1881,6 +2017,9 @@ class CmsStoreEngine {
       }
       if (slug === 'ventura-county-pride' || evt.id === 'ventura-county-pride') {
         if (!rawLink || rawLink === '/events') return '/events/ventura-county-pride';
+      }
+      if (slug === 'mini-aids-walk-ventura-2026' || slug === 'aids-walk-ventura' || evt.id === 'aids-walk-ventura') {
+        if (!rawLink || rawLink === '/events' || rawLink.startsWith('/events?')) return '/events/mini-aids-walk-ventura-2026';
       }
       return rawLink || (slug ? `/events/${slug}` : '/events');
     };
@@ -2656,7 +2795,25 @@ class CmsStoreEngine {
     } else {
       existing.unshift(payload);
     }
-    this.saveData({ ...this.data, communityGroups: existing });
+    const groupLower = name.toLowerCase();
+    const updatedEvents = Array.isArray(this.data.events)
+      ? this.data.events.map((evt) => {
+          const isAidsWalk = evt.id === 'historical-mini-aids-walk-2026' || evt.id === 'aids-walk-ventura' || evt.slug === 'mini-aids-walk-ventura-2026';
+          if (isAidsWalk) return evt;
+          const evtTitle = String(evt?.title || '').toLowerCase().trim();
+          const evtSlug = String(evt?.slug || '').toLowerCase().trim();
+          const matchesGroup =
+            (groupLower && (evtTitle === groupLower || evtTitle.includes(groupLower) || groupLower.includes(evtTitle))) ||
+            (slug && evtSlug.includes(slug)) ||
+            (slug.includes('transverse') && evtTitle.includes('transverse')) ||
+            (slug.includes('pflag') && evtTitle === 'pflag');
+          if (matchesGroup && payload.image && isLegacyOrEmptyEventImage(evt.image)) {
+            return { ...evt, image: payload.image, images: payload.images };
+          }
+          return evt;
+        })
+      : this.data.events;
+    this.saveData({ ...this.data, communityGroups: existing, events: updatedEvents });
     return existing;
   }
 

@@ -49,12 +49,16 @@ export default function EventDetail() {
           (e.status === 'draft' || e.published === false)
       ));
 
-  const event = isUnpublishedOrDeleted
-    ? null
-    : (cmsEvents.find(e => e.slug === slug || e.id === slug) ||
-       signatureEvents.find(e => e.slug === slug || e.id === slug || e.link === `/events/${slug}`) ||
-       liveEvents.find(e => e.slug === slug || e.id === slug) ||
-       annualSignatureEvents.find(e => e.slug === slug || e.id === slug || e.link === `/events/${slug}`));
+  const activeMatch =
+    cmsEvents.find(e => e.slug === slug || e.id === slug) ||
+    signatureEvents.find(e => e.slug === slug || e.id === slug || e.link === `/events/${slug}`);
+
+  const event = activeMatch
+    ? activeMatch
+    : isUnpublishedOrDeleted
+      ? null
+      : (liveEvents.find(e => e.slug === slug || e.id === slug) ||
+         annualSignatureEvents.find(e => e.slug === slug || e.id === slug || e.link === `/events/${slug}`));
 
   const hasExplicitDate = Boolean(event?.isoDate || (event?.month && event?.day && event?.year));
   const isExpired = event && hasExplicitDate ? isPastEvent(event) : false;
@@ -111,9 +115,14 @@ export default function EventDetail() {
     return <Navigate to="/events" replace />;
   }
 
-  const isCustomSignaturePage = ['diversity-gala', 'world-aids-day', 'ventura-county-pride', 'pride-prom'].includes(
-    (event.slug || event.id || '').toLowerCase()
-  );
+  const isCustomSignaturePage = [
+    'diversity-gala',
+    'world-aids-day',
+    'ventura-county-pride',
+    'pride-prom',
+    'aids-walk-ventura',
+    'mini-aids-walk-ventura-2026'
+  ].includes((event.slug || event.id || '').toLowerCase());
   const showImageBanner = !event.hideImage && Boolean(event.image || (Array.isArray(event.images) && event.images.length > 0));
   const eventScheduleDisplay = event.month && event.day
     ? `${event.month} ${event.day}${event.year ? `, ${event.year}` : ''}${event.time ? ` · ${event.time}` : ''}`

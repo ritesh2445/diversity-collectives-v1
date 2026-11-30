@@ -1351,20 +1351,23 @@ export const sponsorsList = [
 export const annualSignatureEvents = [
   {
     id: "aids-walk-ventura",
+    slug: "mini-aids-walk-ventura-2026",
     title: "AIDS Walk Ventura",
     tagline: "Walking in Remembrance, Advocating for a Healthier Future",
     schedule: "Annual Awareness & Fundraising Walk",
     location: "Ventura, CA",
-    image: "/images/botanical-flyer.jpg",
+    image: "",
+    images: [],
+    hideImage: true,
     description: "Annual awareness, remembrance, and fundraising walk supporting HIV/AIDS education, prevention, and Diversity SHINES free rapid testing and navigation across Ventura County.",
-    link: "/events?search=AIDS+Walk"
+    link: "/events/mini-aids-walk-ventura-2026"
   },
   {
     id: "pride-prom",
     title: "Pride Prom",
     tagline: "An Unforgettable, Affirming Night for LGBTQ+ Youth",
     schedule: "Annual Youth Celebration (Ages 13–23)",
-    location: "Downtown Ventura (The Palomino & Partner Venues)",
+    location: "Oxnard Performing Arts",
     image: "/images/youth-umbrella.jpg",
     description: "Free, safe, and inclusive annual prom hosted by Rainbow Umbrella for LGBTQ+ youth and allies ages 13–23—where everyone can dress authentically, dance freely, and celebrate without fear.",
     link: "/news/pride-prom-2026"
@@ -1394,7 +1397,7 @@ export const annualSignatureEvents = [
     title: "Transgender Day of Remembrance",
     tagline: "Honoring Victims of Violence & Celebrating Trans Resilience",
     schedule: "November 20th Annually",
-    location: "Ventura College Guthrie Hall & Partner Community Venues",
+    location: "Oxnard Performing Arts",
     image: "/images/community-gathering.jpg",
     description: "Observed annually on November 20 to remember transgender and gender-expansive individuals who have been victims of violence and hate, while honoring the strength and resilience of our local community with a candlelight vigil, community speakers, and mutual aid support.",
     link: "/news/transgender-day-of-remembrance-tdor"

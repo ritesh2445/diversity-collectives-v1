@@ -569,30 +569,45 @@ export default function Donate() {
             </div>
 
             {/* Appreciation Cards Feature Card */}
-            <div className="p-8 rounded-3xl bg-purple-50 border-2 border-purple-200 space-y-4">
-              <div className="flex items-center gap-2 text-purple-900">
-                <Award className="w-5 h-5 text-purple-700" />
-                <h3 className="font-display text-lg font-black">
+            <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-[#F4ECFA] via-[#F9F4FD] to-[#FDF2F8] border-2 border-[#E4CCF2] ring-1 ring-pink-200/70 shadow-sm space-y-4">
+              <div className="flex items-center gap-2.5 text-[#5A1E65]">
+                <div className="w-8 h-8 rounded-xl bg-white/90 border border-purple-200/80 flex items-center justify-center shadow-2xs">
+                  <Award className="w-4 h-4 text-[#5A1E65]" />
+                </div>
+                <h3 className="font-display text-lg font-black text-[#5A1E65]">
                   DCVC Appreciation Circles
                 </h3>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-[#4A2654]/90 leading-relaxed font-medium">
                 Every donor unlocks an animated digital keepsake card featuring artwork, impact quotes, and leadership signatures:
               </p>
-              <div className="space-y-2 text-xs">
+              <div className="space-y-2.5 text-xs">
                 {Object.values(TIER_CONFIGS).map(t => (
-                  <div key={t.id} className="p-2.5 rounded-xl bg-white border border-purple-100 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold text-slate-900 block">{t.title}</span>
-                      <span className="text-[11px] text-slate-500">{t.circleName}</span>
+                  <div
+                    key={t.id}
+                    className="p-3 rounded-2xl bg-white/95 border border-purple-100/90 shadow-2xs flex items-center justify-between gap-3 transition-colors hover:border-purple-200"
+                    style={{ borderLeftWidth: '4px', borderLeftColor: t.accentColor }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: t.accentColor }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <span className="font-bold text-slate-900 block truncate">{t.title}</span>
+                        <span className="text-[11px] font-medium text-slate-500 block truncate">{t.circleName}</span>
+                      </div>
                     </div>
-                    <span className="font-bold text-purple-800">${t.minAmount}+</span>
+                    <span className="font-black text-[#5A1E65] bg-purple-50 border border-purple-200/80 px-2.5 py-1 rounded-full shrink-0">
+                      ${t.minAmount}+
+                    </span>
                   </div>
                 ))}
               </div>
               <Link
                 to="/appreciation-card/preview"
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-purple-900 !text-white text-xs font-bold hover:bg-purple-800 transition-colors shadow-sm"
+                className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#5A1E65] !text-white text-xs font-bold hover:bg-[#461650] transition-colors shadow-md"
               >
                 <Eye className="w-4 h-4 !text-white stroke-white" />
                 <span className="!text-white font-bold">Explore Interactive Card Preview</span>

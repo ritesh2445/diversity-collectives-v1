@@ -392,7 +392,7 @@ export default function SignatureEventSections({ event }) {
               <MapPin className="w-4 h-4 text-[#5A1E65]" />
               <h3 className="font-display text-sm font-black text-slate-950">Venue &amp; Setting</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                {event?.location || 'Downtown Ventura (The Palomino & Partner Venues)'} — curated as a welcoming, adult-facilitated celebration space.
+                {event?.location || 'Oxnard Performing Arts'} — curated as a welcoming, adult-facilitated celebration space.
               </p>
             </div>
             <div className="p-4 rounded-2xl bg-white border border-purple-100 space-y-1.5">
@@ -474,6 +474,108 @@ export default function SignatureEventSections({ event }) {
                 <Phone className="w-4 h-4 text-amber-300" />
                 <span>{rainbowUmbrella.contactPhone}</span>
               </a>
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  if (slug === 'aids-walk-ventura' || slug === 'mini-aids-walk-ventura-2026') {
+    return (
+      <div className="space-y-10 pt-2">
+        {/* AIDS Walk Ventura Overview */}
+        <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-rose-50/80 via-white to-purple-50/70 border-2 border-rose-200/80 shadow-sm space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-700 text-white text-[11px] font-black uppercase tracking-wider">
+              <Ribbon className="w-3.5 h-3.5 text-rose-200" />
+              <span>Annual Awareness &amp; Fundraising Walk</span>
+            </span>
+            <span className="text-xs font-bold text-[#5A1E65] bg-purple-100 px-3 py-1 rounded-full border border-purple-200">
+              {event?.location || 'Ventura, CA'}
+            </span>
+          </div>
+
+          <h2 className="font-display text-2xl sm:text-3xl font-black text-slate-950">
+            Walking in Remembrance, Advocating for a Healthier Future
+          </h2>
+          <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-medium">
+            AIDS Walk Ventura brings together neighbors, families, advocates, and community partners across Ventura County to honor those affected by HIV/AIDS, challenge stigma, and raise vital funds for local HIV/AIDS education, prevention, and free rapid testing.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+            <div className="p-4 rounded-2xl bg-white border border-rose-100 shadow-2xs space-y-1.5">
+              <Ribbon className="w-5 h-5 text-rose-600" />
+              <h3 className="font-display text-sm font-black text-slate-950">Remembrance &amp; Solidarity</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Honoring community members we have lost and standing alongside people living with HIV across Ventura County.
+              </p>
+            </div>
+            <div className="p-4 rounded-2xl bg-white border border-purple-100 shadow-2xs space-y-1.5">
+              <ShieldCheck className="w-5 h-5 text-[#5A1E65]" />
+              <h3 className="font-display text-sm font-black text-slate-950">Prevention &amp; Testing</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Proceeds directly support Diversity SHINES free, confidential rapid HIV/STI testing and PrEP/PEP navigation.
+              </p>
+            </div>
+            <div className="p-4 rounded-2xl bg-white border border-teal-100 shadow-2xs space-y-1.5">
+              <HandHeart className="w-5 h-5 text-teal-700" />
+              <h3 className="font-display text-sm font-black text-slate-950">Community Action</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Walk as an individual, form a team, volunteer on event day, or sponsor local health equity programming.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Dedicated Diversity SHINES Connection */}
+        {diversityShines && (
+          <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-purple-900 via-[#5A1E65] to-indigo-950 text-white shadow-xl space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-amber-300 text-[11px] font-black uppercase tracking-wider border border-amber-300/30">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Supported Program · Diversity SHINES</span>
+              </span>
+              <Link
+                to="/programs/diversity-shines"
+                className="text-xs font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 underline underline-offset-4"
+              >
+                <span>Visit Diversity SHINES Program Page</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="space-y-2">
+              <h2 className="font-display text-2xl sm:text-3xl font-black text-white">
+                {diversityShines.title}: {diversityShines.tagline}
+              </h2>
+              <p className="text-xs sm:text-sm text-purple-100 leading-relaxed">
+                {diversityShines.description}
+              </p>
+            </div>
+
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              <Link
+                to="/programs/diversity-shines"
+                className="px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 !text-slate-950 font-black text-xs inline-flex items-center gap-2 transition-colors shadow-md"
+              >
+                <span>Learn More About Diversity SHINES</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/appointments"
+                className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 !text-white font-bold text-xs inline-flex items-center gap-2 border border-white/25 transition-colors"
+              >
+                <Calendar className="w-4 h-4 text-amber-300" />
+                <span>Schedule Free Confidential Screening</span>
+              </Link>
+              <Link
+                to="/volunteer"
+                className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 !text-white font-bold text-xs inline-flex items-center gap-2 border border-white/20 transition-colors"
+              >
+                <HandHeart className="w-4 h-4 text-amber-300" />
+                <span>Volunteer for AIDS Walk</span>
+              </Link>
             </div>
           </section>
         )}
