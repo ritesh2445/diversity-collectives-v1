@@ -28,11 +28,12 @@ function toAbsolutePublicImageUrl(rawUrl, origin) {
 
 async function fetchLiveCmsData() {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch(WORKER_SITE_STATE_URL, {
       signal: controller.signal,
-      cf: { cacheTtl: 60, cacheEverything: true }
+      headers: { Accept: 'application/json' },
+      cf: { cacheTtl: 120, cacheEverything: true }
     });
     if (!res.ok) return null;
     const json = await res.json();
