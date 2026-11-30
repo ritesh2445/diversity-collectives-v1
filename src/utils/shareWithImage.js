@@ -1,4 +1,27 @@
 /**
+ * Try sharing via Web Share API ONLY if the browser supports attaching an actual image file
+ * (e.g. iOS Safari / Android Chrome). Returns true if handled, false to fall back to web intent URLs.
+ */
+export async function tryNativeImageFileShare({ title, text, url, imageUrl }) {
+  if (typeof navigator === 'undefined' || !navigator.share || typeof navigator.canShare !== 'function' || !imageUrl) {
+    return false;
+  }
+  try {
+    const absImgUrl = imageUrl.startsWith('/')
+      ? `${window.location.origin}${imageUrl}`
+      : imageUrl;
+    const jpegBlob = await imageToJpegBlob(absImgUrl);
+    if (!jpegBlob) return false;
+    const file = new File([jpegBlob], 'diversity-collective-card.jpg', { type: 'image/jpeg' });
+    if (!navigator.canShare({ files: [file] })) return false;
+    await navigator.share({ files: [file], title, text, url });
+    return true;
+  } catch (err) {
+    return err?.name === 'AbortError';
+  }
+}
+
+/**
  * Share a card/event/photo via Web Share API with an attached JPEG image file when supported
  * (fixes iOS Safari / Facebook iOS share sheet dropping the image when only a URL is passed).
  */

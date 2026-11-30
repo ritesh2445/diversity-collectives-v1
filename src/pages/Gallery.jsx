@@ -38,7 +38,7 @@ import { cmsStore } from '../services/cmsStore';
 import { getOptimizedImageUrl } from '../lib/cloudinary';
 import { usePageMeta } from '../utils/seo';
 import { useScrollLock } from '../utils/scrollLock';
-import { shareCardWithImage } from '../utils/shareWithImage';
+import { shareCardWithImage, tryNativeImageFileShare } from '../utils/shareWithImage';
 
 export default function Gallery() {
   const [photos, setPhotos] = useState(() => cmsStore.getGallery());
@@ -102,13 +102,14 @@ export default function Gallery() {
     }
   }, [searchParams, photos]);
 
-  const handleSharePhoto = (photo, platform) => {
+  const handleSharePhoto = async (photo, platform) => {
     if (!photo) return;
     const photoId = photo.id || photo.slug || encodeURIComponent(photo.title);
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://diversitycollective.pages.dev';
     const shareUrl = `${origin}/gallery?photo=${photoId}`;
     const title = `Diversity Collective VC: ${photo.title}`;
     const text = `${photo.title} (${photo.year || 'Archive'}) — ${photo.description || 'Explore the DCVC historical moments archive'}`;
+    const photoImg = photo.imageUrl || photo.image;
 
     if (platform === 'copy') {
       if (navigator.clipboard) {
@@ -117,12 +118,15 @@ export default function Gallery() {
         setTimeout(() => setShareToast(''), 3500);
       }
     } else if (platform === 'twitter') {
+      if (await tryNativeImageFileShare({ title, text, url: shareUrl, imageUrl: photoImg })) return;
       const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
     } else if (platform === 'facebook') {
+      if (await tryNativeImageFileShare({ title, text, url: shareUrl, imageUrl: photoImg })) return;
       const url = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
     } else if (platform === 'whatsapp') {
+      if (await tryNativeImageFileShare({ title, text, url: shareUrl, imageUrl: photoImg })) return;
       const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text + '\n' + shareUrl)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
     } else if (platform === 'native' && navigator.share) {
@@ -130,7 +134,7 @@ export default function Gallery() {
         title,
         text,
         url: shareUrl,
-        imageUrl: photo.imageUrl || photo.image
+        imageUrl: photoImg
       });
     }
   };

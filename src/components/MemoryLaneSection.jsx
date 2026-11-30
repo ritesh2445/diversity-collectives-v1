@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { cmsStore } from '../services/cmsStore';
 import { optimizeSanityImageUrl } from '../lib/sanity';
+import { shareCardWithImage, tryNativeImageFileShare } from '../utils/shareWithImage';
 
 export default function MemoryLaneSection({ className = '' }) {
   const [milestones, setMilestones] = useState(() => cmsStore.getMemoryLane());
@@ -215,11 +216,12 @@ export default function MemoryLaneSection({ className = '' }) {
     return url;
   };
 
-  const handleSharePhoto = (photo, platform) => {
+  const handleSharePhoto = async (photo, platform) => {
     const milestoneKey = encodeURIComponent(photo.year || photo.id || '');
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://diversitycollective.org';
     const shareUrl = `${origin}/about?milestone=${milestoneKey}#memory-lane`;
     const text = `DCVC Memory Lane (${photo.year}): ${photo.title} — Diversity Collective Ventura County`;
+    const photoImg = photo.image || photo.imageUrl || (Array.isArray(photo.images) && photo.images[0]);
 
     if (platform === 'copy') {
       if (navigator.clipboard) {
@@ -228,19 +230,20 @@ export default function MemoryLaneSection({ className = '' }) {
         setTimeout(() => setShareToast(''), 3000);
       }
     } else if (platform === 'twitter') {
+      if (await tryNativeImageFileShare({ title: photo.title, text, url: shareUrl, imageUrl: photoImg })) return;
       window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener,noreferrer');
     } else if (platform === 'facebook') {
+      if (await tryNativeImageFileShare({ title: photo.title, text, url: shareUrl, imageUrl: photoImg })) return;
       window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener,noreferrer');
     } else if (platform === 'whatsapp') {
+      if (await tryNativeImageFileShare({ title: photo.title, text, url: shareUrl, imageUrl: photoImg })) return;
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(`${text}\n${shareUrl}`)}`, '_blank', 'noopener,noreferrer');
     } else if (platform === 'native' && navigator.share) {
-      import('../utils/shareWithImage').then(({ shareCardWithImage }) => {
-        shareCardWithImage({
-          title: photo.title,
-          text,
-          url: shareUrl,
-          imageUrl: photo.image || photo.imageUrl || (Array.isArray(photo.images) && photo.images[0])
-        });
+      shareCardWithImage({
+        title: photo.title,
+        text,
+        url: shareUrl,
+        imageUrl: photoImg
       });
     }
   };
