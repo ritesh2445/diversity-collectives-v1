@@ -40,12 +40,6 @@ import { usePageMeta } from '../utils/seo';
 import { useScrollLock } from '../utils/scrollLock';
 
 export default function Gallery() {
-  usePageMeta({
-    title: 'Community Image Gallery & Photographic Archives',
-    description: 'Explore interactive 3D photographs celebrating Ventura County Pride, Rainbow Umbrella youth circles, volunteer outreach, and community events.',
-    canonicalPath: '/gallery'
-  });
-
   const [photos, setPhotos] = useState(() => cmsStore.getGallery());
 
   useEffect(() => {
@@ -78,6 +72,17 @@ export default function Gallery() {
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [expandedPhoto, setExpandedPhoto] = useState(null); // When a card is tapped to expand
+
+  usePageMeta({
+    title: expandedPhoto ? expandedPhoto.title : 'Community Image Gallery & Photographic Archives',
+    description: expandedPhoto
+      ? expandedPhoto.description
+      : 'Explore interactive 3D photographs celebrating Ventura County Pride, Rainbow Umbrella youth circles, volunteer outreach, and community events.',
+    canonicalPath: expandedPhoto
+      ? `/gallery?photo=${encodeURIComponent(expandedPhoto.id || expandedPhoto.slug || '')}`
+      : '/gallery',
+    ogImage: expandedPhoto ? (expandedPhoto.imageUrl || expandedPhoto.image) : undefined
+  });
 
   // Photo Wall State
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(null);

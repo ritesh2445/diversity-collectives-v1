@@ -192,5 +192,11 @@ describe('DCVC Changes Version 4 Verification', () => {
     assert.ok(cardSrc.includes('renderCardToPngDataUrl'));
     assert.ok(cardSrc.includes('isPngDataUrlBlank'));
     assert.ok(cardSrc.includes('html2canvas'));
+
+    const middlewareSrc = fs.readFileSync(path.resolve('functions/_middleware.js'), 'utf8');
+    assert.ok(middlewareSrc.includes('HTMLRewriter'));
+    assert.ok(middlewareSrc.includes("path.startsWith('/events/')"));
+    assert.ok(middlewareSrc.includes("path === '/gallery'"));
+    assert.ok(middlewareSrc.includes('og:image'));
   });
 });

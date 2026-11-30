@@ -216,7 +216,9 @@ export default function MemoryLaneSection({ className = '' }) {
   };
 
   const handleSharePhoto = (photo, platform) => {
-    const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/about#memory-lane` : 'https://diversitycollective.org/about#memory-lane';
+    const milestoneKey = encodeURIComponent(photo.year || photo.id || '');
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://diversitycollective.org';
+    const shareUrl = `${origin}/about?milestone=${milestoneKey}#memory-lane`;
     const text = `DCVC Memory Lane (${photo.year}): ${photo.title} — Diversity Collective Ventura County`;
 
     if (platform === 'copy') {
