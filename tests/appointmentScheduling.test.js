@@ -7,7 +7,8 @@ import {
   DEFAULT_FORM_SCHEMAS,
   getSlotAvailability,
   saveSiteFeatures,
-  getSiteFeatures
+  getSiteFeatures,
+  getActiveBroadcastPopup
 } from '../src/services/siteFeaturesStore.js';
 import {
   DEFAULT_PAGE_BLOCKS,
@@ -140,7 +141,7 @@ describe('STI and HIV Screening Appointment Scheduling', () => {
     assert.ok(eventDetailSrc.includes('isTestingEvent'), 'Detects all testing/screening event slugs and /appointments links');
     assert.ok(eventDetailSrc.includes('Schedule an Appointment'), 'Main testing button says Schedule an Appointment');
     assert.ok(eventDetailSrc.includes('SHINES@DiversityCollective.org'), 'Contact Organizer links to SHINES@DiversityCollective.org for testing events');
-    assert.ok(eventDetailSrc.includes('!event.isCancelled && !isTestingEvent'), 'Testing events do not render duplicate booking boxes or RSVP & Email Ticket form');
+    assert.ok(!eventDetailSrc.includes('Confirm RSVP & Email Ticket') && !eventDetailSrc.includes('Confidential Slot Booking System'), 'Testing events do not render duplicate booking boxes or RSVP & Email Ticket form');
   });
 
   it('7. Homepage places STI and HIV Screening immediately above Community Calendar and is editable/rearrangeable in Admin', () => {
@@ -169,5 +170,65 @@ describe('STI and HIV Screening Appointment Scheduling', () => {
     assert.ok(upHivIdx >= 0 && upCalIdx === upHivIdx + 1, 'upgradeOrNormalizePageLayout inserts hiv_screening before calendar_section');
 
     assert.ok(designEditorSrc.includes("selectedBlock?.type === 'hiv_screening'"), 'DesignEditor provides quick edit controls for hiv_screening block');
+  });
+
+  it('8. EventDetail and Community remove all RSVP/registration prompts while preserving calendar and info', () => {
+    const eventDetailSrc = fs.readFileSync(path.join(ROOT, 'src/pages/EventDetail.jsx'), 'utf8');
+    const communitySrc = fs.readFileSync(path.join(ROOT, 'src/pages/Community.jsx'), 'utf8');
+
+    assert.ok(!eventDetailSrc.includes('Official Registration / RSVP'), 'Removed Official Registration / RSVP button from EventDetail');
+    assert.ok(!eventDetailSrc.includes('Confirm RSVP & Email Ticket'), 'Removed Confirm RSVP & Email Ticket button from EventDetail');
+    assert.ok(!eventDetailSrc.includes('RSVP for {event.title}'), 'Removed Event RSVP form from EventDetail');
+    assert.ok(eventDetailSrc.includes('downloadIcsFile') && eventDetailSrc.includes('getGoogleCalendarUrl'), 'Preserved calendar functionality');
+
+    assert.ok(!communitySrc.includes('Join Circle Online'), 'Removed Join Circle Online RSVP button from Community');
+    assert.ok(!communitySrc.includes('Join This Community'), 'Removed Join This Community RSVP button from Community modal');
+    assert.ok(!communitySrc.includes('Confirm & Join Community'), 'Removed Join Community RSVP modal');
+    assert.ok(communitySrc.includes('No registration or RSVP required'), 'Community groups clearly indicate no RSVP required');
+  });
+
+  it('9. Custom CTA Management supports enable/disable, custom destinations, and promotes STI and HIV Screening on homepage', () => {
+    const features = getSiteFeatures();
+    const homepagePopup = getActiveBroadcastPopup([], features, new Date(), '/');
+    assert.ok(homepagePopup, 'Default STI & HIV Screening CTA is active on homepage');
+    assert.strictEqual(homepagePopup.ctaUrl, '/#sti-hiv-screening');
+    assert.match(homepagePopup.title, /STI.*HIV Screening/i);
+
+    const otherPagePopup = getActiveBroadcastPopup([], features, new Date(), '/events');
+    assert.strictEqual(otherPagePopup, null, 'Homepage-only STI/HIV CTA does not override non-homepage routes');
+
+    const disabledFeatures = {
+      ...features,
+      broadcastPopup: {
+        ...features.broadcastPopup,
+        customCtas: [
+          {
+            id: 'cta-disabled',
+            enabled: false,
+            heading: 'Disabled CTA',
+            description: 'Should not show',
+            buttonText: 'Go',
+            destination: '/programs#shines',
+            homepageOnly: false
+          },
+          {
+            id: 'cta-external',
+            enabled: true,
+            heading: 'External Partner',
+            description: 'Visit partner portal',
+            buttonText: 'Open',
+            destination: 'https://example.org/care',
+            homepageOnly: false
+          }
+        ]
+      }
+    };
+    const activeExternal = getActiveBroadcastPopup([], disabledFeatures, new Date(), '/programs');
+    assert.strictEqual(activeExternal?.title, 'External Partner');
+    assert.strictEqual(activeExternal?.ctaUrl, 'https://example.org/care');
+
+    const studioSrc = fs.readFileSync(path.join(ROOT, 'src/admin/components/SiteFeaturesStudio.jsx'), 'utf8');
+    assert.ok(studioSrc.includes('Custom Website CTAs &amp; Popups'), 'Admin Panel includes Custom CTA Management');
+    assert.ok(studioSrc.includes('Add Custom CTA'), 'Admin Panel allows creating new CTAs');
   });
 });

@@ -1873,6 +1873,171 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900"
             />
           </div>
+
+          {/* Custom Website CTAs & Popups Manager */}
+          <div className="pt-4 border-t border-slate-200 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h4 className="font-display text-base font-black text-slate-950">
+                  Custom Website CTAs &amp; Popups
+                </h4>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Create, edit, enable/disable, and target promotional CTAs to any page, section anchor (e.g. <code>/#sti-hiv-screening</code>), or external URL.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => updateFeatures((p) => {
+                  const list = Array.isArray(p.broadcastPopup?.customCtas) ? p.broadcastPopup.customCtas : [];
+                  return {
+                    ...p,
+                    broadcastPopup: {
+                      ...p.broadcastPopup,
+                      customCtas: [
+                        ...list,
+                        {
+                          id: `cta-${Date.now()}`,
+                          enabled: true,
+                          heading: 'New Community CTA',
+                          description: 'Share a concise highlight or call to action.',
+                          buttonText: 'Learn More',
+                          destination: '/#sti-hiv-screening',
+                          homepageOnly: false
+                        }
+                      ]
+                    }
+                  };
+                })}
+                className="px-3.5 py-2 rounded-xl bg-[#5A1E65] hover:bg-purple-900 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Custom CTA</span>
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {(Array.isArray(features.broadcastPopup?.customCtas) ? features.broadcastPopup.customCtas : []).map((cta, idx) => {
+                const updateCta = (patch) => updateFeatures((p) => {
+                  const list = [...(p.broadcastPopup?.customCtas || [])];
+                  list[idx] = { ...list[idx], ...patch };
+                  return {
+                    ...p,
+                    broadcastPopup: { ...p.broadcastPopup, customCtas: list }
+                  };
+                });
+                const removeCta = () => updateFeatures((p) => ({
+                  ...p,
+                  broadcastPopup: {
+                    ...p.broadcastPopup,
+                    customCtas: (p.broadcastPopup?.customCtas || []).filter((_, i) => i !== idx)
+                  }
+                }));
+
+                return (
+                  <div key={cta.id || idx} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/80 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-900">
+                        <input
+                          type="checkbox"
+                          checked={cta.enabled !== false}
+                          onChange={(e) => updateCta({ enabled: e.target.checked })}
+                          className="w-4 h-4 accent-[#5A1E65]"
+                        />
+                        <span>Enabled</span>
+                      </label>
+
+                      <div className="flex items-center gap-3">
+                        <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(cta.homepageOnly)}
+                            onChange={(e) => updateCta({ homepageOnly: e.target.checked })}
+                            className="w-3.5 h-3.5 accent-[#5A1E65]"
+                          />
+                          <span>Homepage only</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={removeCta}
+                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="Delete CTA"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Heading</label>
+                        <input
+                          type="text"
+                          value={cta.heading || ''}
+                          onChange={(e) => updateCta({ heading: e.target.value })}
+                          placeholder="e.g., Free STI & HIV Screening"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Button Text</label>
+                        <input
+                          type="text"
+                          value={cta.buttonText || ''}
+                          onChange={(e) => updateCta({ buttonText: e.target.value })}
+                          placeholder="e.g., Schedule Now"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 font-semibold"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Description</label>
+                      <input
+                        type="text"
+                        value={cta.description || ''}
+                        onChange={(e) => updateCta({ description: e.target.value })}
+                        placeholder="Short description shown in the popup..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-900"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Quick Destination Preset</label>
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) updateCta({ destination: e.target.value });
+                          }}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-800"
+                        >
+                          <option value="">Choose a page or section anchor...</option>
+                          <option value="/#sti-hiv-screening">Homepage → STI &amp; HIV Screening (/#sti-hiv-screening)</option>
+                          <option value="/#flex-space">Homepage → Community Flex Space (/#flex-space)</option>
+                          <option value="/#calendar">Homepage → Community Calendar (/#calendar)</option>
+                          <option value="/appointments">Appointments Page (/appointments)</option>
+                          <option value="/programs">Programs Page (/programs)</option>
+                          <option value="/events">Events Page (/events)</option>
+                          <option value="/community">Community Circles (/community)</option>
+                          <option value="/donate">Donate Page (/donate)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Destination URL, Page, or #Section Anchor</label>
+                        <input
+                          type="text"
+                          value={cta.destination || ''}
+                          onChange={(e) => updateCta({ destination: e.target.value })}
+                          placeholder="/#sti-hiv-screening, /programs#shines, or https://..."
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

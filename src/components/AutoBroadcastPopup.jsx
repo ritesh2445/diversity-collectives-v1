@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Megaphone, X, ArrowRight, Calendar, Info, ChevronRight, Pause, Play } from 'lucide-react';
 import { cmsStore } from '../services/cmsStore';
 import { liveEvents } from '../data/dcvcData';
@@ -21,6 +21,7 @@ const DISMISS_KEY = 'dcvc_dismissed_broadcast_id';
  * - Supports Auto-Sliding sentence carousel with character limits, smooth horizontal ticker, and modal reader
  */
 export default function AutoBroadcastPopup() {
+  const { pathname } = useLocation();
   const [cmsEvents, setCmsEvents] = useState(() => cmsStore.getEvents?.() || liveEvents);
   const [features, setFeatures] = useState(getSiteFeatures);
   const [dismissedId, setDismissedId] = useState(() => {
@@ -47,7 +48,7 @@ export default function AutoBroadcastPopup() {
     };
   }, []);
 
-  const activePopup = getActiveBroadcastPopup(cmsEvents || liveEvents, features);
+  const activePopup = getActiveBroadcastPopup(cmsEvents || liveEvents, features, new Date(), pathname);
 
   // Strategy configuration based on admin setting and sentence length
   const styleMode = activePopup?.style || 'auto';
@@ -199,19 +200,27 @@ export default function AutoBroadcastPopup() {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleDismiss}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5A1E65] text-white text-[10px] font-extrabold hover:bg-purple-900 transition-colors shadow-2xs whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#5A1E65] text-white text-[10px] font-extrabold hover:bg-purple-900 transition-colors shadow-2xs whitespace-nowrap max-w-[130px]"
               >
-                <span>{activePopup.ctaLabel && activePopup.ctaLabel.length <= 10 ? activePopup.ctaLabel : 'Details'}</span>
-                <ArrowRight className="w-2.5 h-2.5" />
+                <span className="truncate">{activePopup.ctaLabel || 'Details'}</span>
+                <ArrowRight className="w-2.5 h-2.5 shrink-0" />
               </a>
             ) : (
               <Link
                 to={activePopup.ctaUrl || '/events'}
-                onClick={handleDismiss}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5A1E65] text-white text-[10px] font-extrabold hover:bg-purple-900 transition-colors shadow-2xs whitespace-nowrap"
+                onClick={() => {
+                  const hashPart = String(activePopup.ctaUrl || '').split('#')[1];
+                  if (hashPart) {
+                    setTimeout(() => {
+                      document.getElementById(hashPart)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 80);
+                  }
+                  handleDismiss();
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#5A1E65] text-white text-[10px] font-extrabold hover:bg-purple-900 transition-colors shadow-2xs whitespace-nowrap max-w-[130px]"
               >
-                <span>{activePopup.ctaLabel && activePopup.ctaLabel.length <= 10 ? activePopup.ctaLabel : 'Details'}</span>
-                <ArrowRight className="w-2.5 h-2.5" />
+                <span className="truncate">{activePopup.ctaLabel || 'Details'}</span>
+                <ArrowRight className="w-2.5 h-2.5 shrink-0" />
               </Link>
             )}
 
@@ -268,17 +277,33 @@ export default function AutoBroadcastPopup() {
                 Close
               </button>
               {activePopup.ctaUrl && (
-                <Link
-                  to={activePopup.ctaUrl}
-                  onClick={() => {
-                    setShowFullModal(false);
-                    handleDismiss();
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#5A1E65] text-white text-xs font-bold hover:bg-purple-900 inline-flex items-center gap-1.5"
-                >
-                  <span>{activePopup.ctaLabel || 'View Details'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
+                activePopup.ctaUrl.startsWith('http') ? (
+                  <a
+                    href={activePopup.ctaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      setShowFullModal(false);
+                      handleDismiss();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#5A1E65] text-white text-xs font-bold hover:bg-purple-900 inline-flex items-center gap-1.5"
+                  >
+                    <span>{activePopup.ctaLabel || 'View Details'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <Link
+                    to={activePopup.ctaUrl}
+                    onClick={() => {
+                      setShowFullModal(false);
+                      handleDismiss();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#5A1E65] text-white text-xs font-bold hover:bg-purple-900 inline-flex items-center gap-1.5"
+                  >
+                    <span>{activePopup.ctaLabel || 'View Details'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                )
               )}
             </div>
           </div>

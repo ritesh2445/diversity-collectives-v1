@@ -276,7 +276,18 @@ export const DEFAULT_SITE_FEATURES = {
     customCtaLabel: 'View Event Details',
     customCtaUrl: '/events',
     style: 'auto', // 'auto' | 'sliding_slides' | 'ticker' | 'compact'
-    maxCharsPerSlide: 60
+    maxCharsPerSlide: 60,
+    customCtas: [
+      {
+        id: 'cta-sti-hiv-screening',
+        enabled: true,
+        heading: 'Free STI & HIV Screening',
+        description: 'Confidential 30-min appointments on the 1st Monday (3:00 PM – 7:00 PM).',
+        buttonText: 'Schedule Now',
+        destination: '/#sti-hiv-screening',
+        homepageOnly: true
+      }
+    ]
   },
   formSchemas: DEFAULT_FORM_SCHEMAS
 };
@@ -323,7 +334,10 @@ function mergeFeatures(raw) {
     })(),
     broadcastPopup: {
       ...base.broadcastPopup,
-      ...(raw.broadcastPopup || {})
+      ...(raw.broadcastPopup || {}),
+      customCtas: Array.isArray(raw.broadcastPopup?.customCtas)
+        ? raw.broadcastPopup.customCtas
+        : base.broadcastPopup.customCtas
     },
     formSchemas: (() => {
       const merged = { ...base.formSchemas };
@@ -663,7 +677,7 @@ export function splitSentenceIntoSlides(text, maxChars = 60) {
   return slides;
 }
 
-export function getActiveBroadcastPopup(events = [], features = getSiteFeatures(), now = new Date()) {
+export function getActiveBroadcastPopup(events = [], features = getSiteFeatures(), now = new Date(), pathname = '/') {
   const cfg = features?.broadcastPopup || DEFAULT_SITE_FEATURES.broadcastPopup;
   if (!cfg.enabled) return null;
 
@@ -679,6 +693,28 @@ export function getActiveBroadcastPopup(events = [], features = getSiteFeatures(
       message: cfg.customMessage,
       ctaLabel: cfg.customCtaLabel || 'Learn More',
       ctaUrl: cfg.customCtaUrl || '/events',
+      style,
+      maxCharsPerSlide
+    };
+  }
+
+  const customCtas = Array.isArray(cfg.customCtas) ? cfg.customCtas : [];
+  const activeCustomCta = customCtas.find((cta) => {
+    if (!cta || cta.enabled === false) return false;
+    if (!cta.heading && !cta.description) return false;
+    if (cta.homepageOnly && pathname && pathname !== '/') return false;
+    return true;
+  });
+
+  if (activeCustomCta) {
+    return {
+      id: activeCustomCta.id || `cta-${activeCustomCta.heading}`.slice(0, 64),
+      kind: 'custom_cta',
+      badge: 'Featured CTA',
+      title: activeCustomCta.heading || 'Featured Announcement',
+      message: activeCustomCta.description || '',
+      ctaLabel: activeCustomCta.buttonText || 'Learn More',
+      ctaUrl: activeCustomCta.destination || '/',
       style,
       maxCharsPerSlide
     };
