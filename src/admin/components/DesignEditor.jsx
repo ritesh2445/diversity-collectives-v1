@@ -1457,6 +1457,32 @@ export default function DesignEditor({ onPublishSuccess }) {
                     />
                   </div>
                 )}
+                {selectedBlock?.type === 'hiv_screening' && (
+                  <div className="p-3.5 rounded-2xl bg-purple-50/80 border border-purple-200 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#5A1E65]" />
+                      <span className="text-xs font-bold text-[#5A1E65]">
+                        STI &amp; HIV Screening Form &amp; Slots
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                      Customize appointment form fields, clinic dates, booking status, and half-hour slot controls in the dedicated Forms &amp; Slots Studio.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.dispatchEvent(
+                          new CustomEvent('dcvc_navigate_admin_tab', {
+                            detail: { tab: 'features', subTab: 'hiv' }
+                          })
+                        );
+                      }}
+                      className="w-full py-2 px-3 rounded-xl bg-[#5A1E65] hover:bg-purple-900 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                    >
+                      <span>Edit Screening Form, Dates &amp; Slots →</span>
+                    </button>
+                  </div>
+                )}
                 {selectedBlock?.type === 'flex_space' && (
                   <div className="p-3.5 rounded-2xl bg-purple-50/80 border border-purple-200 space-y-2.5">
                     <div className="flex items-center gap-2">

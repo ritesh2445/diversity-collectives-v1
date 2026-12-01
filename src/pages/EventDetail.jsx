@@ -341,8 +341,8 @@ export default function EventDetail() {
                     </a>
                   </div>
 
-                  {/* Direct Event RSVP & Email Confirmation Form */}
-                  {!event.isCancelled && (
+                  {/* Direct Event RSVP & Email Confirmation Form (Never rendered for Testing/Screening events) */}
+                  {!event.isCancelled && !isTestingEvent && (
                     isExpired ? (
                       <div className="p-6 sm:p-8 rounded-3xl bg-slate-100/90 border-2 border-slate-300 space-y-3">
                         <div className="flex items-center gap-2 text-slate-900 font-bold">
@@ -359,28 +359,6 @@ export default function EventDetail() {
                           <span>View Upcoming Events</span>
                           <ArrowRight className="w-3.5 h-3.5 text-[#5A1E65]" />
                         </Link>
-                      </div>
-                    ) : isTestingEvent ? (
-                      <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-purple-50 via-teal-50/40 to-white border-2 border-purple-200 shadow-lg space-y-4">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full border border-emerald-300">
-                          Confidential Slot Booking System
-                        </span>
-                        <h3 className="font-display text-xl sm:text-2xl font-black text-slate-950">
-                          Schedule a Free Comprehensive STI &amp; HIV Screening Appointment
-                        </h3>
-                        <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
-                          Screenings take place every 1st Monday of the month from 3:00 PM – 7:00 PM at DCVC CRC (2471 Portola Rd, Suite 100). Certified HIV counselors provide confidential 30-minute appointments for rapid HIV testing plus STI panels (syphilis, chlamydia, gonorrhea).
-                        </p>
-                        <div className="pt-2">
-                          <Link
-                            to="/appointments"
-                            className="btn-primary py-3 px-6 text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-md hover:shadow-xl"
-                          >
-                            <Ticket className="w-4 h-4 text-amber-300" />
-                            <span>Schedule an Appointment</span>
-                            <ArrowRight className="w-4 h-4" />
-                          </Link>
-                        </div>
                       </div>
                     ) : (
               <div className="p-6 sm:p-8 rounded-3xl bg-white border-2 border-purple-100 shadow-lg space-y-5">

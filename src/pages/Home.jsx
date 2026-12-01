@@ -39,6 +39,7 @@ import AutoSlideImage from '../components/AutoSlideImage.jsx';
 import NewsletterSignup from '../components/NewsletterSignup';
 import ImpactAutoPopups from '../components/ImpactAutoPopups';
 import HomeCalendarSection from '../components/HomeCalendarSection';
+import HivScreeningBookingSection from '../components/HivScreeningBookingSection';
 import UpcomingWeekSection from '../components/UpcomingWeekSection';
 import FlexSpaceBookingSection from '../components/FlexSpaceBookingSection';
 import { usePageMeta } from '../utils/seo';
@@ -275,6 +276,7 @@ export default function Home() {
   const directoryProps = getBlockProps('directory_cta');
   const programsProps = getBlockProps('programs_section');
   const signatureEventsProps = getBlockProps('signature_events');
+  const hivScreeningProps = getBlockProps('hiv_screening');
   const calendarProps = getBlockProps('calendar_section');
   const specialEngagementsProps = getBlockProps('special_engagements');
   const flexSpaceProps = getBlockProps('flex_space');
@@ -927,10 +929,21 @@ export default function Home() {
       {/* ====================================================================
           7. DEDICATED INTERACTIVE COMMUNITY CALENDAR
           ==================================================================== */}
+      {/* ====================================================================
+          6B. STI AND HIV SCREENING APPOINTMENT BOOKING (ABOVE COMMUNITY CALENDAR)
+          ==================================================================== */}
+      <HivScreeningBookingSection
+        props={hivScreeningProps}
+        style={getSectionStyle('hiv_screening', 7)}
+      />
+
+      {/* ====================================================================
+          7. INTERACTIVE COMMUNITY CALENDAR (HOME GRID)
+          ==================================================================== */}
       <HomeCalendarSection
         events={cmsEvents || liveEvents}
         props={calendarProps}
-        style={getSectionStyle('calendar_section', 7)}
+        style={getSectionStyle('calendar_section', 8)}
       />
 
       {/* ====================================================================

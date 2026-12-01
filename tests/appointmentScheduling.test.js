@@ -9,6 +9,10 @@ import {
   saveSiteFeatures,
   getSiteFeatures
 } from '../src/services/siteFeaturesStore.js';
+import {
+  DEFAULT_PAGE_BLOCKS,
+  upgradeOrNormalizePageLayout
+} from '../src/data/siteDefaults.js';
 import { templateInquiryAcknowledgment } from '../worker/src/emailTemplates.js';
 
 const ROOT = process.cwd();
@@ -116,6 +120,7 @@ describe('STI and HIV Screening Appointment Scheduling', () => {
   it('5. backend worker enforces atomic slot booking, GET availability, and no email on failed bookings', () => {
     const workerSrc = fs.readFileSync(path.join(ROOT, 'worker/src/index.js'), 'utf8');
     const apiSrc = fs.readFileSync(path.join(ROOT, 'src/services/api.js'), 'utf8');
+    const panelSrc = fs.readFileSync(path.join(ROOT, 'src/components/AppointmentBookingPanel.jsx'), 'utf8');
     const pageSrc = fs.readFileSync(path.join(ROOT, 'src/pages/AppointmentBooking.jsx'), 'utf8');
 
     assert.ok(workerSrc.includes("pathname === '/api/inquiries' && request.method === 'GET'"), 'GET /api/inquiries availability route exists');
@@ -123,9 +128,10 @@ describe('STI and HIV Screening Appointment Scheduling', () => {
     assert.ok(workerSrc.includes("Number(insertRes?.rowsAffected ?? 0) === 0"), 'Rejects concurrent conflict with 409 before sending email');
     assert.ok(apiSrc.includes('date,') && apiSrc.includes('slot,') && apiSrc.includes('subject,'), 'submitInquiry forwards date and slot to backend');
     assert.ok(apiSrc.includes('fetchAppointmentAvailability'), 'API client exposes fetchAppointmentAvailability');
-    assert.ok(pageSrc.includes('fetchAppointmentAvailability'), 'AppointmentBooking fetches live DB availability');
-    assert.ok(!pageSrc.includes('Screening / Consultation Requested'), 'Removed Screening / Consultation Requested panel');
-    assert.ok(!pageSrc.includes('Preferred Language for Counselor'), 'Removed Preferred Language for Counselor');
+    assert.ok(panelSrc.includes('fetchAppointmentAvailability'), 'AppointmentBookingPanel fetches live DB availability');
+    assert.ok(pageSrc.includes('AppointmentBookingPanel'), 'AppointmentBooking page reuses AppointmentBookingPanel');
+    assert.ok(!panelSrc.includes('Screening / Consultation Requested'), 'Removed Screening / Consultation Requested panel');
+    assert.ok(!panelSrc.includes('Preferred Language for Counselor'), 'Removed Preferred Language for Counselor');
     assert.ok(workerSrc.includes('voicemailConsent') && workerSrc.includes('smsConsent') && workerSrc.includes('emailConsent'), 'Backend validates and stores communication preferences');
   });
 
@@ -134,6 +140,34 @@ describe('STI and HIV Screening Appointment Scheduling', () => {
     assert.ok(eventDetailSrc.includes('isTestingEvent'), 'Detects all testing/screening event slugs and /appointments links');
     assert.ok(eventDetailSrc.includes('Schedule an Appointment'), 'Main testing button says Schedule an Appointment');
     assert.ok(eventDetailSrc.includes('SHINES@DiversityCollective.org'), 'Contact Organizer links to SHINES@DiversityCollective.org for testing events');
-    assert.ok(eventDetailSrc.includes('isTestingEvent ? ('), 'Testing events bypass the RSVP & Email Ticket form');
+    assert.ok(eventDetailSrc.includes('!event.isCancelled && !isTestingEvent'), 'Testing events do not render duplicate booking boxes or RSVP & Email Ticket form');
+  });
+
+  it('7. Homepage places STI and HIV Screening immediately above Community Calendar and is editable/rearrangeable in Admin', () => {
+    const homeSrc = fs.readFileSync(path.join(ROOT, 'src/pages/Home.jsx'), 'utf8');
+    const sectionSrc = fs.readFileSync(path.join(ROOT, 'src/components/HivScreeningBookingSection.jsx'), 'utf8');
+    const designEditorSrc = fs.readFileSync(path.join(ROOT, 'src/admin/components/DesignEditor.jsx'), 'utf8');
+
+    const hivIdxInHome = homeSrc.indexOf('<HivScreeningBookingSection');
+    const calIdxInHome = homeSrc.indexOf('<HomeCalendarSection');
+    assert.ok(hivIdxInHome > 0 && calIdxInHome > hivIdxInHome, 'HivScreeningBookingSection appears immediately above HomeCalendarSection in Home.jsx');
+
+    assert.ok(sectionSrc.includes('STI and HIV Screening'), 'Homepage section uses clear heading STI and HIV Screening');
+    assert.ok(sectionSrc.includes('Schedule an Appointment'), 'Homepage section includes Schedule an Appointment button');
+    assert.ok(sectionSrc.includes('AppointmentBookingPanel'), 'Homepage section reuses AppointmentBookingPanel');
+    assert.ok(sectionSrc.includes('data-block-id="block-hiv-screening"'), 'Homepage section supports Admin click-to-inspect & layout ordering');
+
+    const hivBlockIdx = DEFAULT_PAGE_BLOCKS.findIndex((b) => b.type === 'hiv_screening');
+    const calBlockIdx = DEFAULT_PAGE_BLOCKS.findIndex((b) => b.type === 'calendar_section');
+    assert.ok(hivBlockIdx >= 0 && calBlockIdx === hivBlockIdx + 1, 'DEFAULT_PAGE_BLOCKS places hiv_screening immediately before calendar_section');
+
+    // Legacy layout upgrade also inserts hiv_screening immediately before calendar_section
+    const legacyWithoutHiv = DEFAULT_PAGE_BLOCKS.filter((b) => b.type !== 'hiv_screening');
+    const upgraded = upgradeOrNormalizePageLayout(legacyWithoutHiv);
+    const upHivIdx = upgraded.findIndex((b) => b.type === 'hiv_screening');
+    const upCalIdx = upgraded.findIndex((b) => b.type === 'calendar_section');
+    assert.ok(upHivIdx >= 0 && upCalIdx === upHivIdx + 1, 'upgradeOrNormalizePageLayout inserts hiv_screening before calendar_section');
+
+    assert.ok(designEditorSrc.includes("selectedBlock?.type === 'hiv_screening'"), 'DesignEditor provides quick edit controls for hiv_screening block');
   });
 });

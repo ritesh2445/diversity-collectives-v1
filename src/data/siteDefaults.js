@@ -159,6 +159,18 @@ export const DEFAULT_PAGE_BLOCKS = [
     }
   },
   {
+    id: 'block-hiv-screening',
+    type: 'hiv_screening',
+    title: 'STI and HIV Screening',
+    enabled: true,
+    props: {
+      eyebrow: 'DIVERSITY SHINES · FREE & CONFIDENTIAL',
+      headline: 'STI and HIV Screening',
+      description: 'Free, confidential Comprehensive STI and HIV Screenings performed by certified counselors on the 1st Monday of each month (3:00 PM – 7:00 PM) at 2471 Portola Rd, Suite 100, Ventura.',
+      ctaText: 'Schedule an Appointment'
+    }
+  },
+  {
     id: 'block-calendar',
     type: 'calendar_section',
     title: 'Interactive Community Calendar',
@@ -364,7 +376,7 @@ export function upgradeOrNormalizePageLayout(rawBlocks) {
     !normalized.some((b) => b?.type === 'flex_space');
 
   if (!hasLegacyStatusOnly && !isLegacyHeroShape && !(hasFullLegacyOrder && missingV3Sections)) {
-    // Ensure upcoming_week is always present in full homepage layouts even from legacy saved orders
+    // Ensure upcoming_week and hiv_screening are always present in full homepage layouts even from legacy saved orders
     if (normalized.length >= 6 && !normalized.some((b) => b?.type === 'upcoming_week')) {
       const statsIdx = normalized.findIndex((b) => b?.type === 'impact_stats');
       const upcomingBlock = DEFAULT_PAGE_BLOCKS.find((b) => b.type === 'upcoming_week');
@@ -372,6 +384,15 @@ export function upgradeOrNormalizePageLayout(rawBlocks) {
         normalized.splice(statsIdx + 1, 0, { ...upcomingBlock });
       } else {
         normalized.splice(1, 0, { ...upcomingBlock });
+      }
+    }
+    if (normalized.length >= 6 && !normalized.some((b) => b?.type === 'hiv_screening')) {
+      const calIdx = normalized.findIndex((b) => b?.type === 'calendar_section');
+      const hivBlock = DEFAULT_PAGE_BLOCKS.find((b) => b.type === 'hiv_screening');
+      if (calIdx >= 0) {
+        normalized.splice(calIdx, 0, { ...hivBlock, props: { ...(hivBlock.props || {}) } });
+      } else {
+        normalized.push({ ...hivBlock, props: { ...(hivBlock.props || {}) } });
       }
     }
     return replaceSanctuaryWithCenter(normalized);

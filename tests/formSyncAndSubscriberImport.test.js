@@ -134,8 +134,10 @@ describe('Universal Form Sync & Newsletter Bulk Subscriber Import', () => {
       assert.ok(content.includes('DynamicSchemaFields'), `${relPath} must render fields dynamically with DynamicSchemaFields`);
     }
 
-    const hivContent = fs.readFileSync(path.join(ROOT, 'src/pages/AppointmentBooking.jsx'), 'utf8');
-    assert.ok(hivContent.includes('DynamicSchemaFields'), 'AppointmentBooking must support full DynamicSchemaFields types');
+    const hivPanelContent = fs.readFileSync(path.join(ROOT, 'src/components/AppointmentBookingPanel.jsx'), 'utf8');
+    const hivPageContent = fs.readFileSync(path.join(ROOT, 'src/pages/AppointmentBooking.jsx'), 'utf8');
+    assert.ok(hivPanelContent.includes('DynamicSchemaFields'), 'AppointmentBookingPanel must support full DynamicSchemaFields types');
+    assert.ok(hivPageContent.includes('AppointmentBookingPanel'), 'AppointmentBooking page must reuse AppointmentBookingPanel');
 
     const flexContent = fs.readFileSync(path.join(ROOT, 'src/pages/FlexSpaceBooking.jsx'), 'utf8');
     assert.ok(flexContent.includes('DynamicSchemaFields'), 'FlexSpaceBooking must support full DynamicSchemaFields types');
