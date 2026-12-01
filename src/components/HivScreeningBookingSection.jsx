@@ -1,36 +1,27 @@
-import React, { useRef } from 'react';
-import { Calendar, Clock, ShieldCheck, ArrowDown } from 'lucide-react';
-import AppointmentBookingPanel from './AppointmentBookingPanel';
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { Calendar, Clock, ShieldCheck, ArrowRight } from 'lucide-react';
 
 /**
  * Homepage Section: STI and HIV Screening
  * Placed immediately above the Community Calendar section by default.
- * Reuses AppointmentBookingPanel & existing backend endpoints.
+ * Displays clinic overview and a prominent "Schedule an Appointment" CTA linking to /appointments.
  */
 export default function HivScreeningBookingSection({ props = {}, style = {} }) {
-  const bookingPanelRef = useRef(null);
-
-  const handleScheduleClick = () => {
-    if (bookingPanelRef.current) {
-      bookingPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
   return (
     <section
       id="sti-hiv-screening"
       data-block-id="block-hiv-screening"
       style={style}
-      className="py-14 md:py-20 bg-gradient-to-b from-purple-50/60 via-white to-slate-50/70 border-b border-purple-200/60 relative overflow-hidden scroll-reveal"
+      className="py-12 md:py-16 bg-gradient-to-b from-purple-50/60 via-white to-slate-50/70 border-b border-purple-200/60 relative overflow-hidden scroll-reveal"
     >
-      <div className="container-clean relative z-10 space-y-8">
-        {/* Section Header & Prominent Schedule an Appointment CTA */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+      <div className="container-clean relative z-10">
+        <div className="p-6 sm:p-10 rounded-3xl bg-white border-2 border-purple-200/80 shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <span className="glass-pill text-[11px] font-black uppercase tracking-wider text-[#5A1E65] bg-purple-50 border-purple-200">
               {props.eyebrow || 'DIVERSITY SHINES · FREE & CONFIDENTIAL'}
             </span>
-            <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-black text-slate-950 tracking-tight leading-tight">
+            <h2 className="font-display text-3xl sm:text-4xl font-black text-slate-950 tracking-tight leading-tight">
               {props.headline || 'STI and HIV Screening'}
             </h2>
             <p className="text-sm sm:text-base text-slate-600 font-medium leading-relaxed">
@@ -54,20 +45,16 @@ export default function HivScreeningBookingSection({ props = {}, style = {} }) {
           </div>
 
           <div className="shrink-0">
-            <button
-              type="button"
-              onClick={handleScheduleClick}
-              className="btn-primary py-3.5 px-7 text-sm font-bold inline-flex items-center gap-2 shadow-lg hover:shadow-xl cursor-pointer"
+            <Link
+              to="/appointments"
+              className="btn-primary py-3.5 px-7 text-sm font-bold inline-flex items-center gap-2 shadow-lg hover:shadow-xl"
             >
               <Calendar className="w-4 h-4 text-amber-300" />
               <span>{props.ctaText || 'Schedule an Appointment'}</span>
-              <ArrowDown className="w-4 h-4" />
-            </button>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
         </div>
-
-        {/* Reusable Appointment Scheduling Experience */}
-        <AppointmentBookingPanel formRef={bookingPanelRef} compact />
       </div>
     </section>
   );

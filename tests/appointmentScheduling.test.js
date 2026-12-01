@@ -155,7 +155,8 @@ describe('STI and HIV Screening Appointment Scheduling', () => {
 
     assert.ok(sectionSrc.includes('STI and HIV Screening'), 'Homepage section uses clear heading STI and HIV Screening');
     assert.ok(sectionSrc.includes('Schedule an Appointment'), 'Homepage section includes Schedule an Appointment button');
-    assert.ok(sectionSrc.includes('AppointmentBookingPanel'), 'Homepage section reuses AppointmentBookingPanel');
+    assert.ok(sectionSrc.includes('to="/appointments"'), 'Homepage section CTA links to /appointments');
+    assert.ok(!sectionSrc.includes('AppointmentBookingPanel'), 'Homepage section shows info + CTA only without inline form');
     assert.ok(sectionSrc.includes('data-block-id="block-hiv-screening"'), 'Homepage section supports Admin click-to-inspect & layout ordering');
 
     const hivBlockIdx = DEFAULT_PAGE_BLOCKS.findIndex((b) => b.type === 'hiv_screening');
