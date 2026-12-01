@@ -122,10 +122,46 @@ export async function submitVoicemail({ name, email, subject, duration, audioBlo
 }
 
 /**
+ * Fetch booked appointment slots for a given date from the database
+ */
+export async function fetchAppointmentAvailability(date) {
+  if (!date) return { success: false, bookedSlots: [], slotCounts: {} };
+  try {
+    const res = await fetch(`${API_BASE_URL}/inquiries?type=appointment&date=${encodeURIComponent(date)}`, {
+      method: 'GET',
+      cache: 'no-store'
+    });
+    if (!res.ok) return { success: false, bookedSlots: [], slotCounts: {} };
+    const json = await res.json();
+    return {
+      success: true,
+      bookedSlots: Array.isArray(json.bookedSlots) ? json.bookedSlots : [],
+      slotCounts: json.slotCounts && typeof json.slotCounts === 'object' ? json.slotCounts : {}
+    };
+  } catch (err) {
+    console.warn('[API Client] Failed to fetch appointment availability:', err);
+    return { success: false, bookedSlots: [], slotCounts: {} };
+  }
+}
+
+/**
  * Submit General or Specialized Inquiry (Appointments, Resources, Forms)
  */
 export async function submitInquiry(data) {
-  const { type = 'general', name, email, phone, subject, message, turnstileToken } = data;
+  const {
+    type = 'general',
+    name,
+    email,
+    phone,
+    date,
+    slot,
+    voicemailConsent,
+    smsConsent,
+    emailConsent,
+    subject,
+    message,
+    turnstileToken
+  } = data;
 
   if (!email?.trim() || !email.includes('@')) {
     return { success: false, error: 'Valid email address is required.' };
@@ -135,7 +171,21 @@ export async function submitInquiry(data) {
     const res = await fetch(`${API_BASE_URL}/inquiries`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type, name, email, phone, subject, message, turnstileToken, timestamp: new Date().toISOString() })
+      body: JSON.stringify({
+        type,
+        name,
+        email,
+        phone,
+        date,
+        slot,
+        voicemailConsent,
+        smsConsent,
+        emailConsent,
+        subject,
+        message,
+        turnstileToken,
+        timestamp: new Date().toISOString()
+      })
     });
 
     if (res.ok) {
@@ -144,7 +194,7 @@ export async function submitInquiry(data) {
     } else {
       const errJson = await res.json().catch(() => ({}));
       const errMsg = errJson.error || errJson.details || 'Inquiry submission could not be processed.';
-      return { success: false, error: errMsg, message: errMsg };
+      return { success: false, status: res.status, error: errMsg, message: errMsg };
     }
   } catch (err) {
     console.warn('[API Client] Inquiry submission failed:', err);

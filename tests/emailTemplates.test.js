@@ -214,10 +214,17 @@ describe('Resend Email Templates (12 Professional Templates)', () => {
     const ack = templateInquiryAcknowledgment({
       type: 'appointment',
       name: 'Sam Ortiz',
-      subject: 'Gender-Affirming Care Intake'
+      subject: 'STI and HIV Screening Slot: 2026-12-07 (3:00 PM – 3:30 PM)',
+      date: '2026-12-07',
+      slot: '3:00 PM – 3:30 PM'
     });
-    assert.match(ack.subject, /Confidential Health & Intake Appointment Request Received/);
+    assert.strictEqual(ack.subject, 'Confidential STI and HIV Screening Appointment Confirmation');
+    assert.match(ack.html, /successfully scheduled and confirmed/i);
+    assert.match(ack.html, /2026-12-07/);
+    assert.match(ack.html, /3:00 PM – 3:30 PM/);
     assert.match(ack.html, /Privacy Notice:/);
+    assert.doesNotMatch(ack.html, /request received|pending approval/i);
+    assert.doesNotMatch(ack.text, /request received|pending approval/i);
 
     const staff = templateInquiryStaffNotification({
       type: 'community_join',

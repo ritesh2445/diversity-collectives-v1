@@ -137,8 +137,8 @@ describe('Universal Form Sync & Newsletter Bulk Subscriber Import', () => {
     const hivContent = fs.readFileSync(path.join(ROOT, 'src/pages/AppointmentBooking.jsx'), 'utf8');
     assert.ok(hivContent.includes('DynamicSchemaFields'), 'AppointmentBooking must support full DynamicSchemaFields types');
 
-    const flexContent = fs.readFileSync(path.join(ROOT, 'src/components/FlexSpaceBookingSection.jsx'), 'utf8');
-    assert.ok(flexContent.includes('DynamicSchemaFields'), 'FlexSpaceBookingSection must support full DynamicSchemaFields types');
+    const flexContent = fs.readFileSync(path.join(ROOT, 'src/pages/FlexSpaceBooking.jsx'), 'utf8');
+    assert.ok(flexContent.includes('DynamicSchemaFields'), 'FlexSpaceBooking must support full DynamicSchemaFields types');
 
     const studioContent = fs.readFileSync(path.join(ROOT, 'src/admin/components/SiteFeaturesStudio.jsx'), 'utf8');
     assert.ok(studioContent.includes('checkbox_group') && studioContent.includes('deletedFieldIds'), 'SiteFeaturesStudio must support checkbox_group and deletedFieldIds');

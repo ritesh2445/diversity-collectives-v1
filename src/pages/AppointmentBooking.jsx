@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -10,7 +10,7 @@ import {
   Lock
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { submitInquiry } from '../services/api';
+import { submitInquiry, fetchAppointmentAvailability } from '../services/api';
 import TurnstileWidget from '../components/TurnstileWidget';
 import { usePageMeta } from '../utils/seo';
 import DynamicSchemaFields from '../components/DynamicSchemaFields';
@@ -44,20 +44,76 @@ export default function AppointmentBooking() {
 
   const [selectedDate, setSelectedDate] = useState(initialClinicDate);
   const [selectedSlot, setSelectedSlot] = useState('');
+  const [dbSlotCounts, setDbSlotCounts] = useState(null);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [fieldValues, setFieldValues] = useState({});
   const [confidentialityConsent, setConfidentialityConsent] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [status, setStatus] = useState('idle');
   const [statusMsg, setStatusMsg] = useState('');
 
+  const refreshAvailability = useCallback(async (dateToCheck, { silent = false } = {}) => {
+    if (!dateToCheck) return;
+    if (!silent) setLoadingAvailability(true);
+    try {
+      const res = await fetchAppointmentAvailability(dateToCheck);
+      if (res.success) {
+        setDbSlotCounts(res.slotCounts || {});
+      }
+    } finally {
+      if (!silent) setLoadingAvailability(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchAndApplyLiveSiteState({ force: true }).catch(() => {});
     return subscribeToSiteFeatures((next) => setFeatures(next));
   }, []);
 
+  useEffect(() => {
+    setDbSlotCounts(null);
+    refreshAvailability(selectedDate);
+
+    const onFocusOrVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshAvailability(selectedDate, { silent: true });
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const intervalId = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshAvailability(selectedDate, { silent: true });
+      }
+    }, 15000);
+
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      clearInterval(intervalId);
+    };
+  }, [selectedDate, refreshAvailability]);
+
   const schema = features.formSchemas?.hiv_screening || DEFAULT_FORM_SCHEMAS.hiv_screening;
+  const activeFields = useMemo(
+    () => (schema?.fields || []).filter((f) => f && f.id !== 'service' && f.id !== 'preferredLanguage'),
+    [schema]
+  );
   const isBookingClosed = features.hivScreening?.bookingStatus === 'closed';
-  const slots = getSlotAvailability('hiv', selectedDate, features);
+  const slots = getSlotAvailability('hiv', selectedDate, features, dbSlotCounts);
+
+  // If a background refresh marks the currently selected slot as booked/closed, deselect it immediately
+  useEffect(() => {
+    if (!selectedSlot) return;
+    const match = slots.find((s) => s.slot === selectedSlot);
+    if (match && (match.isFull || match.isClosed)) {
+      setSelectedSlot('');
+      if (status !== 'success') {
+        setStatus('error');
+        setStatusMsg('That time slot was just booked. Please select another available time.');
+      }
+    }
+  }, [slots, selectedSlot, status]);
   const totalOpenSlots = slots.reduce((sum, s) => sum + s.remaining, 0);
   const totalCapacity = slots.reduce((sum, s) => sum + s.capacity, 0);
 
@@ -77,13 +133,31 @@ export default function AppointmentBooking() {
       return;
     }
 
+    const currentSlotInfo = slots.find((s) => s.slot === selectedSlot);
+    if (!currentSlotInfo || currentSlotInfo.isFull || currentSlotInfo.isClosed) {
+      setStatus('error');
+      setStatusMsg('This time slot is no longer available. Please select another available time.');
+      setSelectedSlot('');
+      return;
+    }
+
     // Validate all required schema fields
-    for (const f of schema.fields || []) {
+    for (const f of activeFields) {
       if (f.required && !String(fieldValues[f.id] || '').trim()) {
         setStatus('error');
         setStatusMsg(`Please select or enter: ${f.label.replace('*', '').trim()}`);
         return;
       }
+    }
+
+    if (
+      !['Yes', 'No'].includes(fieldValues.voicemailConsent) ||
+      !['Yes', 'No'].includes(fieldValues.smsConsent) ||
+      !['Yes', 'No'].includes(fieldValues.emailConsent)
+    ) {
+      setStatus('error');
+      setStatusMsg('Please explicitly select Yes or No for voicemail, text message, and email contact preferences.');
+      return;
     }
 
     if (!confidentialityConsent) {
@@ -93,49 +167,62 @@ export default function AppointmentBooking() {
     }
 
     setStatus('loading');
-    const slotResult = bookTimeSlot('hiv', {
-      date: selectedDate,
-      slot: selectedSlot,
-      name: fieldValues.name || 'Confidential Client',
-      contact: fieldValues.contact || '',
-      service: fieldValues.service || 'Free Confidential HIV Screening (Rapid Fingerstick)',
-      preferredLanguage: fieldValues.preferredLanguage || 'English',
-      notes: fieldValues.notes || ''
-    });
-
-    if (!slotResult.ok) {
-      setStatus('error');
-      setStatusMsg(slotResult.error);
-      return;
-    }
-
-    const contactVal = String(fieldValues.contact || '').trim();
-    const isEmail = contactVal.includes('@');
+    const emailVal = String(fieldValues.email || '').trim();
+    const phoneVal = String(fieldValues.phone || '').trim();
 
     const res = await submitInquiry({
       type: 'appointment',
       name: fieldValues.name || 'Confidential Client',
-      email: isEmail ? contactVal : 'confidential-phone@diversitycollective.org',
-      phone: isEmail ? '' : contactVal,
+      email: emailVal,
+      phone: phoneVal,
       date: selectedDate,
       slot: selectedSlot,
-      subject: `HIV/Wellness Screening Slot: ${selectedDate} (${selectedSlot})`,
-      message: Object.entries(fieldValues)
-        .map(([k, v]) => `${k}: ${v}`)
-        .concat([`Date: ${selectedDate}`, `Slot: ${selectedSlot}`])
-        .join('\n'),
+      voicemailConsent: fieldValues.voicemailConsent,
+      smsConsent: fieldValues.smsConsent,
+      emailConsent: fieldValues.emailConsent,
+      subject: `STI and HIV Screening Slot: ${selectedDate} (${selectedSlot})`,
+      message: [
+        'Service: Comprehensive STI and HIV Screenings',
+        `Preferred Name (Confidential): ${fieldValues.name || 'Confidential Client'}`,
+        `Phone Number: ${phoneVal}`,
+        `Can we leave you a voicemail?: ${fieldValues.voicemailConsent}`,
+        `Can we send you text messages?: ${fieldValues.smsConsent}`,
+        `Email Address: ${emailVal}`,
+        `May we contact you by email?: ${fieldValues.emailConsent}`,
+        fieldValues.notes ? `Confidential Note or Accommodations: ${fieldValues.notes}` : '',
+        `Date: ${selectedDate}`,
+        `Slot: ${selectedSlot}`
+      ].filter(Boolean).join('\n'),
       turnstileToken
     });
 
     if (res.success) {
+      bookTimeSlot('hiv', {
+        date: selectedDate,
+        slot: selectedSlot,
+        name: fieldValues.name || 'Confidential Client',
+        contact: emailVal || phoneVal,
+        phone: phoneVal,
+        email: emailVal,
+        voicemailConsent: fieldValues.voicemailConsent,
+        smsConsent: fieldValues.smsConsent,
+        emailConsent: fieldValues.emailConsent,
+        service: 'Comprehensive STI and HIV Screenings',
+        notes: fieldValues.notes || ''
+      });
+      await refreshAvailability(selectedDate);
       setStatus('success');
-      setStatusMsg(`Your confidential slot for ${selectedDate} (${selectedSlot}) is reserved. Our clinical navigation team will confirm discreetly.`);
+      setStatusMsg(`Your confidential Comprehensive STI and HIV Screenings appointment for ${selectedDate} (${selectedSlot}) is confirmed.`);
       setSelectedSlot('');
       setFieldValues({});
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
     } else {
+      await refreshAvailability(selectedDate);
+      if (res.status === 409) {
+        setSelectedSlot('');
+      }
       setStatus('error');
-      setStatusMsg(res.error || `Unable to reserve this slot online. If you need immediate assistance, please call (805) 644-5428.`);
+      setStatusMsg(res.error || `Unable to confirm this appointment online. Please select another available time or call (805) 644-5428.`);
     }
   };
 
@@ -211,7 +298,7 @@ export default function AppointmentBooking() {
               <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
-              <h2 className="font-display text-2xl font-black text-slate-900">Screening Slot Reserved!</h2>
+              <h2 className="font-display text-2xl font-black text-slate-900">Appointment Confirmed!</h2>
               <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">{statusMsg}</p>
               <div className="pt-4 flex flex-wrap justify-center gap-3">
                 <Link to="/programs" className="btn-primary py-2.5 px-6 text-xs font-bold">
@@ -269,7 +356,7 @@ export default function AppointmentBooking() {
                       <button
                         key={s.slot}
                         type="button"
-                        disabled={s.isFull || s.isClosed}
+                        disabled={loadingAvailability || s.isFull || s.isClosed}
                         onClick={() => setSelectedSlot(s.slot)}
                         className={`p-3 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                           selectedSlot === s.slot
@@ -281,7 +368,7 @@ export default function AppointmentBooking() {
                       >
                         <div className="font-extrabold text-sm">{s.slot}</div>
                         <div className={`text-[11px] font-semibold mt-0.5 ${selectedSlot === s.slot ? 'text-amber-200' : (s.isFull || s.isClosed) ? 'text-rose-600' : 'text-emerald-700'}`}>
-                          {s.isClosed ? 'Slot Closed' : s.isFull ? 'Slot Full' : `${s.remaining} of ${s.capacity} slots left`}
+                          {s.isClosed ? 'Slot Closed' : s.isFull ? 'Booked (Unavailable)' : loadingAvailability ? 'Checking...' : 'Available (30 min)'}
                         </div>
                       </button>
                     ))}
@@ -292,7 +379,7 @@ export default function AppointmentBooking() {
               {/* Dynamic Minimal Necessary Fields (Editable from Admin Form Builder) */}
               <DynamicSchemaFields
                 formId="hiv_screening"
-                fields={(schema?.fields || []).map((field) => {
+                fields={activeFields.map((field) => {
                   if ((field.type === 'select' || field.type === 'checkbox_group') && (!Array.isArray(field.options) || field.options.length === 0)) {
                     const fb = DEFAULT_FORM_SCHEMAS.hiv_screening?.fields?.find((f) => f.id === field.id);
                     return { ...field, options: fb?.options || [] };

@@ -185,6 +185,33 @@ export default function DynamicSchemaFields({
                         );
                       })}
                     </select>
+                  ) : field.type === 'radio' ? (
+                    <div role="radiogroup" aria-labelledby={inputId} className="grid grid-cols-2 gap-2.5 pt-0.5">
+                      {(field.options || ['Yes', 'No']).map((opt) => {
+                        const val = typeof opt === 'object' && opt !== null ? String(opt.value ?? opt.label ?? '') : String(opt || '');
+                        const lbl = typeof opt === 'object' && opt !== null ? String(opt.label ?? opt.value ?? '') : String(opt || '');
+                        const selected = rawVal === val;
+                        return (
+                          <label
+                            key={val}
+                            className={`p-3 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 ${
+                              selected ? accentRingClass : idleOptionClass
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name={inputId}
+                              value={val}
+                              required={Boolean(field.required)}
+                              checked={selected}
+                              onChange={() => onChange(field.id, val)}
+                              className="h-4 w-4 text-[#5A1E65] focus:ring-[#5A1E65] accent-[#5A1E65] shrink-0"
+                            />
+                            <span>{lbl}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
                   ) : field.type === 'checkbox_group' ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                       {(field.options || []).map((opt) => {

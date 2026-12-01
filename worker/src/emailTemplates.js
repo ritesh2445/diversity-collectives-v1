@@ -1044,9 +1044,56 @@ export function templateEventRsvpStaffNotification({
 /**
  * 17. Specialized Inquiry Acknowledgment (Appointments, Resource Submit, Community Circles)
  */
-export function templateInquiryAcknowledgment({ type = 'general', name = 'Community Friend', subject = 'Your Submission' }) {
+export function templateInquiryAcknowledgment({ type = 'general', name = 'Community Friend', subject = 'Your Submission', date = '', slot = '' }) {
+  if (type === 'appointment') {
+    let resolvedDate = String(date || '').trim();
+    let resolvedSlot = String(slot || '').trim();
+    if ((!resolvedDate || !resolvedSlot) && subject) {
+      const m = String(subject).match(/(\d{4}-\d{2}-\d{2})\s*\(([^)]+)\)/);
+      if (m) {
+        if (!resolvedDate) resolvedDate = m[1];
+        if (!resolvedSlot) resolvedSlot = m[2];
+      }
+    }
+
+    const heading = 'Confidential STI and HIV Screening Appointment Confirmation';
+    const contentHtml = `
+      <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #334155;">
+        Hi <strong>${name}</strong>,
+      </p>
+      <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+        Your confidential <strong>Comprehensive STI and HIV Screenings</strong> appointment has been successfully scheduled and confirmed.
+      </p>
+      <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin: 18px 0; font-size: 14px; color: #1e293b;">
+        <p style="margin: 0 0 8px 0;"><strong>Service:</strong> Comprehensive STI and HIV Screenings (Free &amp; Confidential)</p>
+        ${resolvedDate ? `<p style="margin: 0 0 8px 0;"><strong>Appointment Date:</strong> ${resolvedDate}</p>` : ''}
+        ${resolvedSlot ? `<p style="margin: 0 0 8px 0;"><strong>Appointment Time:</strong> ${resolvedSlot}</p>` : ''}
+        <p style="margin: 0;"><strong>Location:</strong> ${DCVC_ADDRESS}</p>
+      </div>
+      <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px 18px; margin: 18px 0; font-size: 13px; color: #166534;">
+        <strong>Privacy Notice:</strong> Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.
+      </div>
+      <p style="font-size: 14px; line-height: 1.6; color: #475569;">
+        Please arrive a few minutes before your scheduled time. If you need to reschedule, cancel, or have any questions, please call us at <strong>${DCVC_PHONE}</strong> or email <strong>${DCVC_EMAIL}</strong>.
+      </p>
+      <p style="font-size: 14px; line-height: 1.6; color: #475569;">
+        Warmly,<br/>
+        <strong>Diversity Collective Ventura County</strong><br/>
+        ${DCVC_ADDRESS}
+      </p>
+    `;
+
+    const dateLine = resolvedDate ? `\nAppointment Date: ${resolvedDate}` : '';
+    const timeLine = resolvedSlot ? `\nAppointment Time: ${resolvedSlot}` : '';
+
+    return {
+      subject: 'Confidential STI and HIV Screening Appointment Confirmation',
+      html: baseEmailWrapper({ title: heading, headerSubtitle: 'Confirmed Appointment Details', contentHtml }),
+      text: `Hi ${name},\n\nYour confidential Comprehensive STI and HIV Screenings appointment has been successfully scheduled and confirmed.\n\nService: Comprehensive STI and HIV Screenings (Free & Confidential)${dateLine}${timeLine}\nLocation: ${DCVC_ADDRESS}\n\nPrivacy Notice: Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.\n\nPlease arrive a few minutes before your scheduled time. If you need to reschedule, cancel, or have any questions, call ${DCVC_PHONE} or email ${DCVC_EMAIL}.\n\nWarmly,\nDiversity Collective Ventura County\n${DCVC_ADDRESS}`
+    };
+  }
+
   const labels = {
-    appointment: 'Confidential Health & Intake Appointment Request',
     resource: 'Ventura County Community Resource Submission',
     community_join: 'Community Circle Welcome & RSVP',
     group_proposal: 'New Community Circle Proposal',
@@ -1061,10 +1108,6 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
     <p style="font-size: 15px; line-height: 1.6; color: #334155;">
       Thank you for reaching out regarding <strong>${subject}</strong>. We have securely received your ${heading.toLowerCase()} and our Diversity Collective Ventura County care &amp; operations team will respond promptly.
     </p>
-    ${type === 'appointment' ? `
-    <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px 18px; margin: 18px 0; font-size: 13px; color: #166534;">
-      <strong>Privacy Notice:</strong> Appointment requests are handled confidentially by our Wellness Navigation leads. We never share personal or clinical contact info with external parties.
-    </div>` : ''}
     <p style="font-size: 14px; line-height: 1.6; color: #475569;">
       Warmly,<br/>
       <strong>Diversity Collective Ventura County</strong><br/>

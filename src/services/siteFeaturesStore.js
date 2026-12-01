@@ -14,29 +14,39 @@ const FEATURES_STORAGE_KEY = 'dcvc_site_features_v1';
 const FEATURES_EVENT = 'dcvc-site-features-updated';
 const CHANNEL_NAME = 'dcvc_live_sync';
 
+export const DEFAULT_HIV_SCREENING_SLOTS = [
+  '3:00 PM – 3:30 PM',
+  '3:30 PM – 4:00 PM',
+  '4:00 PM – 4:30 PM',
+  '4:30 PM – 5:00 PM',
+  '5:00 PM – 5:30 PM',
+  '5:30 PM – 6:00 PM',
+  '6:00 PM – 6:30 PM',
+  '6:30 PM – 7:00 PM'
+];
+
+const LEGACY_HIV_HOURLY_SLOTS = [
+  '3:00 PM – 4:00 PM',
+  '4:00 PM – 5:00 PM',
+  '5:00 PM – 6:00 PM',
+  '6:00 PM – 7:00 PM'
+];
+
 export const DEFAULT_FORM_SCHEMAS = {
   hiv_screening: {
     id: 'hiv_screening',
-    title: 'Confidential HIV & STI Screening Slot Booking',
-    description: 'Free confidential HIV & STI (syphilis, chlamydia, gonorrhea) screening performed by certified HIV counselors. Every 1st Monday 3:00 PM – 7:00 PM at DCVC CRC (2471 Portola Rd, Suite 100, Ventura). Walk-ins also welcomed.',
-    submitLabel: 'Reserve Confidential Slot',
+    schemaVersion: 3,
+    title: 'Confidential STI & HIV Screening Appointment',
+    description: 'Free confidential Comprehensive STI and HIV Screenings performed by certified counselors. Every 1st Monday 3:00 PM – 7:00 PM at DCVC CRC (2471 Portola Rd, Suite 100, Ventura).',
+    submitLabel: 'Confirm Screening Appointment',
     fields: [
-      { id: 'name', label: 'Name or Preferred Alias (Confidential)', type: 'text', required: true, placeholder: 'e.g., Alex or Initials' },
-      { id: 'contact', label: 'Confidential Email or Phone Number', type: 'text', required: true, placeholder: 'you@example.com or (805) 555-0199' },
-      { id: 'service', label: 'Screening / Consultation Requested', type: 'select', required: true, options: [
-        'Free Confidential HIV Screening (Rapid Fingerstick)',
-        'Confidential STI Screening (Syphilis, Chlamydia & Gonorrhea)',
-        'Comprehensive HIV + Full STI Screening Panel',
-        'PrEP (Pre-Exposure Prophylaxis) Navigation & Linkage',
-        'PEP (Post-Exposure Prophylaxis Emergency Care within 72 hrs)',
-        'Free SHINE With Me Safer Sex Kit Pickup / Consultation'
-      ] },
-      { id: 'preferredLanguage', label: 'Preferred Language for Counselor', type: 'select', required: false, options: [
-        'English',
-        'Español (Spanish)',
-        'No preference'
-      ] },
-      { id: 'notes', label: 'Confidential Note or Accommodations (Optional)', type: 'textarea', required: false, placeholder: 'Any accessibility or privacy accommodations you need...' }
+      { id: 'name', label: 'Preferred Name (Confidential)', type: 'text', required: true, grid: 'full', placeholder: 'e.g., Alex or Initials' },
+      { id: 'phone', label: 'Phone Number', type: 'tel', required: true, grid: 'full', placeholder: '(805) 555-0199' },
+      { id: 'voicemailConsent', label: 'Can we leave you a voicemail?', type: 'radio', required: true, grid: 'half', options: ['Yes', 'No'] },
+      { id: 'smsConsent', label: 'Can we send you text messages?', type: 'radio', required: true, grid: 'half', options: ['Yes', 'No'] },
+      { id: 'email', label: 'Email Address', type: 'email', required: true, grid: 'half', placeholder: 'you@example.com' },
+      { id: 'emailConsent', label: 'May we contact you by email?', type: 'radio', required: true, grid: 'half', options: ['Yes', 'No'] },
+      { id: 'notes', label: 'Confidential Note or Accommodations (Optional)', type: 'textarea', required: false, grid: 'full', placeholder: 'Any accessibility or privacy accommodations you need...' }
     ]
   },
   flex_space: {
@@ -250,13 +260,8 @@ export const DEFAULT_SITE_FEATURES = {
   hivScreening: {
     bookingStatus: 'open', // 'open' | 'closed'
     closedMessage: 'Online HIV/STI screening bookings are currently closed by clinic administration. Please call (805) 644-5428 for assistance.',
-    slotCapacity: 4,
-    slots: [
-      '3:00 PM – 4:00 PM',
-      '4:00 PM – 5:00 PM',
-      '5:00 PM – 6:00 PM',
-      '6:00 PM – 7:00 PM'
-    ],
+    slotCapacity: 1,
+    slots: DEFAULT_HIV_SCREENING_SLOTS,
     closedSlots: [],
     allowedDates: [],
     blockedDates: [],
@@ -294,15 +299,28 @@ function mergeFeatures(raw) {
       slots: Array.isArray(raw.flexSpace?.slots) && raw.flexSpace.slots.length > 0 ? raw.flexSpace.slots : base.flexSpace.slots,
       bookings: Array.isArray(raw.flexSpace?.bookings) ? raw.flexSpace.bookings : []
     },
-    hivScreening: {
-      ...base.hivScreening,
-      ...(raw.hivScreening || {}),
-      slots: Array.isArray(raw.hivScreening?.slots) && raw.hivScreening.slots.length > 0 ? raw.hivScreening.slots : base.hivScreening.slots,
-      closedSlots: Array.isArray(raw.hivScreening?.closedSlots) ? raw.hivScreening.closedSlots : [],
-      allowedDates: Array.isArray(raw.hivScreening?.allowedDates) ? raw.hivScreening.allowedDates : [],
-      blockedDates: Array.isArray(raw.hivScreening?.blockedDates) ? raw.hivScreening.blockedDates : [],
-      bookings: Array.isArray(raw.hivScreening?.bookings) ? raw.hivScreening.bookings : []
-    },
+    hivScreening: (() => {
+      const rawHiv = raw.hivScreening || {};
+      const rawSlots = Array.isArray(rawHiv.slots) ? rawHiv.slots : [];
+      const isLegacyHourly =
+        rawSlots.length === 0 ||
+        (rawSlots.length === LEGACY_HIV_HOURLY_SLOTS.length &&
+          rawSlots.every((s, idx) => s === LEGACY_HIV_HOURLY_SLOTS[idx]));
+      const resolvedSlots = isLegacyHourly ? base.hivScreening.slots : rawSlots;
+      const resolvedCapacity = isLegacyHourly && Number(rawHiv.slotCapacity) === 4
+        ? 1
+        : Math.max(1, Number(rawHiv.slotCapacity || base.hivScreening.slotCapacity));
+      return {
+        ...base.hivScreening,
+        ...rawHiv,
+        slotCapacity: resolvedCapacity,
+        slots: resolvedSlots,
+        closedSlots: Array.isArray(rawHiv.closedSlots) ? rawHiv.closedSlots : [],
+        allowedDates: Array.isArray(rawHiv.allowedDates) ? rawHiv.allowedDates : [],
+        blockedDates: Array.isArray(rawHiv.blockedDates) ? rawHiv.blockedDates : [],
+        bookings: Array.isArray(rawHiv.bookings) ? rawHiv.bookings : []
+      };
+    })(),
     broadcastPopup: {
       ...base.broadcastPopup,
       ...(raw.broadcastPopup || {})
@@ -314,6 +332,7 @@ function mergeFeatures(raw) {
         volunteer: new Set(['name', 'email', 'phone', 'role', 'availability']),
         training: new Set(['organization', 'contactName', 'email', 'headcount', 'notes']),
         directory_submit: new Set(['businessName', 'category', 'city', 'email', 'website']),
+        hiv_screening: new Set(['name', 'contact', 'service', 'preferredLanguage', 'notes']),
         resource_submit: new Set(['title', 'category', 'phone', 'website', 'description'])
       };
 
@@ -363,7 +382,13 @@ function mergeFeatures(raw) {
             ...baseSchema,
             ...rawSchema,
             ...(baseVersion >= 2 ? { schemaVersion: Math.max(baseVersion, rawVersion) } : {}),
-            fields: mergedFields
+            fields: formId === 'hiv_screening'
+              ? mergedFields
+                  .filter((f) => f && f.id !== 'service' && f.id !== 'preferredLanguage')
+                  .map((f) => (f.id === 'name' && /Name or Preferred Alias/i.test(f.label || ''))
+                    ? { ...f, label: 'Preferred Name (Confidential)' }
+                    : f)
+              : mergedFields
           };
         }
       }
@@ -488,7 +513,7 @@ export function computeFlexSpaceStatus(flexConfig, now = new Date()) {
   return { status: 'closed', isAvailable: false, label: 'Outside Automated Hours (Reserve Ahead)', mode: 'auto' };
 }
 
-export function getSlotAvailability(kind, dateStr, features = getSiteFeatures()) {
+export function getSlotAvailability(kind, dateStr, features = getSiteFeatures(), dbBookedSlots = null) {
   const cfg = kind === 'hiv' ? features.hivScreening : features.flexSpace;
   const capacity = Math.max(1, Number(cfg.slotCapacity || 1));
   const bookings = Array.isArray(cfg.bookings) ? cfg.bookings : [];
@@ -497,10 +522,28 @@ export function getSlotAvailability(kind, dateStr, features = getSiteFeatures())
     ? cfg.bookingStatus === 'closed'
     : cfg.manualStatus === 'closed';
 
+  const hasAuthoritativeDb = dbBookedSlots !== null && dbBookedSlots !== undefined;
+  const dbSlotCountMap = new Map();
+  if (Array.isArray(dbBookedSlots)) {
+    for (const entry of dbBookedSlots) {
+      if (typeof entry === 'string') {
+        dbSlotCountMap.set(entry, (dbSlotCountMap.get(entry) || 0) + 1);
+      } else if (entry && typeof entry === 'object' && entry.slot) {
+        dbSlotCountMap.set(entry.slot, Math.max(dbSlotCountMap.get(entry.slot) || 0, Number(entry.count || 1)));
+      }
+    }
+  } else if (dbBookedSlots && typeof dbBookedSlots === 'object') {
+    for (const [k, v] of Object.entries(dbBookedSlots)) {
+      dbSlotCountMap.set(k, Number(v || 0));
+    }
+  }
+
   return (cfg.slots || []).map((slot) => {
-    const bookedCount = dateStr
+    const localBookedCount = dateStr
       ? bookings.filter((b) => b.date === dateStr && b.slot === slot && b.status !== 'cancelled').length
       : 0;
+    const dbBookedCount = dateStr ? (dbSlotCountMap.get(slot) || 0) : 0;
+    const bookedCount = hasAuthoritativeDb ? dbBookedCount : localBookedCount;
     const isClosed = isGloballyClosed || closedSlots.has(slot);
     const remaining = isClosed ? 0 : Math.max(0, capacity - bookedCount);
     return {
@@ -514,7 +557,7 @@ export function getSlotAvailability(kind, dateStr, features = getSiteFeatures())
   });
 }
 
-export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, purpose, service, preferredLanguage, notes, validateDate = false }) {
+export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, voicemailConsent, smsConsent, emailConsent, purpose, service, preferredLanguage, notes, validateDate = false }) {
   if (!date || !slot) {
     return { ok: false, error: 'Please choose both a date and an available time slot.' };
   }
@@ -563,6 +606,9 @@ export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, pu
     contact: String(contact || email || phone || '').trim(),
     email: String(email || '').trim(),
     phone: String(phone || '').trim(),
+    voicemailConsent: String(voicemailConsent || '').trim(),
+    smsConsent: String(smsConsent || '').trim(),
+    emailConsent: String(emailConsent || '').trim(),
     purpose: String(purpose || '').trim(),
     service: String(service || '').trim(),
     preferredLanguage: String(preferredLanguage || '').trim(),

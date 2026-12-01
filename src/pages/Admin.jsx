@@ -73,6 +73,7 @@ import MultiImagePicker from '../admin/components/MultiImagePicker.jsx';
 import VoicemailItemRow from '../components/VoicemailItemRow.jsx';
 import { getSiteStateMeta, SYNC_EVENTS, fetchAndApplyLiveSiteState, applySiteStatePayload } from '../services/liveSync.js';
 import { cmsStore } from '../services/cmsStore.js';
+import { DEFAULT_HIV_SCREENING_SLOTS } from '../services/siteFeaturesStore.js';
 import { getMediaSuggestions, updateMediaSuggestion, deleteMediaSuggestion } from '../admin/services/cmsClient.js';
 import { setStoredToken } from '../admin/services/adminClient.js';
 import {
@@ -2258,10 +2259,10 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     let updatedEntry = { ...editingInquiry };
     if (inquiryType === 'appointment') {
       if (updatedEntry.appointment_date || updatedEntry.time_slot) {
-        updatedEntry.subject = `[APPOINTMENT] HIV/Wellness Screening Slot: ${updatedEntry.appointment_date || ''} (${updatedEntry.time_slot || ''})`;
+        updatedEntry.subject = `[APPOINTMENT] STI and HIV Screening Slot: ${updatedEntry.appointment_date || ''} (${updatedEntry.time_slot || ''})`;
       }
       if (updatedEntry.service || updatedEntry.appointment_date) {
-        updatedEntry.message = `Screening Service: ${updatedEntry.service || 'HIV/STI Screening'}\nDate: ${updatedEntry.appointment_date || ''}\nSlot: ${updatedEntry.time_slot || ''}\nLanguage: ${updatedEntry.preferred_language || 'English'}\nNotes: ${updatedEntry.notes || 'None'}`;
+        updatedEntry.message = `Service: ${updatedEntry.service || 'Comprehensive STI and HIV Screenings'}\nDate: ${updatedEntry.appointment_date || ''}\nSlot: ${updatedEntry.time_slot || ''}\nNotes: ${updatedEntry.notes || 'None'}`;
       }
     } else if (inquiryType === 'resource') {
       if (updatedEntry.organization_name || updatedEntry.category) {
@@ -2304,9 +2305,8 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         email: '',
         phone: '',
         appointment_date: new Date().toISOString().slice(0, 10),
-        time_slot: '3:00 PM – 4:00 PM',
-        service: 'Free Confidential HIV Screening (Rapid Fingerstick)',
-        preferred_language: 'English',
+        time_slot: DEFAULT_HIV_SCREENING_SLOTS[0],
+        service: 'Comprehensive STI and HIV Screenings',
         notes: '',
         status: 'unread'
       });
@@ -2385,8 +2385,8 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     let entry = { ...newInquiryForm, id, created_at: new Date().toISOString() };
 
     if (inquiryType === 'appointment') {
-      entry.subject = `[APPOINTMENT] HIV/Wellness Screening Slot: ${entry.appointment_date} (${entry.time_slot})`;
-      entry.message = `Screening Service: ${entry.service}\nDate: ${entry.appointment_date}\nSlot: ${entry.time_slot}\nLanguage: ${entry.preferred_language || 'English'}\nNotes: ${entry.notes || 'None'}`;
+      entry.subject = `[APPOINTMENT] STI and HIV Screening Slot: ${entry.appointment_date} (${entry.time_slot})`;
+      entry.message = `Service: Comprehensive STI and HIV Screenings\nDate: ${entry.appointment_date}\nSlot: ${entry.time_slot}\nNotes: ${entry.notes || 'None'}`;
     } else if (inquiryType === 'resource') {
       entry.subject = `[RESOURCE] Resource Submission: ${entry.organization_name} (${entry.category})`;
       entry.message = `Organization: ${entry.organization_name}\nCategory: ${entry.category}\nCity: ${entry.city}\nAddress: ${entry.address || 'N/A'}\nWebsite: ${entry.website || 'N/A'}\nSpanish Available: ${entry.spanish_available ? 'Yes' : 'No'}\nSliding Scale / Free: ${entry.sliding_scale ? 'Yes' : 'No'}\nDescription: ${entry.description || ''}`;
@@ -5860,13 +5860,20 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                             <div>
                               <span className="text-[10px] font-bold text-slate-400 uppercase block">Screening Service</span>
                               <span className="text-xs font-black text-purple-950 block mt-0.5">
-                                {selectedInquiryView.service || selectedInquiryView.subject || 'Free Confidential HIV Screening'}
+                                Comprehensive STI and HIV Screenings
                               </span>
                             </div>
                             <div>
-                              <span className="text-[10px] font-bold text-slate-400 uppercase block">Preferred Language</span>
+                              <span className="text-[10px] font-bold text-slate-400 uppercase block">Communication Preferences</span>
                               <span className="text-xs font-bold text-slate-800 block mt-0.5">
-                                {selectedInquiryView.preferred_language || 'English'}
+                                {(() => {
+                                  const msg = String(selectedInquiryView.message || '');
+                                  const vm = msg.match(/Can we leave you a voicemail\?:\s*(Yes|No)/i)?.[1];
+                                  const sms = msg.match(/Can we send you text messages\?:\s*(Yes|No)/i)?.[1];
+                                  const em = msg.match(/May we contact you by email\?:\s*(Yes|No)/i)?.[1];
+                                  if (!vm && !sms && !em) return 'See intake details below';
+                                  return `Voicemail: ${vm || '—'} · Text: ${sms || '—'} · Email: ${em || '—'}`;
+                                })()}
                               </span>
                             </div>
                             <div>
@@ -5886,7 +5893,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
                           <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Client Name / Alias</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Preferred Name (Confidential)</span>
                             <span className="text-sm font-extrabold text-slate-900 block mt-0.5">
                               {selectedInquiryView.client_alias || selectedInquiryView.name || selectedInquiryView.full_name || 'Confidential Client'}
                             </span>
@@ -6285,47 +6292,25 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Time Slot *</label>
                             <select
-                              value={editingInquiry.time_slot || '3:00 PM – 4:00 PM'}
+                              value={editingInquiry.time_slot || DEFAULT_HIV_SCREENING_SLOTS[0]}
                               onChange={(e) => setEditingInquiry(prev => ({ ...prev, time_slot: e.target.value }))}
                               className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
                             >
-                              <option value="1:00 PM – 2:00 PM">1:00 PM – 2:00 PM</option>
-                              <option value="2:00 PM – 3:00 PM">2:00 PM – 3:00 PM</option>
-                              <option value="3:00 PM – 4:00 PM">3:00 PM – 4:00 PM</option>
-                              <option value="4:00 PM – 5:00 PM">4:00 PM – 5:00 PM</option>
-                              <option value="5:00 PM – 6:00 PM">5:00 PM – 6:00 PM</option>
-                              <option value="6:00 PM – 7:00 PM">6:00 PM – 7:00 PM</option>
+                              {DEFAULT_HIV_SCREENING_SLOTS.map((slotOpt) => (
+                                <option key={slotOpt} value={slotOpt}>{slotOpt}</option>
+                              ))}
                             </select>
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Clinical Screening Service *</label>
-                            <select
-                              value={editingInquiry.service || 'Free Confidential HIV Screening (Rapid Fingerstick)'}
-                              onChange={(e) => setEditingInquiry(prev => ({ ...prev, service: e.target.value }))}
-                              className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
-                            >
-                              <option value="Free Confidential HIV Screening (Rapid Fingerstick)">Free Confidential HIV Screening (Rapid Fingerstick)</option>
-                              <option value="STI Screening & Health Navigation">STI Screening & Health Navigation</option>
-                              <option value="PrEP / PEP Consultation & Referral">PrEP / PEP Consultation & Referral</option>
-                              <option value="Gender Affirming Care Resource Navigation">Gender Affirming Care Resource Navigation</option>
-                              <option value="Harm Reduction Supplies & Consultation">Harm Reduction Supplies & Consultation</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Preferred Language</label>
-                            <select
-                              value={editingInquiry.preferred_language || 'English'}
-                              onChange={(e) => setEditingInquiry(prev => ({ ...prev, preferred_language: e.target.value }))}
-                              className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
-                            >
-                              <option value="English">English</option>
-                              <option value="Spanish">Spanish / Español</option>
-                              <option value="Bilingual">Bilingual</option>
-                            </select>
-                          </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Clinical Screening Service</label>
+                          <input
+                            type="text"
+                            value="Comprehensive STI and HIV Screenings"
+                            readOnly
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold"
+                          />
                         </div>
 
                         <div>
@@ -6674,31 +6659,16 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Confidential Phone / SMS</label>
-                            <input
-                              type="text"
-                              value={newInquiryForm.phone || ''}
-                              onChange={(e) => setNewInquiryForm(prev => ({ ...prev, phone: e.target.value }))}
-                              placeholder="(805) 555-0199"
-                              className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Preferred Language</label>
-                            <select
-                              value={newInquiryForm.preferred_language || 'English'}
-                              onChange={(e) => setNewInquiryForm(prev => ({ ...prev, preferred_language: e.target.value }))}
-                              className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
-                            >
-                              <option value="English">English</option>
-                              <option value="Spanish">Spanish / Español</option>
-                              <option value="Bilingual">Bilingual</option>
-                            </select>
-                          </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Confidential Phone / SMS</label>
+                          <input
+                            type="text"
+                            value={newInquiryForm.phone || ''}
+                            onChange={(e) => setNewInquiryForm(prev => ({ ...prev, phone: e.target.value }))}
+                            placeholder="(805) 555-0199"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
+                          />
                         </div>
-
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Screening Date *</label>
@@ -6713,33 +6683,25 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Time Slot *</label>
                             <select
-                              value={newInquiryForm.time_slot || '3:00 PM – 4:00 PM'}
+                              value={newInquiryForm.time_slot || DEFAULT_HIV_SCREENING_SLOTS[0]}
                               onChange={(e) => setNewInquiryForm(prev => ({ ...prev, time_slot: e.target.value }))}
                               className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
                             >
-                              <option value="1:00 PM – 2:00 PM">1:00 PM – 2:00 PM</option>
-                              <option value="2:00 PM – 3:00 PM">2:00 PM – 3:00 PM</option>
-                              <option value="3:00 PM – 4:00 PM">3:00 PM – 4:00 PM</option>
-                              <option value="4:00 PM – 5:00 PM">4:00 PM – 5:00 PM</option>
-                              <option value="5:00 PM – 6:00 PM">5:00 PM – 6:00 PM</option>
-                              <option value="6:00 PM – 7:00 PM">6:00 PM – 7:00 PM</option>
+                              {DEFAULT_HIV_SCREENING_SLOTS.map((slotOpt) => (
+                                <option key={slotOpt} value={slotOpt}>{slotOpt}</option>
+                              ))}
                             </select>
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Clinical Screening Service *</label>
-                          <select
-                            value={newInquiryForm.service || 'Free Confidential HIV Screening (Rapid Fingerstick)'}
-                            onChange={(e) => setNewInquiryForm(prev => ({ ...prev, service: e.target.value }))}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-semibold"
-                          >
-                            <option value="Free Confidential HIV Screening (Rapid Fingerstick)">Free Confidential HIV Screening (Rapid Fingerstick)</option>
-                            <option value="STI Screening & Health Navigation">STI Screening & Health Navigation</option>
-                            <option value="PrEP / PEP Consultation & Referral">PrEP / PEP Consultation & Referral</option>
-                            <option value="Gender Affirming Care Resource Navigation">Gender Affirming Care Resource Navigation</option>
-                            <option value="Harm Reduction Supplies & Consultation">Harm Reduction Supplies & Consultation</option>
-                          </select>
+                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Clinical Screening Service</label>
+                          <input
+                            type="text"
+                            value="Comprehensive STI and HIV Screenings"
+                            readOnly
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold"
+                          />
                         </div>
 
                         <div>

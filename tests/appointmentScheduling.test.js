@@ -1,0 +1,139 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  DEFAULT_HIV_SCREENING_SLOTS,
+  DEFAULT_FORM_SCHEMAS,
+  getSlotAvailability,
+  saveSiteFeatures,
+  getSiteFeatures
+} from '../src/services/siteFeaturesStore.js';
+import { templateInquiryAcknowledgment } from '../worker/src/emailTemplates.js';
+
+const ROOT = process.cwd();
+
+describe('STI and HIV Screening Appointment Scheduling', () => {
+  it('1. provides exactly 8 consecutive 30-minute slots from 3:00 PM to 7:00 PM', () => {
+    assert.strictEqual(DEFAULT_HIV_SCREENING_SLOTS.length, 8);
+    assert.deepStrictEqual(DEFAULT_HIV_SCREENING_SLOTS, [
+      '3:00 PM – 3:30 PM',
+      '3:30 PM – 4:00 PM',
+      '4:00 PM – 4:30 PM',
+      '4:30 PM – 5:00 PM',
+      '5:00 PM – 5:30 PM',
+      '5:30 PM – 6:00 PM',
+      '6:00 PM – 6:30 PM',
+      '6:30 PM – 7:00 PM'
+    ]);
+  });
+
+  it('2. upgrades legacy 4-slot hourly config, strips removed fields, and enforces new form fields without assumed consent', () => {
+    const updated = saveSiteFeatures({
+      hivScreening: {
+        bookingStatus: 'open',
+        slotCapacity: 4,
+        slots: [
+          '3:00 PM – 4:00 PM',
+          '4:00 PM – 5:00 PM',
+          '5:00 PM – 6:00 PM',
+          '6:00 PM – 7:00 PM'
+        ]
+      },
+      formSchemas: {
+        hiv_screening: {
+          id: 'hiv_screening',
+          fields: [
+            { id: 'name', label: 'Name or Preferred Alias (Confidential)', type: 'text', required: true },
+            { id: 'service', label: 'Screening / Consultation Requested', type: 'select', required: true, options: ['A'] },
+            { id: 'preferredLanguage', label: 'Preferred Language for Counselor', type: 'select', required: false, options: ['English'] }
+          ]
+        }
+      }
+    });
+
+    assert.deepStrictEqual(updated.hivScreening.slots, DEFAULT_HIV_SCREENING_SLOTS);
+    assert.strictEqual(updated.hivScreening.slotCapacity, 1);
+    const current = getSiteFeatures();
+    const fields = current.formSchemas.hiv_screening.fields;
+    assert.strictEqual(fields.some((f) => f.id === 'service'), false, 'Legacy service selector must be stripped');
+    assert.strictEqual(fields.some((f) => f.id === 'preferredLanguage'), false, 'Preferred Language for Counselor must be stripped');
+
+    const nameField = fields.find((f) => f.id === 'name');
+    assert.strictEqual(nameField?.label, 'Preferred Name (Confidential)');
+
+    const defaultFields = DEFAULT_FORM_SCHEMAS.hiv_screening.fields;
+    for (const expectedId of ['phone', 'voicemailConsent', 'smsConsent', 'email', 'emailConsent']) {
+      const f = defaultFields.find((item) => item.id === expectedId);
+      assert.ok(f, `Expected field ${expectedId} in hiv_screening schema`);
+      assert.strictEqual(f.required, true, `${expectedId} must be required`);
+      if (expectedId.endsWith('Consent')) {
+        assert.strictEqual(f.type, 'radio');
+        assert.deepStrictEqual(f.options, ['Yes', 'No']);
+        assert.strictEqual(f.defaultValue, undefined, `${expectedId} must not assume consent`);
+      }
+    }
+  });
+
+  it('3. marks database-booked slots as unavailable across page refreshes', () => {
+    const avail = getSlotAvailability('hiv', '2026-12-07', getSiteFeatures(), {
+      '3:30 PM – 4:00 PM': 1,
+      '5:00 PM – 5:30 PM': 1
+    });
+
+    const slot330 = avail.find((s) => s.slot === '3:30 PM – 4:00 PM');
+    const slot400 = avail.find((s) => s.slot === '4:00 PM – 4:30 PM');
+    const slot500 = avail.find((s) => s.slot === '5:00 PM – 5:30 PM');
+
+    assert.strictEqual(slot330.isFull, true);
+    assert.strictEqual(slot330.remaining, 0);
+    assert.strictEqual(slot500.isFull, true);
+    assert.strictEqual(slot500.remaining, 0);
+    assert.strictEqual(slot400.isFull, false);
+    assert.strictEqual(slot400.remaining, 1);
+  });
+
+  it('4. confirmation email uses exact new subject and confirmed appointment copy', () => {
+    const email = templateInquiryAcknowledgment({
+      type: 'appointment',
+      name: 'Jordan Rivera',
+      subject: 'STI and HIV Screening Slot: 2026-12-07 (4:00 PM – 4:30 PM)',
+      date: '2026-12-07',
+      slot: '4:00 PM – 4:30 PM'
+    });
+
+    assert.strictEqual(email.subject, 'Confidential STI and HIV Screening Appointment Confirmation');
+    assert.match(email.html, /successfully scheduled and confirmed/i);
+    assert.match(email.html, /2026-12-07/);
+    assert.match(email.html, /4:00 PM – 4:30 PM/);
+    assert.match(email.html, /STI and HIV Screenings/);
+    assert.match(email.html, /Privacy Notice:/);
+    assert.match(email.html, /\(805\) 644-LGBT \(5428\)/);
+    assert.doesNotMatch(email.html, /request received|pending approval|respond promptly/i);
+    assert.doesNotMatch(email.text, /request received|pending approval|follow up shortly/i);
+  });
+
+  it('5. backend worker enforces atomic slot booking, GET availability, and no email on failed bookings', () => {
+    const workerSrc = fs.readFileSync(path.join(ROOT, 'worker/src/index.js'), 'utf8');
+    const apiSrc = fs.readFileSync(path.join(ROOT, 'src/services/api.js'), 'utf8');
+    const pageSrc = fs.readFileSync(path.join(ROOT, 'src/pages/AppointmentBooking.jsx'), 'utf8');
+
+    assert.ok(workerSrc.includes("pathname === '/api/inquiries' && request.method === 'GET'"), 'GET /api/inquiries availability route exists');
+    assert.ok(workerSrc.includes('WHERE NOT EXISTS'), 'Atomic conditional INSERT prevents simultaneous double-booking');
+    assert.ok(workerSrc.includes("Number(insertRes?.rowsAffected ?? 0) === 0"), 'Rejects concurrent conflict with 409 before sending email');
+    assert.ok(apiSrc.includes('date,') && apiSrc.includes('slot,') && apiSrc.includes('subject,'), 'submitInquiry forwards date and slot to backend');
+    assert.ok(apiSrc.includes('fetchAppointmentAvailability'), 'API client exposes fetchAppointmentAvailability');
+    assert.ok(pageSrc.includes('fetchAppointmentAvailability'), 'AppointmentBooking fetches live DB availability');
+    assert.ok(!pageSrc.includes('Screening / Consultation Requested'), 'Removed Screening / Consultation Requested panel');
+    assert.ok(!pageSrc.includes('Preferred Language for Counselor'), 'Removed Preferred Language for Counselor');
+    assert.ok(workerSrc.includes('voicemailConsent') && workerSrc.includes('smsConsent') && workerSrc.includes('emailConsent'), 'Backend validates and stores communication preferences');
+  });
+
+  it('6. EventDetail testing experience uses Schedule an Appointment, SHINES@DiversityCollective.org, and removes Confirm RSVP & Email Ticket', () => {
+    const eventDetailSrc = fs.readFileSync(path.join(ROOT, 'src/pages/EventDetail.jsx'), 'utf8');
+    assert.ok(eventDetailSrc.includes('isTestingEvent'), 'Detects all testing/screening event slugs and /appointments links');
+    assert.ok(eventDetailSrc.includes('Schedule an Appointment'), 'Main testing button says Schedule an Appointment');
+    assert.ok(eventDetailSrc.includes('SHINES@DiversityCollective.org'), 'Contact Organizer links to SHINES@DiversityCollective.org for testing events');
+    assert.ok(eventDetailSrc.includes('isTestingEvent ? ('), 'Testing events bypass the RSVP & Email Ticket form');
+  });
+});

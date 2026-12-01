@@ -141,36 +141,44 @@ describe('DCVC Requested Updates & Weekly Recurring Calendar Engine', () => {
     });
   });
 
-  describe('2. STI Screening Form Validation & Options Preservation', () => {
-    it('contains non-empty selection options for service and preferred language', () => {
+  describe('2. STI Screening Form Validation & Half-Hour Slots', () => {
+    it('removes Screening / Consultation Requested and Preferred Language for Counselor', () => {
       const hivSchema = DEFAULT_FORM_SCHEMAS.hiv_screening;
       assert.ok(hivSchema, 'HIV schema exists');
 
       const serviceField = hivSchema.fields.find(f => f.id === 'service');
       const langField = hivSchema.fields.find(f => f.id === 'preferredLanguage');
+      const nameField = hivSchema.fields.find(f => f.id === 'name');
 
-      assert.ok(serviceField, 'Service field exists');
-      assert.ok(Array.isArray(serviceField.options) && serviceField.options.length > 0, 'Service options must be non-empty');
-      assert.ok(serviceField.options.some(o => o.includes('HIV') || o.includes('Fingerstick')));
-
-      assert.ok(langField, 'Preferred language field exists');
-      assert.ok(Array.isArray(langField.options) && langField.options.length > 0, 'Language options must be non-empty');
-      assert.ok(langField.options.includes('English'));
-      assert.ok(langField.options.includes('Español (Spanish)'));
+      assert.strictEqual(serviceField, undefined, 'Service selector field must be removed');
+      assert.strictEqual(langField, undefined, 'Preferred language field must be removed');
+      assert.strictEqual(nameField?.label, 'Preferred Name (Confidential)');
     });
 
-    it('prevents overbooking when a time slot reaches capacity', () => {
-      const testDate = '2026-11-30';
-      const slotName = '3:00 PM – 4:00 PM';
+    it('provides 8 consecutive 30-minute slots from 3:00 PM to 7:00 PM and prevents double booking', () => {
+      const testDate = '2026-12-07';
+      const initialAvail = getSlotAvailability('hiv', testDate);
+      assert.strictEqual(initialAvail.length, 8);
+      assert.deepStrictEqual(
+        initialAvail.map((s) => s.slot),
+        [
+          '3:00 PM – 3:30 PM',
+          '3:30 PM – 4:00 PM',
+          '4:00 PM – 4:30 PM',
+          '4:30 PM – 5:00 PM',
+          '5:00 PM – 5:30 PM',
+          '5:30 PM – 6:00 PM',
+          '6:00 PM – 6:30 PM',
+          '6:30 PM – 7:00 PM'
+        ]
+      );
 
-      // hivScreening capacity is 4
-      for (let i = 0; i < 4; i++) {
-        const res = bookTimeSlot('hiv', { date: testDate, slot: slotName, name: `Client ${i + 1}`, contact: `c${i + 1}@example.com` });
-        assert.strictEqual(res.ok, true);
-      }
+      const slotName = '3:00 PM – 3:30 PM';
+      const res = bookTimeSlot('hiv', { date: testDate, slot: slotName, name: 'Client 1', contact: 'c1@example.com' });
+      assert.strictEqual(res.ok, true);
 
-      // Fifth booking should be rejected (overbooking prevention)
-      const resOverflow = bookTimeSlot('hiv', { date: testDate, slot: slotName, name: 'Client 5', contact: 'c5@example.com' });
+      // Second booking for same slot should be rejected
+      const resOverflow = bookTimeSlot('hiv', { date: testDate, slot: slotName, name: 'Client 2', contact: 'c2@example.com' });
       assert.strictEqual(resOverflow.ok, false);
       assert.match(resOverflow.error, /full/i);
     });
