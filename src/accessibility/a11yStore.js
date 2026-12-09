@@ -194,9 +194,9 @@ class NativeAccessibilityStore {
     this.update('pauseAnimations', !this.state.pauseAnimations);
   }
 
-  resetAll() {
-    // Keep toolbar open so user can continue navigating
-    const wasOpen = this.state.toolbarOpen;
+  resetAll({ closeToolbar = false } = {}) {
+    // Keep toolbar open unless caller explicitly exits accessibility mode
+    const wasOpen = closeToolbar ? false : this.state.toolbarOpen;
     this.state = { 
       ...DEFAULT_SETTINGS, 
       toolbarOpen: wasOpen,
@@ -205,7 +205,22 @@ class NativeAccessibilityStore {
     saveStoredSettings(this.state);
     this.applyToDOM();
     this.notify();
-    this.announce('All accessibility settings have been reset to defaults.');
+    this.announce(
+      closeToolbar
+        ? 'Accessibility mode turned off and default website experience restored.'
+        : 'All accessibility settings have been reset to defaults.'
+    );
+  }
+
+  exitAccessibilityMode() {
+    if (typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.removeItem('dcvc_a11y_launcher_dismissed');
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+    this.resetAll({ closeToolbar: true });
   }
 
   resetSettings() {

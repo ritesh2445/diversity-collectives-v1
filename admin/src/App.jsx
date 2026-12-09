@@ -673,7 +673,7 @@ export default function AdminApp() {
 
       {/* Main Tab Navigation Bar */}
       <nav className="bg-white border-b border-slate-200 sticky top-[57px] z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto scrollbar-none py-1">
+        <div className="max-w-7xl mx-auto px-4 flex flex-wrap gap-1 py-1">
           {navigationTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;

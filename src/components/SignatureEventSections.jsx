@@ -20,6 +20,7 @@ import {
   Megaphone
 } from 'lucide-react';
 import { programsList, orgInfo } from '../data/dcvcData';
+import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 
 /**
  * Dedicated, rich page sections for DCVC Signature Events:
@@ -29,6 +30,7 @@ import { programsList, orgInfo } from '../data/dcvcData';
  * - Pride Prom (/events/pride-prom)
  */
 export default function SignatureEventSections({ event }) {
+  const { enabled: volunteerEnabled } = useVolunteerPathwayState();
   const slug = (event?.slug || event?.id || '').toLowerCase();
   const rainbowUmbrella = programsList.find((p) => p.slug === 'rainbow-umbrella');
   const diversityShines = programsList.find((p) => p.slug === 'diversity-shines');
@@ -101,12 +103,14 @@ export default function SignatureEventSections({ event }) {
               <span>Explore Sponsorships</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
-            <Link
-              to="/volunteer"
-              className="btn-secondary py-3 px-5 text-xs font-bold inline-flex items-center gap-2 bg-white"
-            >
-              <span>Volunteer With Us</span>
-            </Link>
+            {volunteerEnabled && (
+              <Link
+                to="/volunteer"
+                className="btn-secondary py-3 px-5 text-xs font-bold inline-flex items-center gap-2 bg-white"
+              >
+                <span>Volunteer With Us</span>
+              </Link>
+            )}
           </div>
         </section>
       </div>
@@ -278,13 +282,15 @@ export default function SignatureEventSections({ event }) {
               <span>Become a Pride Sponsor</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
-            <Link
-              to="/volunteer"
-              className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 !text-white font-bold text-xs inline-flex items-center gap-2 border border-white/25 transition-colors"
-            >
-              <HandHeart className="w-4 h-4 text-amber-300" />
-              <span>Volunteer at Pride</span>
-            </Link>
+            {volunteerEnabled && (
+              <Link
+                to="/volunteer"
+                className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 !text-white font-bold text-xs inline-flex items-center gap-2 border border-white/25 transition-colors"
+              >
+                <HandHeart className="w-4 h-4 text-amber-300" />
+                <span>Volunteer at Pride</span>
+              </Link>
+            )}
             <Link
               to="/directory"
               className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 !text-white font-bold text-xs inline-flex items-center gap-2 border border-white/20 transition-colors"
@@ -569,13 +575,15 @@ export default function SignatureEventSections({ event }) {
                 <Calendar className="w-4 h-4 text-amber-300" />
                 <span>Schedule Free Confidential Screening</span>
               </Link>
-              <Link
-                to="/volunteer"
-                className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 !text-white font-bold text-xs inline-flex items-center gap-2 border border-white/20 transition-colors"
-              >
-                <HandHeart className="w-4 h-4 text-amber-300" />
-                <span>Volunteer for AIDS Walk</span>
-              </Link>
+              {volunteerEnabled && (
+                <Link
+                  to="/volunteer"
+                  className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 !text-white font-bold text-xs inline-flex items-center gap-2 border border-white/20 transition-colors"
+                >
+                  <HandHeart className="w-4 h-4 text-amber-300" />
+                  <span>Volunteer for AIDS Walk</span>
+                </Link>
+              )}
             </div>
           </section>
         )}

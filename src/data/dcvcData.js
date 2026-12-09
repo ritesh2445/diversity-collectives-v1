@@ -159,7 +159,7 @@ export const programsList = [
     title: "P.R.I.D.E. Educational Training",
     tagline: "Cultural Competency Grounded in Ventura County Lived Experience",
     chapter: "05",
-    heroImage: "/images/volunteers.jpg",
+    heroImage: "/images/media/audience-mx45ok39.webp",
     accent: "#364156",
     accentName: "Slate Navy",
     audience: "Educators, medical staff, youth-serving organizations, parents & corporate teams",
@@ -183,7 +183,7 @@ export const programsList = [
     title: "Narcotics Anonymous",
     tagline: "LGBTQ+ Welcoming 12-Step Recovery & Fellowship",
     chapter: "06",
-    heroImage: "/images/volunteers.jpg",
+    heroImage: "/images/media/cc1-mx4594rp.webp",
     accent: "#0D9488",
     accentName: "Teal",
     audience: "All individuals in recovery or seeking recovery",
@@ -303,7 +303,7 @@ export const programsList = [
     title: "Transverse",
     tagline: "Trans & Non-Binary Peer Support, Joy & Gender Euphoria",
     chapter: "11",
-    heroImage: "/images/volunteers.jpg",
+    heroImage: "/images/media/transverse-mx101nq2.webp",
     accent: "#0284C7",
     accentName: "Sky Blue",
     audience: "All individuals under the transgender, non-binary & gender-expansive umbrella",
@@ -367,7 +367,7 @@ export const communityGroups = [
     description: "A relaxed, open-format social and support group for anyone under the transgender, non-binary, and gender non-conforming umbrellas to connect and share stories.",
     contact: "info@thetransverse.net",
     externalLink: "https://forms.gle/xXVdi3cSCeg8dckT8",
-    image: "/images/volunteers.jpg"
+    image: "/images/media/transverse-mx101nq2.webp"
   },
   {
     name: "Silver Collective",
@@ -436,7 +436,9 @@ export const specialEngagements = [
     audience: "Middle & High School Youth",
     location: "DCVC Community Resource Center · 2471 Portola Rd, Suite 100, Ventura",
     category: "Special Engagement · Hosted Youth Arts",
-    image: "/images/youth-umbrella.jpg",
+    image: "/images/media/1dcvc-mx7zuanv.webp",
+    images: ["/images/media/1dcvc-mx7zuanv.webp"],
+    imageFit: "contain",
     description: "Collaborative creative arts, music, and mental wellness programming hosted at the Diversity Collective Community Resource Center—giving middle and high school youth an affirming space for self-expression, healing, and artistic community.",
     link: "/special-engagements/amplify-arts"
   },
@@ -449,7 +451,8 @@ export const specialEngagements = [
     audience: "Transgender & Non-Binary Community",
     location: "DCVC Community Resource Center",
     category: "Special Engagement · Hosted Support",
-    image: "/images/community-gathering.jpg",
+    image: "/images/media/transverse-mx101nq2.webp",
+    images: ["/images/media/transverse-mx101nq2.webp"],
     description: "Peer-led transgender and gender non-conforming community gatherings hosted inside the DCVC Community Resource Center.",
     link: "/special-engagements/transverse-peer-hosting"
   }
@@ -1449,7 +1452,7 @@ export const sponsorsList = [
   {
     name: "Planned Parenthood California Central Coast",
     shortName: "PPCCC",
-    logo: "/images/hero-community.jpg",
+    logo: "/images/shines-screening.jpg",
     url: "https://www.plannedparenthood.org/planned-parenthood-california-central-coast",
     role: "Reproductive & Gender-Affirming Healthcare Partner"
   },
@@ -1484,7 +1487,7 @@ export const sponsorsList = [
   {
     name: "Amgen",
     shortName: "Amgen",
-    logo: "/images/volunteers.jpg",
+    logo: "/images/media/cc1-mx4594rp.webp",
     url: "https://www.amgen.com/",
     role: "Biotechnology Corporate Ally"
   },
@@ -1543,7 +1546,7 @@ export const annualSignatureEvents = [
     schedule: "Annual Benefit Evening",
     location: "Ventura County, CA",
     address: "Ventura County, CA",
-    image: "/images/volunteers.jpg",
+    image: "/images/media/estebanleyvaphoto-diversitycollective-28-mx45f8fj.webp",
     description: "Our annual benefit evening honoring community advocates, corporate allies, and volunteers whose contributions transform lives in Ventura County.",
     link: "/events/diversity-gala"
   },
@@ -1599,7 +1602,7 @@ export const staffMembers = [
     department: "Executive Leadership & Community Advocacy",
     bio: "Guiding public policy, grassroots community advocacy, and intersectional wellness programming across Ventura County.",
     email: "info@diversitycollective.org",
-    image: "/images/volunteers.jpg",
+    image: "/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp",
     isPlaceholder: false
   },
   {
@@ -2113,7 +2116,7 @@ export const memoryLaneMilestones = [
     description: "Celebrated 10 years of life-saving community building, raising more than $250,000 for emergency mutual aid and expanding support circles for Little Unicorns (ages 9–13) and trans/non-binary adults.",
     stat: "10 Years of Grassroots Service",
     badge: "Decade Milestone",
-    image: "/images/hero-community.jpg",
+    image: "/images/media/pride-month-2024-3-mx5ot3w7.webp",
     quote: "From living room meetings in 2014 to a cornerstone institution in 2024, our community has proven that love and courage prevail.",
     details: "Honored founding board members, civic partners, and youth leaders who fought to make Ventura County welcoming for all."
   },
@@ -2124,7 +2127,7 @@ export const memoryLaneMilestones = [
     description: "Launching the modernized digital center platform, multilingual health navigation, expanded trans healthcare advocacy, and mobile outreach vans reaching rural Ventura County agricultural communities.",
     stat: "10 Cities · 1 Countywide Safe Harbor",
     badge: "The Future of DCVC",
-    image: "/images/volunteers.jpg",
+    image: "/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp",
     quote: "Our doors are open. Our hearts are ready. You are always welcome here.",
     details: "Continuing our unwavering mission of advocacy, visibility, safety, and wellness across Ventura, Oxnard, Simi Valley, Thousand Oaks, and beyond."
   }

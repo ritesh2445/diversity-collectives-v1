@@ -309,7 +309,8 @@ const CMS_ALLOWED_KEYS = new Set([
   'deletedNews',
   'deletedSponsorshipDocuments',
   'deletedPodcasts',
-  'deletedCommunityGroups'
+  'deletedCommunityGroups',
+  'deletedSpecialEngagements'
 ]);
 
 const SAFE_STATUS_TYPE_RE = /^(live|launch_timer|maintenance|custom)$/i;
@@ -1552,11 +1553,11 @@ export async function migrateLegacySiteStateStep(db, step = 'status') {
   return { step, currentVersion, payloadBytes: Number(row.payload_bytes || 0) };
 }
 
-export async function readSiteStateMeta(db, { includeBreakdown = false, throwOnError = false } = {}) {
+export async function readSiteStateMeta(db, { includeBreakdown = false, throwOnError = false, bypassCache = false } = {}) {
   if (!db) {
     return { version: 0, updatedAt: null, updatedBy: null, payloadBytes: 0 };
   }
-  if (!includeBreakdown && !throwOnError && cachedSiteStateMeta && Date.now() - cachedSiteStateMetaAt < SITE_STATE_META_TTL_MS) {
+  if (!includeBreakdown && !throwOnError && !bypassCache && cachedSiteStateMeta && Date.now() - cachedSiteStateMetaAt < SITE_STATE_META_TTL_MS) {
     return cachedSiteStateMeta;
   }
   try {
@@ -1903,7 +1904,7 @@ export async function writeSiteStatePatch(db, patch, actorEmail = 'admin@diversi
   }
   await ensureSiteStateTable(db);
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
     let manifestRow = null;
     try {
       const headRes = await db.execute({
@@ -1962,7 +1963,8 @@ export async function writeSiteStatePatch(db, patch, actorEmail = 'admin@diversi
           nowIso
         });
       } catch (err) {
-        if (attempt === 1 && /concurrently/i.test(String(err?.message || ''))) {
+        if (attempt < 3 && /concurrently/i.test(String(err?.message || ''))) {
+          await new Promise((r) => setTimeout(r, 80 * attempt));
           continue;
         }
         throw err;

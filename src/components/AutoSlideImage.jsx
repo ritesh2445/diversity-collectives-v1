@@ -50,8 +50,14 @@ export default function AutoSlideImage({
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
-  const [imageErrors, setImageErrors] = useState({});
+  const [failedUrls, setFailedUrls] = useState({});
   const timerRef = useRef(null);
+
+  const imageListSignature = imageList.join('|');
+  useEffect(() => {
+    setFailedUrls({});
+    setCurrentIndex(0);
+  }, [imageListSignature]);
 
   const hasMultiple = imageList.length > 1;
 
@@ -94,13 +100,13 @@ export default function AutoSlideImage({
     setCurrentIndex(index);
   };
 
-  const handleImageError = (index) => {
-    setImageErrors((prev) => ({ ...prev, [index]: true }));
+  const handleImageError = (url) => {
+    if (!url) return;
+    setFailedUrls((prev) => ({ ...prev, [url]: true }));
   };
 
-  const currentSrc = imageErrors[currentIndex]
-    ? fallbackSrc
-    : imageList[currentIndex] || fallbackSrc;
+  const rawCurrentSrc = imageList[currentIndex] || fallbackSrc;
+  const currentSrc = failedUrls[rawCurrentSrc] ? fallbackSrc : rawCurrentSrc;
 
   const shouldBlurBackdrop =
     blurBackdrop ||
@@ -135,7 +141,7 @@ export default function AutoSlideImage({
       {hasMultiple ? (
         imageList.map((src, idx) => {
           const isCurrent = idx === currentIndex;
-          const displaySrc = imageErrors[idx] ? fallbackSrc : src;
+          const displaySrc = failedUrls[src] ? fallbackSrc : src;
           return (
             <div
               key={`${src}-${idx}`}
@@ -152,7 +158,7 @@ export default function AutoSlideImage({
                 loading={idx === 0 ? 'eager' : 'lazy'}
                 decoding="async"
                 fetchPriority={idx === 0 ? 'high' : 'low'}
-                onError={() => handleImageError(idx)}
+                onError={() => handleImageError(src)}
                 className={`w-full h-full ${
                   imageFit === 'contain'
                     ? 'object-contain relative z-10'
@@ -167,7 +173,7 @@ export default function AutoSlideImage({
           src={currentSrc}
           alt={alt}
           decoding="async"
-          onError={() => handleImageError(0)}
+          onError={() => handleImageError(rawCurrentSrc)}
           className={`w-full h-full ${
             imageFit === 'contain'
               ? 'object-contain relative z-10'

@@ -9,36 +9,48 @@ import {
   RefreshCw, 
   Image as ImageIcon,
   Move,
-  Minimize2,
-  CheckCircle2,
-  Sparkles,
   Upload,
   FolderOpen,
   AlertTriangle,
   ZoomIn,
-  ZoomOut
+  ZoomOut,
+  FlipHorizontal2,
+  FlipVertical2,
+  Grid3x3,
+  Crosshair,
+  Sliders
 } from 'lucide-react';
 
 const ASPECT_PRESETS = [
   { id: 'original', label: 'Full Image (No Crop)', description: 'Keep 100% original dimensions without cutting edges or leaving blank spaces' },
   { id: 'free', label: 'Free Crop (Custom)', description: 'Drag corners and edges freely to any custom rectangle' },
-  { id: '16:10', label: '16:10 Community Card', ratio: 16 / 10, description: 'Standard community circle & card ratio (fills frame)' },
+  { id: '21:9', label: '21:9 Hero Banner', ratio: 21 / 9, description: 'Ultra-wide cinematic banner & page header ratio' },
   { id: '16:9', label: '16:9 Widescreen', ratio: 16 / 9, description: 'Standard banner & widescreen hero ratio (fills frame)' },
+  { id: '16:10', label: '16:10 Card', ratio: 16 / 10, description: 'Standard community circle & card ratio (fills frame)' },
   { id: '4:3', label: '4:3 Standard', ratio: 4 / 3, description: 'Classic photo ratio (fills frame)' },
+  { id: '3:4', label: '3:4 Portrait', ratio: 3 / 4, description: 'Vertical flyer, poster, or portrait ratio' },
   { id: '1:1', label: '1:1 Square', ratio: 1, description: 'Best for badges, logos, and avatars (fills frame)' },
   { id: 'contain', label: 'Fit Whole (Padded)', description: 'Center whole graphic on a soft ambient background' }
 ];
 
 const DCVC_LIBRARY_PHOTOS = [
   { id: 'crc', name: 'Community Resource Center', path: '/images/crc-building.jpg', category: 'Facilities' },
+  { id: 'grand-reopening', name: 'DCVC Grand Re-Opening Ribbon Cutting', path: '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp', category: 'Community' },
   { id: 'umbrella', name: 'Rainbow Umbrella Youth', path: '/images/youth-umbrella.jpg', category: 'Programs' },
   { id: 'shines', name: 'Diversity SHINES Clinical Room', path: '/images/shines-screening.jpg', category: 'Healthcare' },
+  { id: 'leadership', name: 'DCVC Leadership & Board Team', path: '/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp', category: 'Community' },
+  { id: 'pride-plaza', name: 'Ventura County Pride Plaza Park Stage', path: '/images/media/estebanleyvaphoto-diversitycollective-34-mx5nssif.webp', category: 'Events' },
+  { id: 'pride-youth', name: 'Ventura County Pride Youth Tent', path: '/images/media/estebanleyvaphoto-diversitycollective-33-mx5pmka8.webp', category: 'Programs' },
+  { id: 'pride-stage', name: 'Ventura County Pride Live Performance', path: '/images/media/estebanleyvaphoto-diversitycollective-28-mx45f8fj.webp', category: 'Events' },
+  { id: 'pride-cityhall', name: 'Pride Month at San Buenaventura City Hall', path: '/images/media/pride-month-2024-3-mx5ot3w7.webp', category: 'Community' },
+  { id: 'training-workshop', name: 'P.R.I.D.E. Educational Workshop', path: '/images/media/audience-mx45ok39.webp', category: 'Education' },
+  { id: 'center-ribbon', name: 'Resource Center Chamber Ribbon Cutting', path: '/images/media/cc1-mx4594rp.webp', category: 'Facilities' },
+  { id: 'trans-pride', name: 'Trans & Non-Binary Pride Community', path: '/images/media/elp-diversitycollective-7of80-mx45x1dk.webp', category: 'Community' },
   { id: 'community', name: 'Community Gathering & Center', path: '/images/community-gathering.jpg', category: 'Community' },
-  { id: 'volunteers', name: 'DCVC Volunteer Outreach Team', path: '/images/volunteers.jpg', category: 'Volunteers' },
   { id: 'prom', name: 'Pride Prom Celebration', path: '/images/pride-prom.jpeg', category: 'Events' },
   { id: 'unicorns', name: 'Little Unicorns Family Circle', path: '/images/little-unicorns.png', category: 'Programs' },
+  { id: 'amplify-arts', name: 'Amplify Arts Showcase', path: '/images/media/1dcvc-mx7zuanv.webp', category: 'Events' },
   { id: 'coast', name: 'Ventura Coastal Promenade', path: '/images/ventura-coast.jpg', category: 'Ventura' },
-  { id: 'hero', name: 'Hero Community Banner', path: '/images/hero-community.jpg', category: 'Community' },
   { id: 'botanical', name: 'Botanical Wellness & Healing', path: '/images/botanical-flyer.jpg', category: 'Wellness' }
 ];
 
@@ -182,8 +194,11 @@ export default function ImageCropperModal({
 
   const [selectedPreset, setSelectedPreset] = useState(initialAspect);
   const [rotation, setRotation] = useState(0); // 0, 90, 180, 270
+  const [fineRotation, setFineRotation] = useState(0); // -45 to +45 fine straighten
+  const [flipH, setFlipH] = useState(false);
+  const [flipV, setFlipV] = useState(false);
+  const [showGrid, setShowGrid] = useState(true);
   const [zoom, setZoom] = useState(1); // 0.4x (zoom out) to 3.0x (zoom in)
-  const [bgColor, setBgColor] = useState('#FFFFFF');
   const [isProcessing, setIsProcessing] = useState(false);
   const [imageMeta, setImageMeta] = useState({ width: 0, height: 0, naturalRatio: 1 });
 
@@ -198,11 +213,18 @@ export default function ImageCropperModal({
   const imageRef = useRef(null);
   const stageRef = useRef(null);
   const containerRef = useRef(null);
+  const previewCanvasRef = useRef(null);
+  const loadedImageObjRef = useRef(null);
+
+  const totalRotation = rotation + fineRotation;
 
   useEffect(() => {
     hasInitializedPresetRef.current = false;
     setZoom(1);
     setRotation(0);
+    setFineRotation(0);
+    setFlipH(false);
+    setFlipV(false);
     setSelectedPreset(initialAspect || 'original');
   }, [imageSrc, imageSource, src, initialAspect]);
 
@@ -213,6 +235,12 @@ export default function ImageCropperModal({
     reader.onload = () => {
       setCurrentSource(reader.result);
       setRotation(0);
+      setFineRotation(0);
+      setFlipH(false);
+      setFlipV(false);
+      setZoom(1);
+      setCorsWarning(null);
+      setLoadError(false);
     };
     reader.readAsDataURL(file);
     if (modalFileInputRef.current) modalFileInputRef.current.value = '';
@@ -220,19 +248,29 @@ export default function ImageCropperModal({
 
   const handleSelectLibraryPhoto = async (photoPath) => {
     setShowLibraryModal(false);
-    const dataUrl = await ensureDataUrl(photoPath);
-    setCurrentSource(dataUrl);
+    setLoadError(false);
+    setCorsWarning(null);
+    const res = await ensureDataUrl(photoPath);
+    setCurrentSource(res?.dataUrl || photoPath);
     setRotation(0);
+    setFineRotation(0);
+    setFlipH(false);
+    setFlipV(false);
+    setZoom(1);
   };
 
-  // Load natural image dimensions
+  // Load natural image dimensions and cache decoded Image object for live preview
   useEffect(() => {
-    if (!currentSource) return;
+    if (!currentSource) {
+      loadedImageObjRef.current = null;
+      return;
+    }
     const img = new Image();
     if (typeof currentSource === 'string' && (currentSource.startsWith('http://') || currentSource.startsWith('https://')) && typeof window !== 'undefined' && !currentSource.startsWith(window.location.origin)) {
       img.crossOrigin = 'anonymous';
     }
     img.onload = () => {
+      loadedImageObjRef.current = img;
       const w = img.naturalWidth || 800;
       const h = img.naturalHeight || 600;
       setImageMeta({ width: w, height: h, naturalRatio: w / h });
@@ -433,11 +471,183 @@ export default function ImageCropperModal({
     };
   }, [activeDrag, handlePointerMove, handlePointerUp]);
 
+  // Keyboard arrow nudge for precise crop positioning
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (showLibraryModal) return;
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 0.05 : 0.01;
+      setCrop((prev) => {
+        let nextX = prev.x;
+        let nextY = prev.y;
+        if (e.key === 'ArrowLeft') nextX = Math.max(0, prev.x - step);
+        if (e.key === 'ArrowRight') nextX = Math.min(1 - prev.width, prev.x + step);
+        if (e.key === 'ArrowUp') nextY = Math.max(0, prev.y - step);
+        if (e.key === 'ArrowDown') nextY = Math.min(1 - prev.height, prev.y + step);
+        return { ...prev, x: nextX, y: nextY };
+      });
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showLibraryModal]);
+
+  // Shared high-precision canvas renderer (used for both live preview thumbnail & final export)
+  const renderFramedCanvas = useCallback((canvas, img, maxDim = 1600) => {
+    if (!canvas || !img) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const natW = img.naturalWidth || 800;
+    const natH = img.naturalHeight || 600;
+    const isFullUntouchedBox = crop.x <= 0.001 && crop.y <= 0.001 && crop.width >= 0.999 && crop.height >= 0.999;
+    const isZoomed = Math.abs((zoom || 1) - 1) > 0.01;
+    const isTilted = Math.abs(fineRotation || 0) > 0.01;
+    const isPerpendicular = Math.abs(rotation) === 90 || Math.abs(rotation) === 270;
+    const fx = flipH ? -1 : 1;
+    const fy = flipV ? -1 : 1;
+
+    // 1. FULL ORIGINAL MODE (Zero Cropping — preserves full image, supports 90° turns & flip)
+    if (selectedPreset === 'original' && isFullUntouchedBox && !isZoomed && !isTilted) {
+      let baseW = isPerpendicular ? natH : natW;
+      let baseH = isPerpendicular ? natW : natH;
+      const scale = Math.min(1, maxDim / Math.max(baseW, baseH));
+      const outW = Math.max(1, Math.round(baseW * scale));
+      const outH = Math.max(1, Math.round(baseH * scale));
+      canvas.width = outW;
+      canvas.height = outH;
+
+      const drawW = Math.round(natW * scale);
+      const drawH = Math.round(natH * scale);
+      ctx.save();
+      ctx.translate(outW / 2, outH / 2);
+      ctx.rotate((rotation * Math.PI) / 180);
+      ctx.scale(fx, fy);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return;
+    }
+
+    // 2. CONTAIN PADDED MODE (With Ambient Soft Reflection - Zero White Blank Space)
+    if (selectedPreset === 'contain') {
+      const outW = Math.min(1200, maxDim);
+      const outH = Math.round((outW * 9) / 16);
+      canvas.width = outW;
+      canvas.height = outH;
+
+      ctx.save();
+      ctx.drawImage(img, 0, 0, outW, outH);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.fillRect(0, 0, outW, outH);
+      ctx.restore();
+
+      const pad = Math.round(outW * 0.018);
+      const availW = outW - pad * 2;
+      const availH = outH - pad * 2;
+      const imgRatio = natW / natH;
+
+      let drawW;
+      let drawH;
+      if (imgRatio > availW / availH) {
+        drawW = availW;
+        drawH = Math.round(availW / imgRatio);
+      } else {
+        drawH = availH;
+        drawW = Math.round(availH * imgRatio);
+      }
+
+      ctx.save();
+      ctx.translate(outW / 2, outH / 2);
+      ctx.rotate((totalRotation * Math.PI) / 180);
+      ctx.scale(fx, fy);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return;
+    }
+
+    // 3. FREE CROP, ZOOMED, TILTED, OR PRESET RATIO CROP (exact visual parity with stage)
+    const safeZoom = Math.max(0.25, zoom || 1);
+    const rawOutW = Math.max(10, Math.round(crop.width * natW));
+    const rawOutH = Math.max(10, Math.round(crop.height * natH));
+    const scaleFactor = Math.min(1, maxDim / Math.max(rawOutW, rawOutH));
+    const outW = Math.max(1, Math.round(rawOutW * scaleFactor));
+    const outH = Math.max(1, Math.round(rawOutH * scaleFactor));
+
+    canvas.width = outW;
+    canvas.height = outH;
+
+    // Ambient edge backdrop if zoomed out, tilted, or rotated
+    const needsAmbient = safeZoom < 0.99 || isTilted || rotation !== 0;
+    if (needsAmbient) {
+      ctx.save();
+      try {
+        ctx.filter = 'blur(18px)';
+      } catch {
+        // ignore unsupported filter
+      }
+      ctx.drawImage(img, -20, -20, outW + 40, outH + 40);
+      try {
+        ctx.filter = 'none';
+      } catch {
+        // ignore
+      }
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
+      ctx.fillRect(0, 0, outW, outH);
+      ctx.restore();
+    }
+
+    const centerX = (0.5 - crop.x) * natW * scaleFactor;
+    const centerY = (0.5 - crop.y) * natH * scaleFactor;
+
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.scale(safeZoom * scaleFactor, safeZoom * scaleFactor);
+    ctx.rotate((totalRotation * Math.PI) / 180);
+    ctx.scale(fx, fy);
+    ctx.drawImage(img, -natW / 2, -natH / 2, natW, natH);
+    ctx.restore();
+  }, [crop, zoom, rotation, fineRotation, totalRotation, flipH, flipV, selectedPreset]);
+
+  // Update small live output preview whenever framing parameters change
+  useEffect(() => {
+    const canvas = previewCanvasRef.current;
+    const img = loadedImageObjRef.current;
+    if (!canvas || !img || !imageMeta.width) return;
+    try {
+      renderFramedCanvas(canvas, img, 180);
+    } catch {
+      // Ignore CORS-tainted preview draw errors
+    }
+  }, [renderFramedCanvas, imageMeta, currentSource]);
+
+  // Center the current crop box without changing its size
+  const handleCenterCrop = () => {
+    setCrop((prev) => ({
+      ...prev,
+      x: Math.max(0, (1 - prev.width) / 2),
+      y: Math.max(0, (1 - prev.height) / 2)
+    }));
+  };
+
+  // Mouse wheel zoom directly on the stage
+  const handleStageWheel = (e) => {
+    if (!currentSource || loadError) return;
+    e.preventDefault();
+    if (selectedPreset === 'original') setSelectedPreset('free');
+    const delta = e.deltaY < 0 ? 0.08 : -0.08;
+    setZoom((z) => Math.max(0.4, Math.min(3.0, Number((z + delta).toFixed(2)))));
+  };
+
   // Reset to 100% full original image
   const handleResetToFull = () => {
     setSelectedPreset('original');
     setCrop({ x: 0, y: 0, width: 1, height: 1 });
     setRotation(0);
+    setFineRotation(0);
+    setFlipH(false);
+    setFlipV(false);
     setZoom(1);
   };
 
@@ -471,123 +681,8 @@ export default function ImageCropperModal({
         img.src = currentSource;
       });
 
-      const natW = img.naturalWidth || 800;
-      const natH = img.naturalHeight || 600;
-
       const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-
-      // 1. FULL ORIGINAL MODE (Zero Cropping - 100% Untouched)
-      const isFullUntouchedBox = crop.x <= 0.001 && crop.y <= 0.001 && crop.width >= 0.999 && crop.height >= 0.999;
-      const isZoomed = Math.abs((zoom || 1) - 1) > 0.01;
-      if (selectedPreset === 'original' && rotation === 0 && isFullUntouchedBox && !isZoomed) {
-        let outW = natW;
-        let outH = natH;
-        const maxDim = 1600;
-        if (outW > maxDim || outH > maxDim) {
-          if (outW > outH) {
-            outH = Math.round((outH * maxDim) / outW);
-            outW = maxDim;
-          } else {
-            outW = Math.round((outW * maxDim) / outH);
-            outH = maxDim;
-          }
-        }
-        canvas.width = outW;
-        canvas.height = outH;
-        ctx.drawImage(img, 0, 0, outW, outH);
-      } 
-      // 2. CONTAIN PADDED MODE (With Ambient Soft Reflection - Zero White Blank Space)
-      else if (selectedPreset === 'contain') {
-        const outW = 1200;
-        const outH = 675; // 16:9 banner canvas
-        canvas.width = outW;
-        canvas.height = outH;
-
-        // Draw soft ambient backdrop of image itself so NO white void is created
-        ctx.save();
-        ctx.drawImage(img, 0, 0, outW, outH);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-        ctx.fillRect(0, 0, outW, outH);
-        ctx.restore();
-
-        const pad = 20;
-        const availW = outW - pad * 2;
-        const availH = outH - pad * 2;
-        const imgRatio = natW / natH;
-
-        let drawW, drawH;
-        if (imgRatio > (availW / availH)) {
-          drawW = availW;
-          drawH = Math.round(availW / imgRatio);
-        } else {
-          drawH = availH;
-          drawW = Math.round(availH * imgRatio);
-        }
-
-        ctx.save();
-        ctx.translate(outW / 2, outH / 2);
-        ctx.rotate((rotation * Math.PI) / 180);
-        ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
-        ctx.restore();
-      }
-      // 3. FREE CROP, ZOOMED, OR PRESET RATIO CROP
-      else {
-        const safeZoom = Math.max(0.25, zoom || 1);
-        const imgLeft = 0.5 + (crop.x - 0.5) / safeZoom;
-        const imgTop = 0.5 + (crop.y - 0.5) / safeZoom;
-        const imgW = crop.width / safeZoom;
-        const imgH = crop.height / safeZoom;
-
-        // Determine output resolution (max 1600px dimension)
-        let outW = Math.max(10, Math.round(imgW * natW));
-        let outH = Math.max(10, Math.round(imgH * natH));
-        const maxDim = 1600;
-        if (outW > maxDim || outH > maxDim) {
-          if (outW > outH) {
-            outH = Math.round((outH * maxDim) / outW);
-            outW = maxDim;
-          } else {
-            outW = Math.round((outW * maxDim) / outH);
-            outH = maxDim;
-          }
-        }
-
-        // Account for 90 / 270 deg rotations
-        const isPerpendicular = rotation === 90 || rotation === 270;
-        canvas.width = isPerpendicular ? outH : outW;
-        canvas.height = isPerpendicular ? outW : outH;
-
-        // If zoomed out beyond image bounds, draw soft ambient backdrop so edges look clean
-        const hasOutOfBounds = imgLeft < 0 || imgTop < 0 || (imgLeft + imgW) > 1 || (imgTop + imgH) > 1;
-        if (hasOutOfBounds) {
-          ctx.save();
-          ctx.filter = 'blur(18px)';
-          ctx.drawImage(img, -20, -20, canvas.width + 40, canvas.height + 40);
-          ctx.filter = 'none';
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.restore();
-        }
-
-        const sx = Math.max(0, imgLeft * natW);
-        const sy = Math.max(0, imgTop * natH);
-        const ex = Math.min(natW, (imgLeft + imgW) * natW);
-        const ey = Math.min(natH, (imgTop + imgH) * natH);
-        const sw = Math.max(1, ex - sx);
-        const sh = Math.max(1, ey - sy);
-
-        const dx = ((sx / natW - imgLeft) / imgW) * outW - outW / 2;
-        const dy = ((sy / natH - imgTop) / imgH) * outH - outH / 2;
-        const dw = ((sw / natW) / imgW) * outW;
-        const dh = ((sh / natH) / imgH) * outH;
-
-        ctx.save();
-        ctx.translate(canvas.width / 2, canvas.height / 2);
-        ctx.rotate((rotation * Math.PI) / 180);
-        ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
-        ctx.restore();
-      }
+      renderFramedCanvas(canvas, img, 1600);
 
       // Convert canvas to File & Object URL with resilient fallback
       const finalizeOutput = (blob) => {
@@ -786,10 +881,14 @@ export default function ImageCropperModal({
           />
 
           {currentSource && !loadError ? (
-            <div ref={stageRef} className="relative inline-block max-w-full max-h-full select-none overflow-hidden rounded-lg bg-slate-900">
+            <div
+              ref={stageRef}
+              onWheel={handleStageWheel}
+              className="relative inline-block max-w-full max-h-full select-none overflow-hidden rounded-lg bg-slate-900"
+            >
               
-              {/* Ambient backdrop visible when zoomed out (< 1x) */}
-              {zoom < 0.99 && (
+              {/* Ambient backdrop visible when zoomed out (< 1x) or straightened */}
+              {(zoom < 0.99 || fineRotation !== 0) && (
                 <img
                   src={currentSource}
                   alt=""
@@ -807,9 +906,9 @@ export default function ImageCropperModal({
                 onError={() => {
                   setLoadError(true);
                 }}
-                className="max-h-[50vh] max-w-[85vw] sm:max-w-[700px] object-contain rounded-lg block pointer-events-none select-none relative z-0"
+                className="max-h-[48vh] max-w-[85vw] sm:max-w-[700px] object-contain rounded-lg block pointer-events-none select-none relative z-0"
                 style={{
-                  transform: `scale(${zoom}) rotate(${rotation}deg)`,
+                  transform: `scale(${zoom}) rotate(${totalRotation}deg) scaleX(${flipH ? -1 : 1}) scaleY(${flipV ? -1 : 1})`,
                   transformOrigin: 'center center',
                   transition: 'transform 0.12s ease'
                 }}
@@ -832,17 +931,19 @@ export default function ImageCropperModal({
                   onTouchStart={(e) => handlePointerDown(e, 'move')}
                 >
                   {/* Rule-of-Thirds Grid */}
-                  <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 opacity-60">
-                    <div className="border-r border-b border-white/40" />
-                    <div className="border-r border-b border-white/40" />
-                    <div className="border-b border-white/40" />
-                    <div className="border-r border-b border-white/40" />
-                    <div className="border-r border-b border-white/40" />
-                    <div className="border-b border-white/40" />
-                    <div className="border-r border-b border-white/40" />
-                    <div className="border-r border-b border-white/40" />
-                    <div />
-                  </div>
+                  {showGrid && (
+                    <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 opacity-60">
+                      <div className="border-r border-b border-white/40" />
+                      <div className="border-r border-b border-white/40" />
+                      <div className="border-b border-white/40" />
+                      <div className="border-r border-b border-white/40" />
+                      <div className="border-r border-b border-white/40" />
+                      <div className="border-b border-white/40" />
+                      <div className="border-r border-b border-white/40" />
+                      <div className="border-r border-b border-white/40" />
+                      <div />
+                    </div>
+                  )}
 
                   {/* Move Helper Badge */}
                   <div className="absolute top-2 left-2 z-20 pointer-events-none bg-slate-900/85 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-md border border-white/20 flex items-center gap-1 shadow-md">
@@ -957,18 +1058,19 @@ export default function ImageCropperModal({
         </div>
 
         {/* Bottom Toolbar */}
-        <div className="p-4 sm:p-5 bg-white border-t border-slate-200 space-y-3.5">
+        <div className="p-4 sm:p-5 bg-white border-t border-slate-200 space-y-3 overflow-y-auto">
           
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             
-            {/* Rotation & Zoom Controls */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-700">Rotate:</span>
+            {/* Rotation, Flip, Straighten & Zoom Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-xl border border-slate-200">
+                <span className="text-[11px] font-bold text-slate-700 mr-0.5">Turn:</span>
                 <button
                   type="button"
                   onClick={() => setRotation(r => (r - 90 + 360) % 360)}
-                  className="py-1 px-2.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 flex items-center gap-1 transition-colors cursor-pointer"
+                  title="Rotate 90° Counter-Clockwise"
+                  className="py-1 px-2 rounded-lg bg-white border border-slate-200 hover:bg-purple-50 text-xs font-bold text-slate-700 flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-purple-700" />
                   <span>-90°</span>
@@ -976,15 +1078,66 @@ export default function ImageCropperModal({
                 <button
                   type="button"
                   onClick={() => setRotation(r => (r + 90) % 360)}
-                  className="py-1 px-2.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 flex items-center gap-1 transition-colors cursor-pointer"
+                  title="Rotate 90° Clockwise"
+                  className="py-1 px-2 rounded-lg bg-white border border-slate-200 hover:bg-purple-50 text-xs font-bold text-slate-700 flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <RotateCw className="w-3.5 h-3.5 text-purple-700" />
                   <span>+90°</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setFlipH((f) => !f)}
+                  title="Flip Horizontal (Mirror)"
+                  className={`py-1 px-2 rounded-lg border text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                    flipH ? 'bg-[#5A1E65] text-white border-[#5A1E65]' : 'bg-white border-slate-200 hover:bg-purple-50 text-slate-700'
+                  }`}
+                >
+                  <FlipHorizontal2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Flip H</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFlipV((f) => !f)}
+                  title="Flip Vertical"
+                  className={`py-1 px-2 rounded-lg border text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                    flipV ? 'bg-[#5A1E65] text-white border-[#5A1E65]' : 'bg-white border-slate-200 hover:bg-purple-50 text-slate-700'
+                  }`}
+                >
+                  <FlipVertical2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Flip V</span>
+                </button>
               </div>
 
-              <div className="flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
-                <span className="text-xs font-bold text-slate-700">Zoom:</span>
+              {/* Fine Straighten Slider */}
+              <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+                <Sliders className="w-3.5 h-3.5 text-purple-700 shrink-0" />
+                <span className="text-[11px] font-bold text-slate-700">Tilt:</span>
+                <input
+                  type="range"
+                  min="-45"
+                  max="45"
+                  step="1"
+                  value={fineRotation}
+                  onChange={(e) => {
+                    if (selectedPreset === 'original') setSelectedPreset('free');
+                    setFineRotation(parseInt(e.target.value, 10) || 0);
+                  }}
+                  aria-label="Fine straighten tilt angle"
+                  className="w-20 sm:w-24 accent-[#5A1E65] cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => setFineRotation(0)}
+                  title="Reset straighten tilt to 0°"
+                  className="text-[11px] font-mono font-bold text-slate-700 hover:text-[#5A1E65] px-1.5 py-0.5 rounded bg-white border border-slate-200 cursor-pointer min-w-[38px] text-center"
+                >
+                  {fineRotation > 0 ? `+${fineRotation}°` : `${fineRotation}°`}
+                </button>
+              </div>
+
+              {/* Zoom Slider */}
+              <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+                <span className="text-[11px] font-bold text-slate-700">Zoom:</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -1007,7 +1160,7 @@ export default function ImageCropperModal({
                     setZoom(parseFloat(e.target.value));
                   }}
                   aria-label="Zoom level"
-                  className="w-24 sm:w-28 accent-[#5A1E65] cursor-pointer"
+                  className="w-20 sm:w-24 accent-[#5A1E65] cursor-pointer"
                 />
                 <button
                   type="button"
@@ -1029,6 +1182,30 @@ export default function ImageCropperModal({
                   {Math.round(zoom * 100)}%
                 </button>
               </div>
+
+              {/* Grid & Center Framing Helpers */}
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowGrid((g) => !g)}
+                  title="Toggle Rule-of-Thirds Grid"
+                  className={`py-1 px-2 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                    showGrid ? 'bg-purple-100 text-[#5A1E65] border-purple-300' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Grid3x3 className="w-3.5 h-3.5" />
+                  <span>Grid</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCenterCrop}
+                  title="Center crop box on image"
+                  className="py-1 px-2 rounded-lg bg-white border border-slate-200 hover:bg-purple-50 text-[11px] font-bold text-slate-700 flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5 text-purple-700" />
+                  <span>Center</span>
+                </button>
+              </div>
             </div>
 
             {/* Live Dimension & Mode Indicator */}
@@ -1036,20 +1213,35 @@ export default function ImageCropperModal({
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>
                 {selectedPreset === 'original' 
-                  ? 'No Crop: 100% Original Frame' 
+                  ? `Full Image${flipH || flipV || rotation ? ' (Transformed)' : ''}` 
                   : selectedPreset === 'free'
-                  ? `Free Crop: ${liveCropPixelW} × ${liveCropPixelH} px (Drag Any Handle)`
-                  : `${selectedPreset} Locked Crop`}
+                  ? `Free Crop: ${liveCropPixelW} × ${liveCropPixelH} px`
+                  : `${selectedPreset} · ${liveCropPixelW} × ${liveCropPixelH} px`}
               </span>
             </div>
 
           </div>
 
-          {/* Action Buttons */}
-          <div className="pt-2 flex items-center justify-between border-t border-slate-100">
-            <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
-              Zero random cropping: If ratio is not selected, full image is saved untouched.
-            </span>
+          {/* Action Buttons + Live Result Preview */}
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+            <div className="flex items-center gap-3 min-w-0">
+              {currentSource && !loadError && (
+                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 shrink-0">
+                  <canvas
+                    ref={previewCanvasRef}
+                    aria-label="Live cropped result preview"
+                    className="h-10 w-16 object-contain rounded-md bg-slate-900 border border-slate-300"
+                  />
+                  <div className="text-[10px] leading-tight text-slate-600">
+                    <div className="font-bold text-slate-800 uppercase tracking-wider">Live Result</div>
+                    <div>Scroll to zoom · Arrows nudge</div>
+                  </div>
+                </div>
+              )}
+              <span className="text-[11px] text-slate-500 font-medium hidden md:inline">
+                Full image is preserved unless you select a crop preset, zoom, or drag handles.
+              </span>
+            </div>
 
             <div className="flex items-center gap-2.5 ml-auto">
               <button
@@ -1082,7 +1274,9 @@ export default function ImageCropperModal({
                   <>
                     <Check className="w-4 h-4 text-white" />
                     <span>
-                      {selectedPreset === 'original' ? 'Save Full Image (No Crop)' : 'Apply Crop & Save'}
+                      {selectedPreset === 'original' && !flipH && !flipV && rotation === 0 && fineRotation === 0
+                        ? 'Save Full Image (No Crop)'
+                        : 'Apply Crop & Save'}
                     </span>
                   </>
                 )}

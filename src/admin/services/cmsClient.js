@@ -43,35 +43,29 @@ export async function resetCmsToDefault() {
   return reset;
 }
 
+export function waitForCmsPublish() {
+  return cmsStore.waitForLastPublish();
+}
+
 export function saveCmsProgram(program) {
-  const list = cmsStore.saveProgram(program);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveProgram(program);
 }
 
 export function deleteCmsProgram(id) {
-  const list = cmsStore.deleteProgram(id);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteProgram(id);
 }
 
 export function saveCmsEvent(event) {
   const normalized = normalizeCmsEvent(event);
-  const list = cmsStore.saveEvent(normalized);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveEvent(normalized);
 }
 
 export function deleteCmsEvent(id, extraIdentifiers = []) {
-  const list = cmsStore.deleteEvent(id, extraIdentifiers);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteEvent(id, extraIdentifiers);
 }
 
 export function toggleCmsEventCancel(id, notice = '') {
-  const list = cmsStore.toggleEventCancellation(id, notice);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.toggleEventCancellation(id, notice);
 }
 
 export async function saveCmsArticle(article) {
@@ -171,26 +165,19 @@ export function deleteCmsResource(id, { publish = true } = {}) {
 }
 
 export function saveCmsStaff(member) {
-  const list = cmsStore.saveStaff(member);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveStaff(member);
 }
 
 export function deleteCmsStaff(id) {
-  const list = cmsStore.deleteStaff(id);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteStaff(id);
 }
 
 export function saveCmsGalleryPhoto(photo) {
-  const list = cmsStore.saveGalleryPhoto(photo);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveGalleryPhoto(photo);
 }
 
 export function deleteCmsGalleryPhoto(id) {
   const list = cmsStore.deleteGalleryPhoto(id);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
   if (id && typeof fetch === 'function') {
     const token = getStoredToken();
     fetch(`${ADMIN_API_BASE}/admin/gallery/${encodeURIComponent(id)}`, {
@@ -205,15 +192,11 @@ export function deleteCmsGalleryPhoto(id) {
 }
 
 export function saveCmsMilestone(milestone) {
-  const list = cmsStore.saveMilestone(milestone);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveMilestone(milestone);
 }
 
 export function deleteCmsMilestone(year) {
-  const list = cmsStore.deleteMilestone(year);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteMilestone(year);
 }
 
 export function saveCmsSettings(settingsUpdates) {
@@ -222,33 +205,23 @@ export function saveCmsSettings(settingsUpdates) {
   if (user && user.role && user.role !== 'admin' && !hasExplicitSettingsAccess) {
     throw new Error('Unauthorized: Only administrators with the Admin role can update CRC operating hours and site settings.');
   }
-  const updated = cmsStore.saveSettings(settingsUpdates);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return updated;
+  return cmsStore.saveSettings(settingsUpdates);
 }
 
 export function saveCmsSponsor(sponsor) {
-  const list = cmsStore.saveSponsor(sponsor);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveSponsor(sponsor);
 }
 
 export function deleteCmsSponsor(idOrName) {
-  const list = cmsStore.deleteSponsor(idOrName);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteSponsor(idOrName);
 }
 
 export function saveCmsTraining(training) {
-  const list = cmsStore.saveTraining(training);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveTraining(training);
 }
 
 export function deleteCmsTraining(slugOrId) {
-  const list = cmsStore.deleteTraining(slugOrId);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteTraining(slugOrId);
 }
 
 export function getCmsTrainingPageContent() {
@@ -256,39 +229,27 @@ export function getCmsTrainingPageContent() {
 }
 
 export function saveCmsTrainingPageContent(updates) {
-  const updated = cmsStore.saveTrainingPageContent(updates);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return updated;
+  return cmsStore.saveTrainingPageContent(updates);
 }
 
 export function saveCmsCommunityGroup(group) {
-  const list = cmsStore.saveCommunityGroup(group);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveCommunityGroup(group);
 }
 
 export function deleteCmsCommunityGroup(slugOrId) {
-  const list = cmsStore.deleteCommunityGroup(slugOrId);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteCommunityGroup(slugOrId);
 }
 
 export function saveCmsPodcast(podcast) {
-  const list = cmsStore.savePodcast(podcast);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.savePodcast(podcast);
 }
 
 export function deleteCmsPodcast(slugOrId) {
-  const list = cmsStore.deletePodcast(slugOrId);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deletePodcast(slugOrId);
 }
 
 export function deleteAllCmsPodcasts() {
-  const list = cmsStore.deleteAllPodcasts();
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteAllPodcasts();
 }
 
 export function getMediaSuggestions() {
@@ -300,15 +261,11 @@ export function saveMediaSuggestion(suggestion) {
 }
 
 export function updateMediaSuggestion(id, patch) {
-  const list = cmsStore.updateMediaSuggestion(id, patch);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.updateMediaSuggestion(id, patch);
 }
 
 export function deleteMediaSuggestion(id) {
-  const list = cmsStore.deleteMediaSuggestion(id);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteMediaSuggestion(id);
 }
 
 // ----------------------------------------------------------------------------
@@ -323,21 +280,15 @@ export function getPublishedSponsorshipDocuments() {
 }
 
 export function saveCmsSponsorshipDocument(doc) {
-  const list = cmsStore.saveSponsorshipDocument(doc);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.saveSponsorshipDocument(doc);
 }
 
 export function deleteCmsSponsorshipDocument(id) {
-  const list = cmsStore.deleteSponsorshipDocument(id);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.deleteSponsorshipDocument(id);
 }
 
 export function reorderCmsSponsorshipDocuments(orderedIds) {
-  const list = cmsStore.reorderSponsorshipDocuments(orderedIds);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return list;
+  return cmsStore.reorderSponsorshipDocuments(orderedIds);
 }
 
 export function getSponsorshipPageContent() {
@@ -345,7 +296,5 @@ export function getSponsorshipPageContent() {
 }
 
 export function saveCmsSponsorshipPageContent(content) {
-  const updated = cmsStore.saveSponsorshipPageContent(content);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
-  return updated;
+  return cmsStore.saveSponsorshipPageContent(content);
 }

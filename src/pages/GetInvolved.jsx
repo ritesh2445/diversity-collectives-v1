@@ -17,8 +17,10 @@ import { useLiveOrgInfo } from '../hooks/useCmsLive';
 import SendVoicemailButton from '../components/SendVoicemailButton';
 import CardSpotlight from '../components/CardSpotlight';
 import { cmsStore } from '../services/cmsStore';
+import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 
 export default function GetInvolved() {
+  const { enabled: volunteerEnabled } = useVolunteerPathwayState();
   const orgInfo = useLiveOrgInfo();
   const triggerConfetti = (e) => {
     try {
@@ -82,13 +84,15 @@ export default function GetInvolved() {
             <Heart className="w-3.5 h-3.5 fill-current text-rose-300" />
             <span>01 Donate</span>
           </button>
-          <button 
-            onClick={() => scrollToSection('volunteer')}
-            className="px-5 py-2.5 rounded-full text-xs font-bold bg-white text-slate-700 border-2 border-slate-200 hover:border-purple-300 hover:bg-slate-50 transition-all shadow-xs interactive-card-3d cursor-pointer flex items-center gap-1.5"
-          >
-            <Users className="w-3.5 h-3.5 text-purple-600" />
-            <span>02 Volunteer</span>
-          </button>
+          {volunteerEnabled && (
+            <button 
+              onClick={() => scrollToSection('volunteer')}
+              className="px-5 py-2.5 rounded-full text-xs font-bold bg-white text-slate-700 border-2 border-slate-200 hover:border-purple-300 hover:bg-slate-50 transition-all shadow-xs interactive-card-3d cursor-pointer flex items-center gap-1.5"
+            >
+              <Users className="w-3.5 h-3.5 text-purple-600" />
+              <span>02 Volunteer</span>
+            </button>
+          )}
           <button 
             onClick={() => scrollToSection('sponsor')}
             className="px-5 py-2.5 rounded-full text-xs font-bold bg-white text-slate-700 border-2 border-slate-200 hover:border-purple-300 hover:bg-slate-50 transition-all shadow-xs interactive-card-3d cursor-pointer flex items-center gap-1.5"
@@ -201,6 +205,7 @@ export default function GetInvolved() {
       </section>
 
       {/* 02 VOLUNTEER SECTION */}
+      {volunteerEnabled && (
       <section id="volunteer" className="py-20 border-b border-slate-100">
         <div className="container-clean">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -213,8 +218,8 @@ export default function GetInvolved() {
                 glare={true}
               >
                 <img 
-                  src="/images/volunteers.jpg" 
-                  alt="Diversity Collective Volunteers at community information booth"
+                  src="/images/media/pride-month-2024-3-mx5ot3w7.webp" 
+                  alt="Diversity Collective Volunteers and community advocates in Ventura County"
                   className="w-full h-full object-cover group-hover:scale-106 transition-transform duration-700 ease-out"
                 />
               </CardSpotlight>
@@ -267,6 +272,7 @@ export default function GetInvolved() {
           </div>
         </div>
       </section>
+      )}
 
       {/* 03 SPONSOR SECTION */}
       <section id="sponsor" className="py-20 border-b border-slate-100 bg-slate-50/50">

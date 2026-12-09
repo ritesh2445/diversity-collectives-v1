@@ -6,14 +6,22 @@
 // Pre-packaged authentic DCVC Center photography library
 export const DCVC_IMAGE_LIBRARY = [
   { id: 'crc', name: 'Community Resource Center', path: '/images/crc-building.jpg', category: 'Facilities' },
+  { id: 'grand-reopening', name: 'DCVC Grand Re-Opening Ribbon Cutting', path: '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp', category: 'Community' },
   { id: 'umbrella', name: 'Rainbow Umbrella Youth', path: '/images/youth-umbrella.jpg', category: 'Programs' },
   { id: 'shines', name: 'Diversity SHINES Clinical Room', path: '/images/shines-screening.jpg', category: 'Healthcare' },
+  { id: 'leadership', name: 'DCVC Leadership & Board Team', path: '/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp', category: 'Community' },
+  { id: 'pride-plaza', name: 'Ventura County Pride Plaza Park Stage', path: '/images/media/estebanleyvaphoto-diversitycollective-34-mx5nssif.webp', category: 'Events' },
+  { id: 'pride-youth', name: 'Ventura County Pride Youth Tent', path: '/images/media/estebanleyvaphoto-diversitycollective-33-mx5pmka8.webp', category: 'Programs' },
+  { id: 'pride-stage', name: 'Ventura County Pride Live Performance', path: '/images/media/estebanleyvaphoto-diversitycollective-28-mx45f8fj.webp', category: 'Events' },
+  { id: 'pride-cityhall', name: 'Pride Month at San Buenaventura City Hall', path: '/images/media/pride-month-2024-3-mx5ot3w7.webp', category: 'Community' },
+  { id: 'training-workshop', name: 'P.R.I.D.E. Educational Workshop', path: '/images/media/audience-mx45ok39.webp', category: 'Education' },
+  { id: 'center-ribbon', name: 'Resource Center Chamber Ribbon Cutting', path: '/images/media/cc1-mx4594rp.webp', category: 'Facilities' },
+  { id: 'trans-pride', name: 'Trans & Non-Binary Pride Community', path: '/images/media/elp-diversitycollective-7of80-mx45x1dk.webp', category: 'Community' },
   { id: 'community', name: 'Community Gathering & Center', path: '/images/community-gathering.jpg', category: 'Community' },
-  { id: 'volunteers', name: 'DCVC Volunteer Outreach Team', path: '/images/volunteers.jpg', category: 'Volunteers' },
   { id: 'prom', name: 'Pride Prom Celebration', path: '/images/pride-prom.jpeg', category: 'Events' },
   { id: 'unicorns', name: 'Little Unicorns Family Circle', path: '/images/little-unicorns.png', category: 'Programs' },
+  { id: 'amplify-arts', name: 'Amplify Arts Showcase', path: '/images/media/1dcvc-mx7zuanv.webp', category: 'Events' },
   { id: 'coast', name: 'Ventura Coastal Promenade', path: '/images/ventura-coast.jpg', category: 'Ventura' },
-  { id: 'hero', name: 'Hero Community Banner', path: '/images/hero-community.jpg', category: 'Community' },
   { id: 'botanical', name: 'Botanical Wellness & Healing', path: '/images/botanical-flyer.jpg', category: 'Wellness' },
   { id: 'logo-sq', name: 'DCVC Official Logo (Square)', path: '/images/logo-square.png', category: 'Branding' },
   { id: 'logo-horiz', name: 'DCVC Official Logo (Horizontal)', path: '/images/logo-horizontal.png', category: 'Branding' }
@@ -265,6 +273,53 @@ export async function uploadAndStoreImage(file, category = 'media') {
     ? { maxWidth: 480, maxHeight: 480, quality: 0.80 }
     : { maxWidth: 960, maxHeight: 720, quality: 0.82 };
   const optimized = await optimizeImageFile(file, options);
+
+  // Try Worker + Turso / GitHub backend upload first
+  if (typeof window !== 'undefined' && optimized?.dataUrl?.includes(',')) {
+    const base64Content = optimized.dataUrl.split(',')[1];
+    const apiBases = [];
+    const envBase = typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+      : '';
+    if (envBase) apiBases.push(envBase);
+    if (window.location?.origin) apiBases.push('/api');
+    apiBases.push('https://dcvc-api.diversity-collective-vc.workers.dev/api');
+    const token = (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('dcvc_admin_token'))
+      || (typeof localStorage !== 'undefined' && localStorage.getItem('dcvc_admin_token'))
+      || '';
+    for (const base of [...new Set(apiBases)]) {
+      try {
+        const res = await fetch(`${base}/media/upload`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({
+            folder: category,
+            fileName: optimized.filename,
+            mimeType: optimized.mimeType,
+            fileData: base64Content
+          })
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.success && data?.url) {
+            return {
+              url: data.url,
+              filename: optimized.filename,
+              provider: data.provider || 'turso_media',
+              sizeBytes: optimized.sizeBytes
+            };
+          }
+        }
+      } catch (err) {
+        console.warn(`[ImageService] Worker upload failed for ${base}:`, err.message);
+      }
+    }
+  }
+
   const config = getGitHubStorageConfig();
 
   // If a GitHub token is configured, push directly to GitHub repo

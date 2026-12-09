@@ -139,10 +139,28 @@ function getLiveBusinesses() {
 export default function Directory() {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlCity = searchParams.get('city');
+  const [directoryPageCopy, setDirectoryPageCopy] = useState(
+    () => cmsStore.getSettings()?.pageCopy?.directory || {}
+  );
+
+  useEffect(() => {
+    const syncCopy = () => {
+      setDirectoryPageCopy(cmsStore.getSettings()?.pageCopy?.directory || {});
+    };
+    const unsub = cmsStore.subscribe(syncCopy);
+    window.addEventListener('dcvc-cms-updated', syncCopy);
+    return () => {
+      unsub();
+      window.removeEventListener('dcvc-cms-updated', syncCopy);
+    };
+  }, []);
+
+  const customDirectoryHeadline = (directoryPageCopy?.headline || '').trim();
+  const resolvedDirectoryTitle = customDirectoryHeadline || 'LGBTQ+ and Ally Business Directory';
 
   usePageMeta({
-    title: 'LGBTQ+ Affirming Business Directory',
-    description: 'Explore verified LGBTQ+ owned and affirming businesses across Ventura County. Find welcoming dining, healthcare, legal services, retail, and more.',
+    title: resolvedDirectoryTitle,
+    description: directoryPageCopy?.description || 'Explore verified LGBTQ+ owned and ally affirming businesses across Ventura County. Find welcoming dining, healthcare, legal services, retail, and more.',
     canonicalPath: '/directory'
   });
 
@@ -215,7 +233,13 @@ export default function Directory() {
           if (!res.ok) break;
           const data = await res.json();
           if (Array.isArray(data.businesses) && data.businesses.length > 0) {
-            allBusinesses.push(...data.businesses);
+            allBusinesses.push(
+              ...data.businesses.map((b) => ({
+                ...b,
+                is_lgbtq_owned: Number(b.is_lgbtq_owned ?? (b.isLGBTQOwned ? 1 : 0)),
+                isLGBTQOwned: Boolean(b.isLGBTQOwned ?? b.is_lgbtq_owned)
+              }))
+            );
           }
           if (!data.hasMore || !data.nextCursor) break;
           cursor = data.nextCursor;
@@ -418,22 +442,24 @@ export default function Directory() {
           <div className="max-w-4xl flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="glass-pill text-xs font-bold text-[#5A1E65] bg-purple-50 border-purple-200/90 shadow-xs">
-                {cmsStore.getSettings()?.pageCopy?.directory?.eyebrow || 'VENTURA COUNTY AFFIRMING NETWORK'}
+                {directoryPageCopy?.eyebrow || 'VENTURA COUNTY AFFIRMING NETWORK'}
               </span>
               <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                 100% Verified
               </span>
             </div>
             <h1 className="font-display text-[clamp(2rem,4.6vw,3.75rem)] font-extrabold tracking-tight text-slate-950 leading-[1.08]">
-              {cmsStore.getSettings()?.pageCopy?.directory?.headline || (
+              {customDirectoryHeadline ? (
+                customDirectoryHeadline
+              ) : (
                 <>
-                  LGBTQ+ Business{' '}
-                  <span className="font-serif italic font-normal text-[#5A1E65]">Directory.</span>
+                  LGBTQ+ and Ally Business{' '}
+                  <span className="font-serif italic font-normal text-[#5A1E65]">Directory</span>
                 </>
               )}
             </h1>
             <p className="font-serif italic text-[clamp(1rem,1.65vw,1.35rem)] text-slate-700 leading-relaxed">
-              {cmsStore.getSettings()?.pageCopy?.directory?.description || 'Discover verified welcoming spaces, healthcare providers, and local services across all 10 Ventura County cities.'}
+              {directoryPageCopy?.description || 'Discover verified welcoming spaces, healthcare providers, and local services across all 10 Ventura County cities.'}
             </p>
           </div>
 
@@ -698,9 +724,10 @@ export default function Directory() {
                           <span>DCVC Approved</span>
                         </span>
                       )}
-                      {biz.isLGBTQOwned && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200">
-                          LGBTQ+ Owned
+                      {Boolean(biz.isLGBTQOwned ?? biz.is_lgbtq_owned) && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-gradient-to-r from-fuchsia-100 via-amber-100 to-teal-100 text-purple-950 border border-purple-300 shadow-2xs">
+                          <span>🌈</span>
+                          <span>LGBTQ+ Owned</span>
                         </span>
                       )}
                     </div>
@@ -875,9 +902,10 @@ export default function Directory() {
 
                       {/* Top-Right: Favorite Heart Button & LGBTQ+ Owned Pill */}
                       <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10">
-                        {biz.isLGBTQOwned && (
-                          <span className="glass-pill text-[10px] font-black uppercase tracking-wider text-purple-900 bg-white/95 border-purple-200 shadow-xs">
-                            🌈 LGBTQ+ Owned
+                        {Boolean(biz.isLGBTQOwned ?? biz.is_lgbtq_owned) && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider text-purple-950 bg-gradient-to-r from-white via-fuchsia-50 to-amber-50 border-2 border-purple-300 shadow-md">
+                            <span>🌈</span>
+                            <span>LGBTQ+ Owned</span>
                           </span>
                         )}
                         <button
@@ -914,8 +942,8 @@ export default function Directory() {
                         <span className="text-slate-600 font-bold whitespace-nowrap shrink-0">{biz.city}, CA</span>
                       </div>
 
-                      <div className="h-[3.5rem] sm:h-[4rem] flex items-center">
-                        <h3 className="font-display text-lg sm:text-xl font-black text-slate-950 tracking-tight group-hover:text-[#5A1E65] transition-colors leading-snug line-clamp-2">
+                      <div className="min-h-[3.25rem] flex items-center min-w-0">
+                        <h3 className="font-display text-lg sm:text-xl font-black text-slate-950 tracking-tight group-hover:text-[#5A1E65] transition-colors leading-snug break-words">
                           <Link to={`/directory/${biz.slug}`}>
                             {biz.name}
                           </Link>
@@ -985,16 +1013,16 @@ export default function Directory() {
                         )}
                       </div>
 
-                      {/* Description in uniform-height refined card container */}
-                      <div className="mt-2.5 p-3.5 rounded-2xl bg-white/90 border border-slate-200/80 shadow-2xs h-[4.85rem] flex items-center overflow-hidden">
-                        <p className="text-xs text-slate-700 leading-relaxed font-serif italic line-clamp-3">
+                      {/* Description in overlap-safe flexible card container */}
+                      <div className="mt-2.5 p-3.5 rounded-2xl bg-white/90 border border-slate-200/80 shadow-2xs min-h-[4.85rem] flex items-center">
+                        <p className="text-xs text-slate-700 leading-relaxed font-serif italic line-clamp-3 break-words">
                           &ldquo;{biz.description}&rdquo;
                         </p>
                       </div>
                     </div>
 
-                    {/* Tags (fixed single-row slot so tags never stretch cards unevenly) */}
-                    <div className="flex flex-nowrap items-center gap-1.5 pt-1 h-7 overflow-hidden">
+                    {/* Tags (wrap cleanly without clipping or overlapping) */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 min-h-[1.75rem]">
                       {(Array.isArray(biz.tags) ? biz.tags.slice(0, 3) : []).map((tag) => (
                         <span
                           key={tag}

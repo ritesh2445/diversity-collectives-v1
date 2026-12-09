@@ -6,8 +6,10 @@ import SendVoicemailButton from './SendVoicemailButton';
 import { orgInfo, sponsorsList } from '../data/dcvcData';
 import { cmsStore } from '../services/cmsStore';
 import { useLiveOrgInfo } from '../hooks/useCmsLive';
+import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 
 export default function Footer() {
+  const { enabled: volunteerEnabled } = useVolunteerPathwayState();
   const liveOrg = useLiveOrgInfo();
   const orgInfoData = liveOrg || orgInfo;
   const [sponsors, setSponsors] = useState(() => cmsStore.getSponsors?.() || sponsorsList);
@@ -86,12 +88,14 @@ export default function Footer() {
                 <Heart className="w-3.5 h-3.5 fill-current text-rose-300" />
                 <span>Support Our Mission</span>
               </Link>
-              <Link
-                to="/volunteer"
-                className="px-6 py-2.5 rounded-full border border-slate-700 hover:bg-slate-900 text-white text-xs font-bold tracking-wider transition-colors"
-              >
-                Volunteer Pathways
-              </Link>
+              {volunteerEnabled && (
+                <Link
+                  to="/volunteer"
+                  className="px-6 py-2.5 rounded-full border border-slate-700 hover:bg-slate-900 text-white text-xs font-bold tracking-wider transition-colors"
+                >
+                  Volunteer Pathways
+                </Link>
+              )}
             </div>
           </div>
 
@@ -172,7 +176,9 @@ export default function Footer() {
                 <li><Link to="/news" className="text-white/90 hover:text-amber-300 transition-colors">News & Articles</Link></li>
                 <li><Link to="/gallery" className="text-white/90 hover:text-amber-300 transition-colors">Community Gallery</Link></li>
                 <li><Link to="/media" className="text-white/90 hover:text-amber-300 transition-colors">Podcasts & Media</Link></li>
-                <li><Link to="/volunteer" className="text-white/90 hover:text-amber-300 transition-colors">Volunteer Pathways</Link></li>
+                {volunteerEnabled && (
+                  <li><Link to="/volunteer" className="text-white/90 hover:text-amber-300 transition-colors">Volunteer Pathways</Link></li>
+                )}
                 <li><Link to="/donate" className="text-white/90 hover:text-amber-300 transition-colors">Donate & GEM Membership</Link></li>
                 <li><Link to="/contact" className="text-white/90 hover:text-amber-300 transition-colors">Contact & Center</Link></li>
               </ul>

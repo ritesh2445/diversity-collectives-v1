@@ -587,6 +587,7 @@ export function saveLiveCmsData(data, { publish = true } = {}) {
       const token = sessionStorage.getItem('dcvc_admin_token') || localStorage.getItem('dcvc_admin_token');
       fetch(`${apiBase}/admin/site-state`, {
         method: 'PUT',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})

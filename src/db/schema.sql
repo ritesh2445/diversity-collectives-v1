@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS businesses (
     cover_url TEXT,                            -- Cloudinary optimized banner URL
     is_featured INTEGER DEFAULT 0,             -- Flag for spotlight/featured placement
     is_verified INTEGER DEFAULT 0,             -- DCVC Staff Verified Affirming badge
+    is_lgbtq_owned INTEGER DEFAULT 0,          -- LGBTQ+ Owned Business badge flag
     status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected', 'archived')),
     affirming_pledge_signed_at TEXT,          -- ISO-8601 timestamp of anti-discrimination commitment
     owner_name TEXT,                           -- Submitter / Owner name (private)

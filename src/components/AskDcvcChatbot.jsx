@@ -195,8 +195,17 @@ export default function AskDcvcChatbot() {
     return () => unsub();
   }, []);
 
-  // Lock background scrolling on desktop and mobile when Luna chat is open
-  useScrollLock(isOpen);
+  // Lock background scrolling ONLY on mobile full-screen sheet so desktop visitors can freely scroll while chatting
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsMobileViewport(window.innerWidth < 640);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  useScrollLock(isOpen && isMobileViewport);
 
   // External voice / programmatic / search triggers for hands-free & search handoff
   const pendingQueryRef = useRef('');

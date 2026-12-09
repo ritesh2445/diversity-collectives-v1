@@ -272,9 +272,10 @@ export default function DirectoryProfile() {
                   <span>{business.city}, CA</span>
                 </span>
                 {isApproved && <DcvcApprovedBadge />}
-                {business.isLGBTQOwned && (
-                  <span className="text-xs font-bold text-purple-900 bg-purple-50 px-2.5 py-0.5 rounded-full border border-purple-200">
-                    🌈 LGBTQ+ Owned Enterprise
+                {Boolean(business.isLGBTQOwned ?? business.is_lgbtq_owned) && (
+                  <span className="inline-flex items-center gap-1 text-xs font-black text-purple-950 bg-gradient-to-r from-fuchsia-100 via-amber-100 to-teal-100 px-3 py-1 rounded-full border border-purple-300 shadow-2xs">
+                    <span>🌈</span>
+                    <span>LGBTQ+ Owned</span>
                   </span>
                 )}
               </div>

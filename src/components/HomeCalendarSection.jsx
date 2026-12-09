@@ -204,59 +204,110 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
           </div>
 
           {/* Selected Day & Month Highlights */}
-          <div className="lg:col-span-5 bg-white/95 backdrop-blur-xl rounded-3xl border border-purple-200/90 shadow-xl shadow-purple-900/5 p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <span className="text-[11px] font-black uppercase tracking-wider text-[#5A1E65]">
-                  Selected Date
+          <div className="lg:col-span-5 bg-white/95 backdrop-blur-xl rounded-3xl border-2 border-purple-200/90 shadow-xl shadow-purple-900/10 overflow-hidden flex flex-col">
+            {/* Vibrant Jewel-Toned Selected Date Banner */}
+            <div className="relative bg-gradient-to-br from-[#350D4B] via-[#5A1E65] to-[#24205E] px-5 sm:px-6 py-5 text-white">
+              <div
+                className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#FF4D6D] via-[#FDB813] via-[#10B981] to-[#8B5CF6]"
+                aria-hidden="true"
+              />
+              <div className="flex items-start justify-between gap-3 pt-1">
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-amber-300">
+                    <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>Selected Date</span>
+                  </span>
+                  <h4
+                    className="font-display text-xl sm:text-2xl font-black text-white leading-tight mt-1 break-words notranslate"
+                    translate="no"
+                  >
+                    {getLocalizedMonthName(viewMonth, currentLang)} {selectedDay}, {viewYear}
+                  </h4>
+                </div>
+                <span className="px-3 py-1.5 rounded-full text-xs font-black bg-[#FDB813] text-[#230B34] shadow-sm shrink-0">
+                  {selectedDayEvents.length} {selectedDayEvents.length === 1 ? 'Event' : 'Events'}
                 </span>
-                <h4
-                  className="font-display text-lg font-black text-slate-950 notranslate"
-                  translate="no"
-                >
-                  {getLocalizedMonthName(viewMonth, currentLang)} {selectedDay}, {viewYear}
-                </h4>
               </div>
-              <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-purple-50 text-[#5A1E65] border border-purple-200">
-                {selectedDayEvents.length} {selectedDayEvents.length === 1 ? 'Event' : 'Events'}
-              </span>
             </div>
 
+            <div className="p-5 sm:p-6 space-y-3.5 flex-1 bg-gradient-to-b from-purple-50/40 via-white to-amber-50/25">
             {selectedDayEvents.length > 0 ? (
-              <div className="space-y-3">
-                {selectedDayEvents.map((evt) => {
+              <div className="space-y-3.5">
+                {selectedDayEvents.map((evt, idx) => {
                   const meta = classifyCalendarListing(evt);
+                  const accentThemes = [
+                    {
+                      border: 'border-purple-200/90 hover:border-purple-400 border-l-[#7C3AED]',
+                      bg: 'bg-gradient-to-br from-purple-50/85 via-white to-fuchsia-50/50',
+                      pill: 'bg-[#5A1E65] text-white',
+                      cta: 'bg-[#5A1E65] group-hover:bg-fuchsia-700 !text-white',
+                      icon: 'text-[#5A1E65]'
+                    },
+                    {
+                      border: 'border-amber-200/90 hover:border-amber-400 border-l-amber-500',
+                      bg: 'bg-gradient-to-br from-amber-50/85 via-white to-orange-50/50',
+                      pill: 'bg-amber-600 text-white',
+                      cta: 'bg-amber-600 group-hover:bg-amber-700 !text-white',
+                      icon: 'text-amber-700'
+                    },
+                    {
+                      border: 'border-teal-200/90 hover:border-teal-400 border-l-teal-500',
+                      bg: 'bg-gradient-to-br from-teal-50/85 via-white to-cyan-50/50',
+                      pill: 'bg-teal-700 text-white',
+                      cta: 'bg-teal-700 group-hover:bg-teal-800 !text-white',
+                      icon: 'text-teal-700'
+                    }
+                  ];
+                  const cardTheme = accentThemes[idx % accentThemes.length];
+
                   return (
                     <Link
                       key={evt.id}
                       to={`/events/${evt.slug}`}
-                      className={`block p-3.5 rounded-2xl border transition-all space-y-1.5 group cursor-pointer shadow-2xs hover:shadow-sm ${meta.cardClass}`}
+                      className={`block p-4 rounded-2xl border-2 border-l-4 transition-all duration-200 space-y-2.5 group cursor-pointer shadow-xs hover:shadow-md hover:-translate-y-0.5 ${cardTheme.border} ${cardTheme.bg}`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${meta.badgeClass}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-2xs ${cardTheme.pill}`}>
                           {meta.label}
                         </span>
-                        <span className="text-[11px] font-extrabold text-[#5A1E65] shrink-0 opacity-80 group-hover:opacity-100 flex items-center gap-0.5">
-                          Details <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                        <span className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full shrink-0 inline-flex items-center gap-1 transition-colors ${cardTheme.cta}`}>
+                          <span>Details</span>
+                          <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                         </span>
                       </div>
-                      <h5 className="font-bold text-slate-950 text-sm group-hover:text-[#5A1E65] transition-colors">{evt.title}</h5>
-                      <p className="text-xs text-slate-700 font-medium flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#5A1E65]" /> {evt.time}
-                      </p>
-                      <p className="text-xs text-slate-700 font-medium flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-[#5A1E65]" /> {evt.location}
-                      </p>
+
+                      <h5 className="font-display font-extrabold text-slate-950 text-base leading-snug group-hover:text-[#5A1E65] transition-colors break-words">
+                        {evt.title}
+                      </h5>
+
+                      <div className="flex flex-wrap gap-2 pt-0.5">
+                        {evt.time && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200/80 text-xs text-slate-800 font-semibold">
+                            <Clock className={`w-3.5 h-3.5 shrink-0 ${cardTheme.icon}`} />
+                            <span>{evt.time}</span>
+                          </span>
+                        )}
+                        {evt.location && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200/80 text-xs text-slate-800 font-semibold min-w-0">
+                            <MapPin className={`w-3.5 h-3.5 shrink-0 ${cardTheme.icon}`} />
+                            <span className="truncate max-w-[220px] sm:max-w-none">{evt.location}</span>
+                          </span>
+                        )}
+                      </div>
                     </Link>
                   );
                 })}
               </div>
             ) : (
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium space-y-2">
-                <p>No calendar events, special engagements, or holidays listed on this specific day.</p>
+              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-purple-50/80 via-white to-amber-50/50 border-2 border-purple-100 text-xs text-slate-700 font-medium space-y-3">
+                <p className="text-sm font-semibold text-slate-800 leading-relaxed">
+                  No calendar events, special engagements, or holidays listed on this specific day.
+                </p>
                 {monthEvents.length > 0 && (
-                  <div className="pt-2 border-t border-slate-200 space-y-1.5">
-                    <p className="font-bold text-slate-900">Scheduled this month:</p>
+                  <div className="pt-3 border-t border-purple-100 space-y-2">
+                    <p className="text-[11px] font-black uppercase tracking-wider text-[#5A1E65]">
+                      Scheduled This Month
+                    </p>
                     {monthEvents.slice(0, 3).map(({ day, evt }) => {
                       const meta = classifyCalendarListing(evt);
                       return (
@@ -264,14 +315,14 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
                           key={evt.id + day}
                           type="button"
                           onClick={() => setSelectedDay(day)}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-purple-300 flex items-center justify-between gap-2 cursor-pointer"
+                          className="w-full text-left px-3 py-2.5 rounded-xl bg-white border border-purple-200/80 hover:border-[#5A1E65] hover:shadow-sm flex items-center justify-between gap-2 cursor-pointer transition-all"
                         >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dotClass}`} title={meta.label} />
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${meta.dotClass}`} title={meta.label} />
                             <span className="font-bold text-slate-900 truncate">{evt.title}</span>
                           </div>
                           <span
-                            className="text-[11px] font-black text-[#5A1E65] shrink-0 ml-2 notranslate"
+                            className="text-[11px] font-black px-2 py-0.5 rounded-full bg-purple-100 text-[#5A1E65] shrink-0 ml-2 notranslate"
                             translate="no"
                           >
                             {getLocalizedMonthAbbr(viewMonth, currentLang)} {day}
@@ -283,6 +334,7 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
                 )}
               </div>
             )}
+            </div>
           </div>
         </div>
       </div>

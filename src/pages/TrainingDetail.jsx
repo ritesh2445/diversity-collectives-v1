@@ -74,11 +74,38 @@ export default function TrainingDetail() {
               </span>
             </div>
 
-            <h1 className="font-display text-3xl sm:text-5xl font-black text-slate-950 tracking-tight leading-[1.08]">
-              {course.title}
-            </h1>
+            {/* Overlap-Safe Visual Course Banner */}
+            <div className="relative min-h-[14rem] sm:min-h-[16rem] w-full rounded-3xl overflow-hidden shadow-xl border-2 border-purple-200/80 flex flex-col justify-end">
+              <img
+                src={
+                  course.image ||
+                  course.heroImage ||
+                  (`${course.slug || ''} ${course.title || ''}`.toLowerCase().includes('clinical')
+                    ? '/images/shines-screening.jpg'
+                    : `${course.slug || ''} ${course.title || ''}`.toLowerCase().includes('youth')
+                    ? '/images/youth-umbrella.jpg'
+                    : `${course.slug || ''} ${course.title || ''}`.toLowerCase().includes('workplace')
+                    ? '/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp'
+                    : `${course.slug || ''} ${course.title || ''}`.toLowerCase().includes('accreditation')
+                    ? '/images/media/cc1-mx4594rp.webp'
+                    : '/images/media/audience-mx45ok39.webp')
+                }
+                alt={course.title}
+                onError={(e) => { e.currentTarget.src = '/images/media/audience-mx45ok39.webp'; }}
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#2d0a3e]/95 via-[#5A1E65]/60 to-transparent" />
+              <div className="relative z-10 p-5 sm:p-6 flex flex-col gap-2 min-w-0">
+                <span className="inline-flex items-center gap-1.5 w-fit max-w-full px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm break-words">
+                  {course.badge || 'P.R.I.D.E. Training'}
+                </span>
+                <h1 className="font-display text-2xl sm:text-4xl font-black text-white tracking-tight leading-[1.1] drop-shadow-sm break-words">
+                  {course.title}
+                </h1>
+              </div>
+            </div>
 
-            <p className="text-base sm:text-lg text-slate-600 leading-relaxed font-medium">
+            <p className="text-base sm:text-lg text-slate-700 leading-relaxed font-medium">
               {course.summary}
             </p>
 

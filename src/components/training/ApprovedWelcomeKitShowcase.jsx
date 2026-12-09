@@ -45,7 +45,7 @@ export const DEFAULT_WELCOME_KIT_ITEMS = [
     title: 'Frontline Pronoun & Ally Pin Pack',
     category: 'Team Inclusivity',
     badge: '10x Enamel Pin Set',
-    image: '/images/volunteers.jpg',
+    image: '/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp',
     description: 'A starter kit of sleek metallic enamel pronoun pins (they/them, she/her, he/him, ask me my pronouns) and countertop customer etiquette guides for your cash wrap or reception desk.',
     highlights: [
       'Durable enamel pins for aprons, lanyards, and uniforms',

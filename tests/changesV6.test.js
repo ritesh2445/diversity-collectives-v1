@@ -1,0 +1,375 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+
+function readRepoFile(relPath) {
+  return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+}
+
+test('Changes 6 #1: Header Donate button is enlarged and prominent on desktop & mobile', () => {
+  const header = readRepoFile('src/components/Header.jsx');
+  assert.match(header, /nav-donate-btn[\s\S]*md:px-6[\s\S]*md:text-base/);
+  assert.match(header, /nav-donate-btn[\s\S]*border-2 border-amber-400/);
+  assert.match(header, /nav-donate-btn w-full py-3\.5 px-5 rounded-full border-2 border-amber-400/);
+});
+
+test('Changes 6 #2: Accessibility store and toolbar provide clear 1-click Turn Off & Exit (especially for Dyslexia Mode)', async () => {
+  const { a11yStore } = await import('../src/accessibility/a11yStore.js');
+  a11yStore.update('toolbarOpen', true);
+  a11yStore.toggleDyslexiaMode();
+  assert.equal(a11yStore.getState().dyslexiaMode, true);
+  assert.equal(a11yStore.getState().toolbarOpen, true);
+
+  a11yStore.exitAccessibilityMode();
+  assert.equal(a11yStore.getState().dyslexiaMode, false);
+  assert.equal(a11yStore.getState().fontFamily, 'default');
+  assert.equal(a11yStore.getState().dyslexiaTint, 'none');
+  assert.equal(a11yStore.getState().toolbarOpen, false);
+
+  const toolbar = readRepoFile('src/components/accessibility/ReciteToolbar.jsx');
+  assert.match(toolbar, /Exit Dyslexia & Reset/);
+  assert.match(toolbar, /Turn Off & Reset/);
+  assert.match(toolbar, /Turn Off Dyslexia &amp; Exit Accessibility/);
+  assert.match(toolbar, /!settings\.toolbarOpen && hasActiveA11ySettings/);
+});
+
+test('Changes 6 #3 & #9: Image sync, serialized single publish, commit SHA pinning, fresh meta bypass, and AutoSlideImage error reset', async () => {
+  const cmsClient = readRepoFile('src/admin/services/cmsClient.js');
+  const cmsStoreSrc = readRepoFile('src/services/cmsStore.js');
+  const liveSyncSrc = readRepoFile('src/services/liveSync.js');
+  const autoSlideSrc = readRepoFile('src/components/AutoSlideImage.jsx');
+  const workerIndex = readRepoFile('worker/src/index.js');
+  const galleryService = readRepoFile('worker/src/galleryService.js');
+  const siteStateService = readRepoFile('worker/src/siteStateService.js');
+  const imageService = readRepoFile('src/admin/services/imageService.js');
+
+  // No duplicate publishAdminSitePatch in saveCmsProgram
+  const saveProgBlock = cmsClient.slice(
+    cmsClient.indexOf('export function saveCmsProgram'),
+    cmsClient.indexOf('export function deleteCmsProgram')
+  );
+  assert.doesNotMatch(saveProgBlock, /publishAdminSitePatch/);
+
+  // Serialized publish queue + 409 retry + fresh meta query + versioned staged parts
+  assert.match(liveSyncSrc, /let publishQueue = Promise\.resolve\(\)/);
+  assert.match(liveSyncSrc, /res\.status === 409/);
+  assert.match(liveSyncSrc, /fresh=1&_t=/);
+  assert.match(liveSyncSrc, /&v=\$\{Number\(data\.version\)\}/);
+
+  // Worker fresh meta bypass + deletedSpecialEngagements allowed + GitHub commitSha pinning
+  assert.match(siteStateService, /'deletedSpecialEngagements'/);
+  assert.match(siteStateService, /bypassCache = false/);
+  assert.match(workerIndex, /readSiteStateMeta\(db, \{ bypassCache: forceFreshMeta \}\)/);
+  assert.match(galleryService, /commitSha: data\.commit\?\.sha \|\| null/);
+  assert.match(workerIndex, /branch: githubCommitSha \|\| ghBranch/);
+
+  // Same-origin /api/media/upload attempted before cross-origin worker
+  assert.match(imageService, /apiBases\.push\('\/api'\)/);
+
+  // AutoSlideImage resets failed URLs when image list changes
+  assert.match(autoSlideSrc, /setFailedUrls\(\{\}\)/);
+
+  // cmsStore synchronizes heroImage/image/images[0] on saveProgram & saveSpecialEngagement
+  const { cmsStore } = await import('../src/services/cmsStore.js');
+  cmsStore.saveProgram({
+    slug: 'diversity-shines',
+    title: 'Diversity SHINES',
+    heroImage: 'https://cdn.example.org/shines-new.webp',
+    images: ['https://cdn.example.org/shines-new.webp']
+  });
+  const savedShines = cmsStore.getPrograms().find((p) => p.slug === 'diversity-shines');
+  assert.equal(savedShines.heroImage, 'https://cdn.example.org/shines-new.webp');
+  assert.equal(savedShines.image, 'https://cdn.example.org/shines-new.webp');
+  assert.equal(savedShines.images[0], 'https://cdn.example.org/shines-new.webp');
+
+  cmsStore.saveSpecialEngagement({
+    id: 'amplify-arts',
+    slug: 'amplify-arts',
+    title: 'Amplify Arts (Amplify After Hours)',
+    image: 'https://cdn.example.org/amplify-updated.webp'
+  });
+  const savedSe = cmsStore.getSpecialEngagements().find((se) => se.slug === 'amplify-arts');
+  assert.equal(savedSe.image, 'https://cdn.example.org/amplify-updated.webp');
+  assert.equal(savedSe.images[0], 'https://cdn.example.org/amplify-updated.webp');
+
+  // Verify cmsStore handles direct CMS_CHANGED payload detail even if localStorage lags
+  assert.match(cmsStoreSrc, /e\.detail && typeof e\.detail === 'object'/);
+});
+
+test('Changes 6 #4: Scroll-lock fixes, overflow-x: clip, Leaflet scrollWheelZoom disabled, and wrapped Admin tabs', () => {
+  const css = readRepoFile('src/index.css');
+  const appJsx = readRepoFile('src/App.jsx');
+  const mapView = readRepoFile('src/components/DirectoryMapView.jsx');
+  const adminJsx = readRepoFile('src/pages/Admin.jsx');
+  const cmsStudio = readRepoFile('src/admin/components/CmsStudio.jsx');
+  const chatbot = readRepoFile('src/components/AskDcvcChatbot.jsx');
+
+  assert.match(css, /html,\s*body,\s*#root\s*\{[\s\S]*overflow-x:\s*clip !important;/);
+  assert.doesNotMatch(css, /html:has\(\.fixed\.inset-0/);
+  assert.match(appJsx, /style\.display === 'none'/);
+  assert.match(mapView, /scrollWheelZoom:\s*false/);
+  assert.match(adminJsx, /flex flex-wrap items-center gap-x-1 gap-y-0\.5 py-1 border-t border-slate-100/);
+  assert.match(cmsStudio, /flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200/);
+  assert.match(chatbot, /useScrollLock\(isOpen && isMobileViewport\)/);
+});
+
+test('Changes 6 #5: Visual improvements on Weekly Events, About Mission/DEI, and Training cards use authentic real DCVC photos', () => {
+  const weekly = readRepoFile('src/components/UpcomingWeekSection.jsx');
+  const about = readRepoFile('src/pages/About.jsx');
+  const cmsStore = readRepoFile('src/services/cmsStore.js');
+  const training = readRepoFile('src/pages/Training.jsx');
+  const trainingDetail = readRepoFile('src/pages/TrainingDetail.jsx');
+
+  assert.match(weekly, /resolveWeeklyItemImage/);
+  assert.match(weekly, /Vibrant Photo Header Banner/);
+  assert.match(about, /DEFAULT_ABOUT_SECTION/);
+  assert.match(cmsStore, /Fostering a Culture of Authentic Belonging/);
+  assert.match(cmsStore, /\/images\/hero\/elp-diversitycollective-main-copy-mwwj7zuw\.webp/);
+  assert.match(cmsStore, /\/images\/media\/pride-month-2024-3-mx5ot3w7\.webp/);
+  assert.match(cmsStore, /\/images\/media\/elp-diversitycollective-74of80-1-mx45qupa\.webp/);
+  assert.match(training, /Photo Banner Header/);
+  assert.match(trainingDetail, /Visual Course Banner/);
+});
+
+test('Changes 6 #6: Business Directory default title is "LGBTQ+ and Ally Business Directory" and editable from Admin Panel', () => {
+  const directory = readRepoFile('src/pages/Directory.jsx');
+  const admin = readRepoFile('src/pages/Admin.jsx');
+  const cmsStudio = readRepoFile('src/admin/components/CmsStudio.jsx');
+  const designEditor = readRepoFile('src/admin/components/DesignEditor.jsx');
+
+  assert.match(directory, /LGBTQ\+ and Ally Business Directory/);
+  assert.match(directory, /cmsStore\.subscribe\(syncCopy\)/);
+  assert.match(admin, /id="admin-directory-page-title"/);
+  assert.match(admin, /Save Directory Title/);
+  assert.match(cmsStudio, /headline:\s*'LGBTQ\+ and Ally Business Directory'/);
+  assert.match(designEditor, /headline:\s*'LGBTQ\+ and Ally Business Directory'/);
+});
+
+test('Changes 6 #7: LGBTQ+ Owned flag is supported across DB schema, Worker API, Admin form, and Public Directory badge', () => {
+  const schemaSql = readRepoFile('src/db/schema.sql');
+  const migrations = readRepoFile('worker/src/schemaMigrations.js');
+  const worker = readRepoFile('worker/src/index.js');
+  const admin = readRepoFile('src/pages/Admin.jsx');
+  const directory = readRepoFile('src/pages/Directory.jsx');
+  const profile = readRepoFile('src/pages/DirectoryProfile.jsx');
+  const mapView = readRepoFile('src/components/DirectoryMapView.jsx');
+
+  assert.match(schemaSql, /is_lgbtq_owned INTEGER DEFAULT 0/);
+  assert.match(migrations, /ALTER TABLE businesses ADD COLUMN is_lgbtq_owned INTEGER DEFAULT 0/);
+  assert.match(worker, /is_lgbtq_owned = coalesce\(\?, is_lgbtq_owned\)/);
+  assert.match(worker, /isLGBTQOwned:\s*Boolean\(row\.is_lgbtq_owned\)/);
+  assert.match(admin, /id="is_lgbtq_owned"/);
+  assert.match(admin, /LGBTQ\+ Owned Business/);
+  assert.match(directory, /Boolean\(biz\.isLGBTQOwned \?\? biz\.is_lgbtq_owned\)/);
+  assert.match(profile, /Boolean\(business\.isLGBTQOwned \?\? business\.is_lgbtq_owned\)/);
+  assert.match(mapView, /Boolean\(biz\.isLGBTQOwned \?\? biz\.is_lgbtq_owned\)/);
+});
+
+test('Changes 6 #8: Corporate Sponsorships page includes real DCVC photos, overlap-safe layout, and preserves all CMS tiers, prices, comparison table, and documents', () => {
+  const sponsorships = readRepoFile('src/pages/Sponsorships.jsx');
+  assert.match(sponsorships, /\/images\/hero\/elp-diversitycollective-main-copy-mwwj7zuw\.webp/);
+  assert.match(sponsorships, /\/images\/media\/estebanleyvaphoto-diversitycollective-34-mx5nssif\.webp/);
+  assert.match(sponsorships, /\/images\/media\/20240504-195308-mx5mubky\.webp/);
+  assert.doesNotMatch(sponsorships, /\/images\/shines-screening\.jpg/);
+  assert.doesNotMatch(sponsorships, /\/images\/hero-community\.jpg/);
+  assert.doesNotMatch(sponsorships, /\/images\/volunteers\.jpg/);
+  assert.match(sponsorships, /pageContent\.tiers \|\| DEFAULT_SPONSORSHIP_PAGE_CONTENT\.tiers/);
+  assert.match(sponsorships, /id="tier-comparison"/);
+  assert.match(sponsorships, /id="document-library"/);
+});
+
+test('Changes 6 Phase B: Enhanced ImageCropperModal provides flip, fine tilt, extra presets, wheel zoom, grid toggle, and live preview', () => {
+  const cropper = readRepoFile('src/admin/components/ImageCropperModal.jsx');
+  assert.match(cropper, /'21:9'/);
+  assert.match(cropper, /'3:4'/);
+  assert.match(cropper, /setFlipH/);
+  assert.match(cropper, /setFlipV/);
+  assert.match(cropper, /setFineRotation/);
+  assert.match(cropper, /handleStageWheel/);
+  assert.match(cropper, /handleCenterCrop/);
+  assert.match(cropper, /previewCanvasRef/);
+  assert.match(cropper, /\/images\/hero\/elp-diversitycollective-main-copy-mwwj7zuw\.webp/);
+  assert.doesNotMatch(cropper, /\/images\/hero-community\.jpg/);
+  assert.doesNotMatch(cropper, /\/images\/volunteers\.jpg/);
+});
+
+test('Changes 6 Phase B: Sponsorships, About, Training, and Weekly Events are editable in Admin and use overlap-safe normal-flow banners with real DCVC photos', () => {
+  const sponsorships = readRepoFile('src/pages/Sponsorships.jsx');
+  const sponsorshipMgr = readRepoFile('src/admin/components/SponsorshipManager.jsx');
+  const about = readRepoFile('src/pages/About.jsx');
+  const training = readRepoFile('src/pages/Training.jsx');
+  const trainingDetail = readRepoFile('src/pages/TrainingDetail.jsx');
+  const weekly = readRepoFile('src/components/UpcomingWeekSection.jsx');
+  const weeklyMgr = readRepoFile('src/admin/components/WeeklyScheduleManager.jsx');
+  const cmsStudio = readRepoFile('src/admin/components/CmsStudio.jsx');
+
+  // Admin editability
+  assert.match(sponsorshipMgr, /import ImagePicker from '\.\/ImagePicker\.jsx'/);
+  assert.match(sponsorshipMgr, /contentForm\.heroCollage/);
+  assert.match(sponsorshipMgr, /contactEyebrow/);
+  assert.doesNotMatch(sponsorships, /contactBannerImage/);
+  assert.match(cmsStudio, /DEFAULT_ABOUT_SECTION/);
+  assert.match(cmsStudio, /saveSettingsSection\('aboutSection'/);
+  assert.match(cmsStudio, /Workshop Card & Detail Banner Photo/);
+  assert.match(weeklyMgr, /import ImagePicker from '\.\/ImagePicker\.jsx'/);
+  assert.match(weeklyMgr, /Card & Calendar Feature Photo/);
+
+  // Overlap-safe normal-flow photo banners (no fixed-height absolute top+bottom text collision)
+  assert.match(sponsorships, /min-h-\[12\.5rem\][\s\S]*relative z-10 flex flex-col justify-between/);
+  assert.match(about, /min-h-\[12\.5rem\][\s\S]*relative z-10 flex flex-col justify-between/);
+  assert.match(training, /min-h-\[12rem\][\s\S]*relative z-10 flex flex-col justify-between/);
+  assert.match(trainingDetail, /min-h-\[14rem\]/);
+  assert.match(weekly, /min-h-\[9\.5rem\]/);
+
+  // Real DCVC photos only (no fake/old stock images in new sections)
+  for (const [name, src] of [
+    ['Sponsorships.jsx', sponsorships],
+    ['Training.jsx', training],
+    ['TrainingDetail.jsx', trainingDetail],
+    ['UpcomingWeekSection.jsx', weekly]
+  ]) {
+    assert.doesNotMatch(src, /\/images\/hero-community\.jpg/, `${name} must not use legacy hero-community.jpg`);
+    assert.doesNotMatch(src, /\/images\/volunteers\.jpg/, `${name} must not use legacy volunteers.jpg`);
+  }
+  assert.doesNotMatch(about.slice(0, 10000), /\/images\/hero-community\.jpg/);
+  assert.doesNotMatch(about.slice(0, 10000), /\/images\/volunteers\.jpg/);
+});
+
+test('Changes 6 Phase C: Homepage Upcoming Programs & Events deduplicates Silver Collective, honors showOnHomepage toggles, and preserves Admin images', async () => {
+  const { getUpcomingWeeklySchedule, DEFAULT_WEEKLY_SCHEDULE } = await import('../src/utils/recurringSchedule.js');
+
+  // Nov 12, 2026 is the 2nd Thursday of November (Silver Collective recurring day)
+  const secondThursday = new Date(2026, 10, 12);
+  const uploadedSilverImg = 'https://cdn.jsdelivr.net/gh/ritesh2445/diversity-collectives-v1@testsha/public/images/media/silver-real.webp';
+  const duplicateEvents = [
+    {
+      id: 'evt-silver-nov12',
+      slug: 'silver-collective-nov-2026',
+      title: 'Silver Collective (55+)',
+      isoDate: '2026-11-12',
+      time: '6:00 PM',
+      category: 'Seniors',
+      image: uploadedSilverImg,
+      images: [uploadedSilverImg],
+      showOnHomepage: true
+    },
+    {
+      id: 'evt-hidden-nov12',
+      slug: 'hidden-homepage-event',
+      title: 'Hidden From Home Event',
+      isoDate: '2026-11-12',
+      time: '7:00 PM',
+      showOnHomepage: false
+    }
+  ];
+
+  const days = getUpcomingWeeklySchedule(secondThursday, DEFAULT_WEEKLY_SCHEDULE, duplicateEvents, { homepageOnly: true });
+  const thu = days.find((d) => d.dayIso === '2026-11-12');
+  assert.ok(thu, '2nd Thursday must be present');
+
+  const silverItems = thu.items.filter((i) => i.title.toLowerCase().includes('silver collective'));
+  assert.equal(silverItems.length, 1, 'Silver Collective MUST NOT appear twice (no duplicate Special Gathering)');
+  assert.equal(silverItems[0].image, uploadedSilverImg, 'Admin-uploaded image must be preserved on merged item');
+  assert.equal(silverItems[0].time, '6:00 PM', 'Richer time from matching event should merge into single item');
+  assert.ok(!thu.items.some((i) => i.title === 'Hidden From Home Event'), 'Events toggled off for homepage must be excluded');
+
+  // Toggling OFF every weekly program + event must return [] safely without infinite recursion
+  const allOffSchedule = DEFAULT_WEEKLY_SCHEDULE.map((p) => ({ ...p, showOnHomepage: false }));
+  const emptyDays = getUpcomingWeeklySchedule(secondThursday, allOffSchedule, [{ ...duplicateEvents[1] }], { homepageOnly: true });
+  assert.deepEqual(emptyDays, [], 'All items hidden on homepage must safely return empty array');
+});
+
+test('Changes 6 Phase C: Removing an image in Admin persists hideImage=true without resurrecting legacy seed photos, and event CTAs never break', async () => {
+  const { cmsStore } = await import('../src/services/cmsStore.js');
+
+  // Save a program with all images removed
+  cmsStore.saveProgram({
+    slug: 'silver-collective',
+    title: 'Silver Collective',
+    images: [],
+    heroImage: '',
+    hideImage: true
+  });
+  const silverProg = cmsStore.getPrograms().find((p) => p.slug === 'silver-collective');
+  assert.equal(silverProg.hideImage, true, 'Removed program image must persist hideImage=true');
+  assert.equal(silverProg.heroImage, '', 'Removed program heroImage must remain empty without seed resurrection');
+  assert.deepEqual(silverProg.images, [], 'Removed program images array must remain empty');
+
+  // Restore clean image afterward so shared singleton store stays clean
+  cmsStore.saveProgram({
+    slug: 'silver-collective',
+    title: 'Silver Collective',
+    heroImage: '/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp',
+    images: ['/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp'],
+    hideImage: false
+  });
+
+  // Verify resolveProgramLink preserves /events/<slug> instead of redirecting events to /programs
+  const weeklyCalSrc = readRepoFile('src/components/WeeklyProgramsCalendar.jsx');
+  assert.match(weeklyCalSrc, /program\?\.isEvent && rawLink\.startsWith\('\/events\/'\)/);
+
+  // Verify MultiImagePicker clears primaryImage when last image is removed
+  const multiPickerSrc = readRepoFile('src/admin/components/MultiImagePicker.jsx');
+  assert.match(multiPickerSrc, /onPrimaryChange\(newList\.length > 0 \? newList\[0\] : ''\)/);
+
+  // Verify Home & Admin expose homepage toggles and no dead href="#" in Sponsorships docs
+  const homeSrc = readRepoFile('src/pages/Home.jsx');
+  const weeklyMgrSrc = readRepoFile('src/admin/components/WeeklyScheduleManager.jsx');
+  const sponsorshipsSrc = readRepoFile('src/pages/Sponsorships.jsx');
+  assert.match(homeSrc, /p\.showOnHomepage !== false/);
+  assert.match(homeSrc, /evt\.showOnHomepage === false/);
+  assert.match(homeSrc, /homepageOnly=\{true\}/);
+  assert.match(weeklyMgrSrc, /handleToggleHomepage/);
+  assert.match(sponsorshipsSrc, /Request Document via Email/);
+});
+
+test('Changes 6 Phase D: Volunteer Pathway toggle gates public UI + Worker API, and AdminQuickSearch supports Ctrl+K & deep links', async () => {
+  const {
+    getSiteFeatures,
+    saveSiteFeatures,
+    isVolunteerPathwayEnabled
+  } = await import('../src/services/siteFeaturesStore.js');
+
+  assert.equal(isVolunteerPathwayEnabled(getSiteFeatures()), true);
+  const paused = saveSiteFeatures((prev) => ({
+    ...prev,
+    volunteerPathway: {
+      ...(prev.volunteerPathway || {}),
+      enabled: false,
+      disabledMessage: 'Temporarily paused for seasonal orientation.'
+    }
+  }));
+  assert.equal(isVolunteerPathwayEnabled(paused), false);
+  assert.equal(paused.volunteerPathway.disabledMessage, 'Temporarily paused for seasonal orientation.');
+
+  // Restore default enabled state
+  saveSiteFeatures((prev) => ({
+    ...prev,
+    volunteerPathway: { ...(prev.volunteerPathway || {}), enabled: true }
+  }));
+
+  const workerSrc = readRepoFile('worker/src/index.js');
+  const volunteerSrc = readRepoFile('src/pages/Volunteer.jsx');
+  const headerSrc = readRepoFile('src/components/Header.jsx');
+  const footerSrc = readRepoFile('src/components/Footer.jsx');
+  const featuresStudioSrc = readRepoFile('src/admin/components/SiteFeaturesStudio.jsx');
+  const quickSearchSrc = readRepoFile('src/admin/components/AdminQuickSearch.jsx');
+  const calendarSrc = readRepoFile('src/components/HomeCalendarSection.jsx');
+
+  assert.match(workerSrc, /VOLUNTEER_PATHWAY_DISABLED/);
+  assert.match(volunteerSrc, /useVolunteerPathwayState/);
+  assert.match(headerSrc, /useVolunteerPathwayState/);
+  assert.match(footerSrc, /useVolunteerPathwayState/);
+  assert.match(featuresStudioSrc, /Disable Volunteer Pathway/);
+  assert.match(featuresStudioSrc, /dcvc-admin-features-subtab/);
+  assert.match(quickSearchSrc, /ctrl-volunteer-pathway/);
+  assert.match(quickSearchSrc, /Ctrl K/);
+  assert.match(calendarSrc, /CalendarIcon/);
+  assert.doesNotMatch(calendarSrc, /<Calendar\s/);
+});

@@ -289,6 +289,10 @@ export const DEFAULT_SITE_FEATURES = {
       }
     ]
   },
+  volunteerPathway: {
+    enabled: true,
+    disabledMessage: 'Volunteer applications and pathways are currently paused. Please check back soon or contact our Community Resource Center for upcoming opportunities.'
+  },
   formSchemas: DEFAULT_FORM_SCHEMAS
 };
 
@@ -338,6 +342,11 @@ function mergeFeatures(raw) {
       customCtas: Array.isArray(raw.broadcastPopup?.customCtas)
         ? raw.broadcastPopup.customCtas
         : base.broadcastPopup.customCtas
+    },
+    volunteerPathway: {
+      ...base.volunteerPathway,
+      ...(raw.volunteerPathway || {}),
+      enabled: raw.volunteerPathway?.enabled !== false
     },
     formSchemas: (() => {
       const merged = { ...base.formSchemas };
@@ -755,5 +764,10 @@ export function getActiveBroadcastPopup(events = [], features = getSiteFeatures(
     style,
     maxCharsPerSlide
   };
+}
+
+export function isVolunteerPathwayEnabled(features = null) {
+  const active = features || getSiteFeatures();
+  return active?.volunteerPathway?.enabled !== false;
 }
 

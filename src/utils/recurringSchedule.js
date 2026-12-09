@@ -17,7 +17,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
     category: 'Recovery & Peer Support',
     description: 'LGBTQ+ welcoming recovery meeting providing fellowship, mutual support, and hope for individuals on the journey of recovery.',
-    link: '/programs/narcotics-anonymous'
+    link: '/programs/narcotics-anonymous',
+    showOnHomepage: true
   },
   {
     id: 'prog-toastmasters-tuesday',
@@ -31,7 +32,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
     category: 'Professional & Personal Growth',
     description: 'LGBTQ+ friendly club to practice public speaking, presentation skills, and leadership development in a safe, affirming environment.',
-    link: '/programs/diversity-toastmasters'
+    link: '/programs/diversity-toastmasters',
+    showOnHomepage: true
   },
   {
     id: 'prog-pflag-tuesday',
@@ -45,7 +47,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
     category: 'Family & Ally Support',
     description: 'The nation\'s largest organization dedicated to supporting, educating, and advocating for LGBTQ+ people and their families.',
-    link: '/programs/pflag-ventura'
+    link: '/programs/pflag-ventura',
+    showOnHomepage: true
   },
   {
     id: 'prog-queer-adulting-wednesday',
@@ -59,7 +62,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
     category: 'Adult Peer Support',
     description: 'An all-inclusive LGBTQAI+ meeting for adults 18+ to socialize, discuss career, relationships, identity, and life milestones.',
-    link: '/programs/queer-adulting'
+    link: '/programs/queer-adulting',
+    showOnHomepage: true
   },
   {
     id: 'prog-silver-collective-thursday',
@@ -73,7 +77,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
     category: 'Seniors / 55+',
     description: 'Creating welcoming spaces for LGBTQ+ adults 55+ to connect, reminisce, learn, and feel celebrated across Ventura County.',
-    link: '/programs/silver-collective'
+    link: '/programs/silver-collective',
+    showOnHomepage: true
   },
   {
     id: 'prog-rainbow-umbrella-friday',
@@ -87,7 +92,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
     category: 'Youth Peer Support (Ages 13–23)',
     description: 'Affirming, safe peer support space for LGBTQ+ and questioning youth ages 13–23 to connect and build community.',
-    link: '/programs/rainbow-umbrella'
+    link: '/programs/rainbow-umbrella',
+    showOnHomepage: true
   },
   {
     id: 'prog-little-unicorns-saturday',
@@ -101,7 +107,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
     category: 'Kids & Family Circle',
     description: 'Safe, playful connection for young LGBTQ+, questioning, and ally kids and their affirming parents.',
-    link: '/programs/little-unicorns'
+    link: '/programs/little-unicorns',
+    showOnHomepage: true
   },
   {
     id: 'prog-transverse-sunday',
@@ -115,7 +122,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
     category: 'Trans & Non-Binary Support',
     description: 'Trans peer support group for transgender and gender-expansive individuals.',
-    link: '/programs/transverse'
+    link: '/programs/transverse',
+    showOnHomepage: true
   }
 ];
 
@@ -198,17 +206,58 @@ export function getCurrentWeekDays(referenceDate = new Date()) {
 }
 
 /**
+ * Canonical title/slug normalizer used to prevent duplicate display of the same
+ * gathering across recurring weekly programs and calendar events (e.g. Silver Collective).
+ */
+export function normalizeScheduleTitleKey(value) {
+  const raw = String(value || '').toLowerCase().trim();
+  // Strip parenthetical qualifiers like "(55+)" or "(Ages 13-23)" only when text exists outside parentheses
+  const strippedParens = raw.replace(/\([^)]*\)/g, ' ').trim();
+  const base = strippedParens.length > 0 ? strippedParens : raw;
+  return base
+    .replace(/\b(support group|peer support group|peer group|youth group|ventura chapter|ventura county|monthly|weekly|meeting|gathering|circle|group|chapter|the)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
  * Aggregates upcoming programs and events for the current week in strict chronological order.
  * - Does NOT display past events.
- * - Shows program names, dates and available times without inventing missing details.
- * - Handles monthly recurring programs (1st/2nd/3rd occurrences) accurately.
+ * - Respects Admin `showOnHomepage` toggles when `homepageOnly: true`.
+ * - Deduplicates recurring programs vs calendar events so no gathering appears twice
+ *   (e.g., Silver Collective will never appear both as a weekly program AND a Special Gathering).
+ * - Preserves Admin-uploaded images, CTA labels, and hideImage flags.
  */
-export function getUpcomingWeeklySchedule(referenceDate = new Date(), schedule = DEFAULT_WEEKLY_SCHEDULE, events = []) {
+export function getUpcomingWeeklySchedule(
+  referenceDate = new Date(),
+  schedule = DEFAULT_WEEKLY_SCHEDULE,
+  events = [],
+  options = {}
+) {
+  const { homepageOnly = false, _depth = 0 } = options || {};
   const ref = referenceDate instanceof Date ? new Date(referenceDate.getTime()) : new Date(referenceDate);
   const weekDays = getCurrentWeekDays(ref);
 
   const todayStart = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), 0, 0, 0).getTime();
   const todayIso = toLocalDateIso(ref);
+
+  const activeSchedule = Array.isArray(schedule)
+    ? schedule.filter((p) => {
+        if (!p || typeof p !== 'object') return false;
+        if (p.active === false) return false;
+        if (homepageOnly && p.showOnHomepage === false) return false;
+        return true;
+      })
+    : DEFAULT_WEEKLY_SCHEDULE;
+
+  const activeEvents = Array.isArray(events)
+    ? events.filter((e) => {
+        if (!e || typeof e !== 'object') return false;
+        if (e.status === 'draft' || e.published === false) return false;
+        if (homepageOnly && e.showOnHomepage === false) return false;
+        return true;
+      })
+    : [];
 
   const upcomingDays = [];
 
@@ -225,41 +274,87 @@ export function getUpcomingWeeklySchedule(referenceDate = new Date(), schedule =
     const occurrence = getWeekdayOccurrenceInMonth(dayDate);
     const formattedDate = `${dayName}, ${MONTH_NAMES[dayDate.getMonth()]} ${dayDate.getDate()}`;
 
-    // 1. Get recurring programs scheduled for this specific date
-    const programsOnDate = getProgramsForDate(dayDate, schedule);
+    // 1. Get recurring programs scheduled for this specific date (only from activeSchedule!)
+    const programsOnDate = activeSchedule.filter((p) => isProgramScheduledOnDate(p, dayDate));
 
     // 2. Get special calendar events on this date
-    const eventsOnDate = (events || []).filter((e) => {
-      if (!e) return false;
+    const eventsOnDate = activeEvents.filter((e) => {
       if (e.isoDate && e.isoDate === dayIso) return true;
       if (e.date && String(e.date).startsWith(dayIso)) return true;
       return false;
     });
 
-    const items = [
-      ...programsOnDate.map((p) => ({
+    // 3. Deduplicate across recurring programs & calendar events on the same day
+    const dedupedByKey = new Map();
+    const items = [];
+
+    for (const p of programsOnDate) {
+      const pImages = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+      const pImg = p.hideImage ? '' : (p.image || pImages[0] || '');
+      const mapped = {
         id: `${p.id}-${dayIso}`,
+        sourceId: p.id,
+        slug: p.slug || '',
         title: p.name,
         time: p.time || '',
         category: p.category,
         location: p.location,
         recurrenceLabel: p.recurrenceLabel,
         description: p.description,
+        image: pImg,
+        images: p.hideImage ? [] : (pImages.length > 0 ? pImages : (pImg ? [pImg] : [])),
+        hideImage: Boolean(p.hideImage),
+        ctaText: p.ctaText || '',
         isProgram: true,
-        link: p.link || '/community'
-      })),
-      ...eventsOnDate.map((e) => ({
-        id: e.id || `evt-${dayIso}-${e.slug || Math.random()}`,
+        link: p.link || '/programs'
+      };
+      const matchKey = normalizeScheduleTitleKey(p.name) || String(p.id || '').toLowerCase();
+      if (!dedupedByKey.has(matchKey)) {
+        dedupedByKey.set(matchKey, mapped);
+        items.push(mapped);
+      }
+    }
+
+    for (const e of eventsOnDate) {
+      const eImages = Array.isArray(e.images) ? e.images.filter(Boolean) : [];
+      const eImg = e.hideImage ? '' : (eImages[0] || e.image || '');
+      const eventLink = e.slug ? `/events/${e.slug}` : '/events';
+      const matchKey = normalizeScheduleTitleKey(e.title) || normalizeScheduleTitleKey(e.slug) || String(e.id || '').toLowerCase();
+
+      if (matchKey && dedupedByKey.has(matchKey)) {
+        // Merge richer Admin-uploaded details/image/time from the event into the existing program entry
+        // WITHOUT rendering a duplicate "Special Gathering" card!
+        const existingItem = dedupedByKey.get(matchKey);
+        if (!existingItem.time && e.time) existingItem.time = e.time;
+        if (!existingItem.image && !existingItem.hideImage && eImg) {
+          existingItem.image = eImg;
+          existingItem.images = eImages.length > 0 ? eImages : [eImg];
+        }
+        if (!existingItem.description && e.description) existingItem.description = e.description;
+        if (!existingItem.ctaText && e.ctaText) existingItem.ctaText = e.ctaText;
+        continue;
+      }
+
+      const mapped = {
+        id: e.id || `evt-${dayIso}-${e.slug || items.length}`,
+        sourceId: e.id || e.slug || '',
+        slug: e.slug || '',
         title: e.title,
         time: e.time || '',
         category: e.category || 'Special Event',
         location: e.location || 'DCVC Community Resource Center',
-        recurrenceLabel: 'Special Gathering',
+        recurrenceLabel: e.recurrenceLabel || e.category || 'Special Gathering',
         description: e.description || '',
+        image: eImg,
+        images: e.hideImage ? [] : (eImages.length > 0 ? eImages : (eImg ? [eImg] : [])),
+        hideImage: Boolean(e.hideImage),
+        ctaText: e.ctaText || '',
         isEvent: true,
-        link: `/events/${e.slug || ''}`
-      }))
-    ];
+        link: eventLink
+      };
+      if (matchKey) dedupedByKey.set(matchKey, mapped);
+      items.push(mapped);
+    }
 
     if (items.length > 0) {
       upcomingDays.push({
@@ -275,10 +370,10 @@ export function getUpcomingWeeklySchedule(referenceDate = new Date(), schedule =
   }
 
   // If the week is finished (e.g. late Sunday) and no upcoming days remain,
-  // roll over to next week so the section is always populated with upcoming gatherings!
-  if (upcomingDays.length === 0) {
+  // roll over ONCE to next week so the section is populated unless Admin toggled all items off.
+  if (upcomingDays.length === 0 && _depth < 1 && (activeSchedule.length > 0 || activeEvents.length > 0)) {
     const nextMonday = new Date(weekDays[0].getTime() + 7 * 24 * 60 * 60 * 1000);
-    return getUpcomingWeeklySchedule(nextMonday, schedule, events);
+    return getUpcomingWeeklySchedule(nextMonday, schedule, events, { homepageOnly, _depth: _depth + 1 });
   }
 
   return upcomingDays;

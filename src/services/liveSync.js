@@ -574,6 +574,7 @@ export function applySiteStatePayload(state, { broadcast = false } = {}) {
 
 let inFlightFetch = null;
 let publishInFlightCount = 0;
+let publishQueue = Promise.resolve();
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
   if (typeof AbortController === 'undefined') {
@@ -597,11 +598,12 @@ export async function fetchAndApplyLiveSiteState({ force = false } = {}) {
     try {
       const meta = getSiteStateMeta();
       const sinceQuery = !force && meta?.version ? `&sinceVersion=${Number(meta.version)}` : '';
+      const freshQuery = force ? `&fresh=1&_t=${Date.now()}` : '';
       const activeBase = getApiBase();
       let res = null;
       let resolvedBase = activeBase;
       try {
-        res = await fetchWithTimeout(`${activeBase}/site-state?part=core${sinceQuery}`, {
+        res = await fetchWithTimeout(`${activeBase}/site-state?part=core${sinceQuery}${freshQuery}`, {
           method: 'GET',
           cache: 'no-store'
         }, 60000);
@@ -613,7 +615,7 @@ export async function fetchAndApplyLiveSiteState({ force = false } = {}) {
         const fallbackBase = getFallbackApiBase();
         if (activeBase !== fallbackBase) {
           try {
-            res = await fetchWithTimeout(`${fallbackBase}/site-state?part=core${sinceQuery}`, {
+            res = await fetchWithTimeout(`${fallbackBase}/site-state?part=core${sinceQuery}${freshQuery}`, {
               method: 'GET',
               cache: 'no-store'
             }, 60000);
@@ -653,7 +655,7 @@ export async function fetchAndApplyLiveSiteState({ force = false } = {}) {
             for (let attempt = 1; attempt <= 2; attempt++) {
               try {
                 const pRes = await fetchWithTimeout(
-                  `${resolvedBase}/site-state?part=${encodeURIComponent(partName)}`,
+                  `${resolvedBase}/site-state?part=${encodeURIComponent(partName)}&v=${Number(data.version)}${freshQuery}`,
                   { method: 'GET', cache: 'no-store' },
                   35000
                 );
@@ -765,29 +767,20 @@ export async function publishAdminSitePatch(patch) {
     }
   }
 
-  publishInFlightCount += 1;
-  try {
-    let res = null;
-    let primaryErr = null;
+  const runSerializedPublish = async () => {
+    publishInFlightCount += 1;
     try {
-      res = await fetchWithTimeout(`${getApiBase()}/admin/site-state`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        credentials: 'include',
-        body: JSON.stringify(effectivePatch)
-      }, 45000);
-    } catch (e) {
-      primaryErr = e;
-    }
+      let res = null;
+      let primaryErr = null;
+      let data = {};
+      const maxAttempts = 3;
 
-    if (!res || (!res.ok && (res.status === 404 || res.status >= 500))) {
-      const fallbackBase = getFallbackApiBase();
-      if (getApiBase() !== fallbackBase) {
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        res = null;
+        primaryErr = null;
+        data = {};
         try {
-          res = await fetchWithTimeout(`${fallbackBase}/admin/site-state`, {
+          res = await fetchWithTimeout(`${getApiBase()}/admin/site-state`, {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json',
@@ -797,62 +790,97 @@ export async function publishAdminSitePatch(patch) {
             body: JSON.stringify(effectivePatch)
           }, 45000);
         } catch (e) {
-          if (!primaryErr) primaryErr = e;
+          primaryErr = e;
         }
-      }
-    }
 
-    const data = res
-      ? await Promise.race([
-          res.json().catch(() => ({})),
-          new Promise((resolve) => setTimeout(() => resolve({}), 10000))
-        ])
-      : {};
-    if (res && res.ok && data.success) {
-      setSiteStateMeta({
-        version: Number(data.version || 1),
-        updatedAt: data.updatedAt || new Date().toISOString(),
-        updatedBy: data.updatedBy || null
-      });
-      // Notify sibling tabs about new server version too
-      const ch = getChannel();
-      if (ch) {
-        try {
-          ch.postMessage({
-            type: 'SITE_VERSION',
-            version: data.version,
-            updatedAt: data.updatedAt
-          });
-        } catch {
-          // Ignore
+        if (!res || (!res.ok && (res.status === 404 || res.status >= 500))) {
+          const fallbackBase = getFallbackApiBase();
+          if (getApiBase() !== fallbackBase) {
+            try {
+              res = await fetchWithTimeout(`${fallbackBase}/admin/site-state`, {
+                method: 'PUT',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(token ? { Authorization: `Bearer ${token}` } : {})
+                },
+                credentials: 'include',
+                body: JSON.stringify(effectivePatch)
+              }, 45000);
+            } catch (e) {
+              if (!primaryErr) primaryErr = e;
+            }
+          }
         }
-      }
-      notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, {
-        status: 'synced',
-        version: data.version,
-        updatedAt: data.updatedAt
-      });
-      return {
-        success: true,
-        syncedToServer: true,
-        version: data.version,
-        updatedAt: data.updatedAt
-      };
-    }
 
-    const timeoutHint = primaryErr?.name === 'AbortError' ? 'Request timed out waiting for server' : primaryErr?.message;
-    const errMsg = data?.error || (res ? `Server returned ${res.status}` : (timeoutHint || 'Request timed out or server unreachable'));
-    console.warn('[LiveSync] Failed to publish site patch to backend:', errMsg, res?.status || 0);
-    notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, { status: res?.status === 401 ? 'unauthorized' : 'local_only', error: errMsg });
-    return { success: false, syncedToServer: false, localSaved: true, error: errMsg };
-  } catch (err) {
-    const errMsg = err?.message || 'Network unavailable';
-    console.warn('[LiveSync] Network exception publishing site patch:', errMsg);
-    notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, { status: 'local_only', error: errMsg });
-    return { success: false, syncedToServer: false, localSaved: true, error: errMsg };
-  } finally {
-    publishInFlightCount = Math.max(0, publishInFlightCount - 1);
-  }
+        data = res
+          ? await Promise.race([
+              res.json().catch(() => ({})),
+              new Promise((resolve) => setTimeout(() => resolve({}), 10000))
+            ])
+          : {};
+
+        if (res && res.ok && data.success) {
+          break;
+        }
+
+        const retryable = !res || res.status === 409 || res.status === 503 || res.status === 502 || res.status === 504;
+        if (attempt < maxAttempts && retryable) {
+          await new Promise((r) => setTimeout(r, 300 * attempt));
+          continue;
+        }
+        break;
+      }
+
+      if (res && res.ok && data.success) {
+        setSiteStateMeta({
+          version: Number(data.version || 1),
+          updatedAt: data.updatedAt || new Date().toISOString(),
+          updatedBy: data.updatedBy || null
+        });
+        // Notify sibling tabs about new server version too
+        const ch = getChannel();
+        if (ch) {
+          try {
+            ch.postMessage({
+              type: 'SITE_VERSION',
+              version: data.version,
+              updatedAt: data.updatedAt
+            });
+          } catch {
+            // Ignore
+          }
+        }
+        notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, {
+          status: 'synced',
+          version: data.version,
+          updatedAt: data.updatedAt
+        });
+        return {
+          success: true,
+          syncedToServer: true,
+          version: data.version,
+          updatedAt: data.updatedAt
+        };
+      }
+
+      const timeoutHint = primaryErr?.name === 'AbortError' ? 'Request timed out waiting for server' : primaryErr?.message;
+      const errMsg = data?.error || (res ? `Server returned ${res.status}` : (timeoutHint || 'Request timed out or server unreachable'));
+      console.warn('[LiveSync] Failed to publish site patch to backend:', errMsg, res?.status || 0);
+      notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, { status: res?.status === 401 ? 'unauthorized' : 'local_only', error: errMsg });
+      return { success: false, syncedToServer: false, localSaved: true, error: errMsg };
+    } catch (err) {
+      const errMsg = err?.message || 'Network unavailable';
+      console.warn('[LiveSync] Network exception publishing site patch:', errMsg);
+      notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, { status: 'local_only', error: errMsg });
+      return { success: false, syncedToServer: false, localSaved: true, error: errMsg };
+    } finally {
+      publishInFlightCount = Math.max(0, publishInFlightCount - 1);
+    }
+  };
+
+  const resultPromise = publishQueue.then(runSerializedPublish, runSerializedPublish);
+  publishQueue = resultPromise.catch(() => {});
+  return resultPromise;
 }
 
 export async function resetAdminSiteState(scope = 'all') {

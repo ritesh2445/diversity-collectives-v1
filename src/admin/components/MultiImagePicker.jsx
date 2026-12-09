@@ -62,8 +62,8 @@ export default function MultiImagePicker({
 
   const updateImages = (newList) => {
     onChange(newList);
-    if (onPrimaryChange && newList.length > 0) {
-      onPrimaryChange(newList[0]);
+    if (onPrimaryChange) {
+      onPrimaryChange(newList.length > 0 ? newList[0] : '');
     }
   };
 
@@ -121,8 +121,12 @@ export default function MultiImagePicker({
       const result = await uploadAndStoreImage(file);
       const updated = [...normalizedImages, result.url];
       updateImages(updated);
-      setStatusMsg('✓ Photo uploaded and added to slideshow');
-      setTimeout(() => setStatusMsg(''), 4000);
+      if (result.provider === 'local_optimized') {
+        setStatusMsg('⚠ Saved as local preview — server upload was unavailable. Check your Admin session before publishing.');
+      } else {
+        setStatusMsg('✓ Photo uploaded to persistent storage and added to slideshow');
+      }
+      setTimeout(() => setStatusMsg(''), 5000);
     } catch (err) {
       alert('Upload failed: ' + err.message);
     } finally {
@@ -150,17 +154,18 @@ export default function MultiImagePicker({
       setIsUploading(true);
       setStatusMsg(targetIdx !== null ? 'Updating edited photo...' : 'Saving cropped photo...');
       const result = await uploadAndStoreImage(croppedFile || previewUrl);
+      const isLocalOnly = result.provider === 'local_optimized';
       if (targetIdx !== null && targetIdx >= 0 && targetIdx < normalizedImages.length) {
         const updated = [...normalizedImages];
         updated[targetIdx] = result.url;
         updateImages(updated);
-        setStatusMsg('✓ Photo updated');
+        setStatusMsg(isLocalOnly ? '⚠ Updated locally only — server upload failed. Re-authenticate and retry.' : '✓ Photo updated in persistent storage');
       } else {
         const updated = [...normalizedImages, result.url];
         updateImages(updated);
-        setStatusMsg('✓ Cropped photo added to slideshow');
+        setStatusMsg(isLocalOnly ? '⚠ Added locally only — server upload failed. Re-authenticate and retry.' : '✓ Cropped photo saved to persistent storage');
       }
-      setTimeout(() => setStatusMsg(''), 4000);
+      setTimeout(() => setStatusMsg(''), 5000);
     } catch (err) {
       console.warn('[MultiImagePicker] Save notice:', err);
       if (previewUrl && !String(previewUrl).startsWith('blob:')) {

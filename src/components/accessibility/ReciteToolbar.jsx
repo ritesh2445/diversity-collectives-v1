@@ -860,6 +860,30 @@ export default function ReciteToolbar() {
     setActiveFlyout(name);
   };
 
+  const hasActiveA11ySettings = Boolean(
+    settings.dyslexiaMode ||
+    settings.bionicReading ||
+    (settings.dyslexiaTint && settings.dyslexiaTint !== 'none') ||
+    (settings.fontFamily && settings.fontFamily !== 'default') ||
+    Number(settings.fontSize || 100) !== 100 ||
+    (settings.colorTheme && settings.colorTheme !== 'default') ||
+    settings.highlightLinks ||
+    settings.highlightHeadings ||
+    settings.ruler ||
+    settings.screenMask ||
+    settings.magnifier ||
+    settings.plainTextMode ||
+    (settings.lineHeight && settings.lineHeight !== 'normal') ||
+    (settings.letterSpacing && settings.letterSpacing !== 'normal') ||
+    (settings.wordSpacing && settings.wordSpacing !== 'normal') ||
+    (settings.textAlign && settings.textAlign !== 'normal') ||
+    (settings.margins && settings.margins !== 'default') ||
+    (settings.cursorSize && settings.cursorSize !== 'normal') ||
+    settings.cursorHighlight ||
+    settings.enhancedFocus ||
+    settings.pauseAnimations
+  );
+
   const handleResetAll = () => {
     focusAudio.stop();
     setMusicPlaying(false);
@@ -874,6 +898,20 @@ export default function ReciteToolbar() {
     a11yStore.resetAll();
   };
 
+  const handleTurnOffAccessibility = () => {
+    focusAudio.stop();
+    setMusicPlaying(false);
+    setActiveTrack(null);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+    clearHighlight();
+    setActiveFlyout(null);
+    translationService.setLanguage('en');
+    a11yStore.exitAccessibilityMode();
+  };
+
   // Close flyout on outside click
   useEffect(() => {
     const handleOutside = (e) => {
@@ -885,7 +923,7 @@ export default function ReciteToolbar() {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [activeFlyout]);
 
-  if (!settings.toolbarOpen && !isListening && !isOfflineMode && !micError) return null;
+  if (!settings.toolbarOpen && !hasActiveA11ySettings && !isListening && !isOfflineMode && !micError) return null;
 
   return (
     <>
@@ -1315,16 +1353,21 @@ export default function ReciteToolbar() {
             </button>
           </div>
 
-          {/* Reset Settings: Dark Gray square */}
+          {/* Reset Settings: Clearly Labeled Reset Button */}
           <button
             type="button"
             translate="no"
             onClick={handleResetAll}
-            className="w-9 h-9 min-w-[2.25rem] max-w-[2.25rem] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer notranslate overflow-hidden whitespace-nowrap select-none flex-shrink-0"
+            className={`h-9 px-2.5 rounded-md font-extrabold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer notranslate whitespace-nowrap select-none flex-shrink-0 border ${
+              hasActiveA11ySettings
+                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300 shadow-sm'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
+            }`}
             title="Reset All Accessibility Settings to Defaults"
             aria-label="Reset All Settings"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Reset</span>
           </button>
 
           {/* Theme Quick Dial */}
@@ -1341,10 +1384,23 @@ export default function ReciteToolbar() {
         </div>
 
         {/* ================================================================
-            RIGHT CORNER: CLEAN NATIVE BRANDING & CLOSE (ZERO RECITE ME LOGO)
+            RIGHT CORNER: CLEAR TURN OFF / EXIT BUTTON & NATIVE BRANDING
             ================================================================ */}
         <div className="flex items-center gap-2 pl-2 border-l border-slate-800 flex-shrink-0 notranslate" translate="no">
-          <div className="flex flex-col text-right hidden sm:flex notranslate" translate="no">
+          {/* Prominent 1-Click Turn Off & Exit Accessibility Mode */}
+          <button
+            type="button"
+            translate="no"
+            onClick={handleTurnOffAccessibility}
+            className="h-9 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer notranslate whitespace-nowrap select-none flex-shrink-0 shadow-md border border-rose-400/80"
+            title="Turn Off Accessibility Mode, Reset All Changes & Return to Initial Screen"
+            aria-label="Turn Off Accessibility Mode and Reset"
+          >
+            <X className="w-4 h-4 flex-shrink-0" />
+            <span>{settings.dyslexiaMode ? 'Exit Dyslexia & Reset' : 'Turn Off & Reset'}</span>
+          </button>
+
+          <div className="flex flex-col text-right hidden 2xl:flex notranslate" translate="no">
             <span className="font-black text-xs text-white tracking-wide notranslate" translate="no">
               DCVC <span className="text-amber-400 notranslate" translate="no">Center</span>
             </span>
@@ -1353,16 +1409,16 @@ export default function ReciteToolbar() {
             </span>
           </div>
 
-          {/* Close Ribbon */}
+          {/* Hide Ribbon (Keep Settings) */}
           <button
             type="button"
             translate="no"
             onClick={() => a11yStore.update('toolbarOpen', false)}
-            className="w-8 h-8 min-w-[2rem] max-w-[2rem] rounded-md bg-transparent hover:bg-rose-950 text-slate-400 hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer notranslate overflow-hidden whitespace-nowrap select-none flex-shrink-0"
-            title="Close Accessibility Ribbon (Alt + A)"
+            className="w-8 h-8 min-w-[2rem] max-w-[2rem] rounded-md bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer notranslate overflow-hidden whitespace-nowrap select-none flex-shrink-0"
+            title="Hide Toolbar (Alt + A)"
             aria-label="Close Accessibility Toolbar"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -1704,6 +1760,21 @@ export default function ReciteToolbar() {
                 >
                   Focus Band: {settings.screenMask ? 'ON' : 'OFF'}
                 </button>
+              </div>
+
+              {/* Prominent 1-Click Exit & Reset directly inside Dyslexia screen */}
+              <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                <button
+                  type="button"
+                  onClick={handleTurnOffAccessibility}
+                  className="w-full py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md border border-rose-400/70 transition-all cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>Turn Off Dyslexia &amp; Exit Accessibility</span>
+                </button>
+                <p className="text-[10px] text-slate-400 text-center leading-tight">
+                  Restores default website view &amp; returns to initial screen.
+                </p>
               </div>
             </div>
           )}
@@ -2163,6 +2234,35 @@ export default function ReciteToolbar() {
         </div>
       )}
     </>
+  )}
+
+  {/* ================================================================
+      ALWAYS-VISIBLE FLOATING QUICK-EXIT PILL WHEN A11Y/DYSLEXIA IS ON & RIBBON CLOSED
+      ================================================================ */}
+  {!settings.toolbarOpen && hasActiveA11ySettings && (
+    <div
+      role="region"
+      aria-label="Exit Accessibility Mode"
+      translate="no"
+      data-no-autofit="true"
+      className="notranslate fixed bottom-4 left-4 z-[100004] flex items-center gap-2 bg-[#0B1528]/95 text-white px-3 py-2 rounded-2xl shadow-2xl border-2 border-amber-400/80 backdrop-blur-md a11y-toolbar-isolated select-none print:hidden"
+    >
+      <button
+        type="button"
+        onClick={() => a11yStore.update('toolbarOpen', true)}
+        className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
+      >
+        {settings.dyslexiaMode ? 'Dyslexia Mode ON' : 'Accessibility ON'}
+      </button>
+      <button
+        type="button"
+        onClick={handleTurnOffAccessibility}
+        className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+      >
+        <RotateCcw className="w-3.5 h-3.5 flex-shrink-0" />
+        <span>Turn Off &amp; Reset</span>
+      </button>
+    </div>
   )}
 
   {/* ================================================================

@@ -109,6 +109,7 @@ export async function uploadToGitHub({
     return {
       success: true,
       sha: data.content?.sha,
+      commitSha: data.commit?.sha || null,
       path: data.content?.path || cleanPath,
       downloadUrl: data.content?.download_url
     };

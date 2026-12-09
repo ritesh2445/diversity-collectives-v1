@@ -13,7 +13,7 @@ import {
   Heart
 } from 'lucide-react';
 import { orgInfo, boardMembers, sponsorsList, staffMembers, getBoardMemberSlug } from '../data/dcvcData';
-import { cmsStore } from '../services/cmsStore';
+import { cmsStore, DEFAULT_ABOUT_SECTION } from '../services/cmsStore';
 import CardSpotlight from '../components/CardSpotlight';
 import MemoryLaneSection from '../components/MemoryLaneSection';
 import MobileCarousel from '../components/MobileCarousel';
@@ -24,16 +24,43 @@ export default function About() {
   const [operationalStaff, setOperationalStaff] = useState(() => cmsStore.getStaffMembers?.() || staffMembers);
   const [showOperationalStaff, setShowOperationalStaff] = useState(() => cmsStore.getSettings?.()?.showOperationalStaff !== false);
   const [sponsors, setSponsors] = useState(() => cmsStore.getSponsors?.() || sponsorsList);
+  const [siteSettings, setSiteSettings] = useState(() => cmsStore.getSettings?.() || {});
   const [activeLeadershipTab, setActiveLeadershipTab] = useState('all'); // 'all' | 'board' | 'staff'
 
   useEffect(() => {
     return cmsStore.subscribe(() => {
       setBoard(cmsStore.getBoardMembers?.() || boardMembers);
       setOperationalStaff(cmsStore.getStaffMembers?.() || staffMembers);
-      setShowOperationalStaff(cmsStore.getSettings?.()?.showOperationalStaff !== false);
+      const nextSettings = cmsStore.getSettings?.() || {};
+      setSiteSettings(nextSettings);
+      setShowOperationalStaff(nextSettings.showOperationalStaff !== false);
       setSponsors(cmsStore.getSponsors?.() || sponsorsList);
     });
   }, []);
+
+  const savedAbout = siteSettings?.aboutSection || {};
+  const missionCard = {
+    ...DEFAULT_ABOUT_SECTION.mission,
+    ...(savedAbout.mission || {}),
+    pills: Array.isArray(savedAbout.mission?.pills) && savedAbout.mission.pills.length > 0
+      ? savedAbout.mission.pills
+      : DEFAULT_ABOUT_SECTION.mission.pills
+  };
+  const visionCard = {
+    ...DEFAULT_ABOUT_SECTION.vision,
+    body: orgInfo.vision || DEFAULT_ABOUT_SECTION.vision.body,
+    ...(savedAbout.vision || {}),
+    pills: Array.isArray(savedAbout.vision?.pills) && savedAbout.vision.pills.length > 0
+      ? savedAbout.vision.pills
+      : DEFAULT_ABOUT_SECTION.vision.pills
+  };
+  const deiCard = {
+    ...DEFAULT_ABOUT_SECTION.dei,
+    ...(savedAbout.dei || {}),
+    pillars: Array.isArray(savedAbout.dei?.pillars) && savedAbout.dei.pillars.length > 0
+      ? savedAbout.dei.pillars
+      : DEFAULT_ABOUT_SECTION.dei.pillars
+  };
 
   // Handle direct anchor links such as /about#operational-staff
   useEffect(() => {
@@ -80,89 +107,188 @@ export default function About() {
         </div>
       </section>
 
-      {/* Mission, Vision & DEI Section with 3D Tilt Cards */}
-      <section className="py-16 md:py-20 bg-slate-50/50 border-b border-slate-100 relative">
-        <div className="container-clean">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch perspective-1000">
+      {/* Mission, Vision & DEI Section — Overlap-Safe Editable Visual Cards with Authentic DCVC Photography */}
+      <section className="py-16 md:py-20 bg-gradient-to-br from-purple-50/80 via-rose-50/40 to-amber-50/50 border-b border-purple-100 relative overflow-hidden">
+        <div className="container-clean relative z-10 space-y-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
             
+            {/* Left Column: Mission & Vision Colorful Photo Cards */}
             <div className="lg:col-span-6 flex flex-col gap-6">
               <CardSpotlight 
-                className="glass-card p-8 rounded-3xl border-2 border-purple-200/80 shadow-lg interactive-card-3d glow-amethyst h-full flex flex-col justify-between"
+                className="rounded-3xl bg-white border-2 border-purple-300/90 shadow-xl interactive-card-3d overflow-hidden flex-1 flex flex-col"
+                contentClassName="flex flex-col h-full"
                 tilt={true}
-                maxTilt={6}
+                maxTilt={4}
                 glare={true}
               >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-black text-[#5A1E65] uppercase tracking-wider bg-purple-100 px-3 py-1 rounded-full flex items-center gap-1.5">
-                      <Target className="w-3.5 h-3.5 text-[#5A1E65]" />
-                      <span>OUR MISSION</span>
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-400">Ventura County</span>
+                <div className="relative min-h-[12.5rem] w-full overflow-hidden shrink-0 flex flex-col justify-between">
+                  <img
+                    src={missionCard.image || DEFAULT_ABOUT_SECTION.mission.image}
+                    alt={missionCard.eyebrow || 'Diversity Collective Ventura County mission'}
+                    loading="lazy"
+                    onError={(e) => { e.currentTarget.src = DEFAULT_ABOUT_SECTION.mission.image; }}
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#3b0764]/95 via-[#5A1E65]/65 to-transparent" />
+                  <div className="relative z-10 flex flex-col justify-between flex-1 gap-5 p-4 sm:p-5 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                      <span className="text-[11px] font-black text-white uppercase tracking-wider bg-[#5A1E65]/90 backdrop-blur-md px-3 py-1 rounded-full border border-white/25 inline-flex items-center gap-1.5 shadow-sm max-w-full break-words">
+                        <Target className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span>{missionCard.eyebrow || 'OUR MISSION'}</span>
+                      </span>
+                      {missionCard.tag && (
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-200 bg-black/45 backdrop-blur-sm px-2.5 py-1 rounded-full shrink-0 max-w-full break-words">
+                          {missionCard.tag}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="font-display text-xl sm:text-2xl font-black text-white leading-snug drop-shadow-sm break-words">
+                      {missionCard.headline}
+                    </h2>
                   </div>
-                  <h2 className="font-display text-2xl md:text-3xl font-black text-slate-950 mb-3 tracking-tight">
-                    Providing advocacy, visibility, safety, and wellness for the LGBTQ+ community.
-                  </h2>
-                  <p className="text-sm text-slate-600 leading-relaxed font-medium">
-                    We exist to eliminate isolation, combat discriminatory stigmas, and guarantee that LGBTQ+ individuals in Ventura County have immediate access to health, fellowship, and care.
+                </div>
+                <div className="p-6 bg-gradient-to-br from-white via-purple-50/40 to-fuchsia-50/40 flex-1 flex flex-col justify-between gap-4">
+                  <p className="text-sm text-slate-700 leading-relaxed font-medium break-words">
+                    {missionCard.body}
                   </p>
+                  <div className="flex flex-wrap gap-2">
+                    {missionCard.pills.map((pill, pIdx) => {
+                      const pillColors = [
+                        'bg-purple-100 text-[#5A1E65] border-purple-200',
+                        'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-200',
+                        'bg-amber-100 text-amber-950 border-amber-200'
+                      ];
+                      return (
+                        <span key={`${pill}-${pIdx}`} className={`px-3 py-1 rounded-full text-[11px] font-extrabold border break-words ${pillColors[pIdx % pillColors.length]}`}>
+                          {pill}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
               </CardSpotlight>
 
               <CardSpotlight 
-                className="glass-card p-8 rounded-3xl border-2 border-emerald-200/80 shadow-lg interactive-card-3d glow-teal h-full flex flex-col justify-between"
+                className="rounded-3xl bg-white border-2 border-emerald-300/90 shadow-xl interactive-card-3d overflow-hidden flex-1 flex flex-col"
+                contentClassName="flex flex-col h-full"
                 tilt={true}
-                maxTilt={6}
+                maxTilt={4}
                 glare={true}
               >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-black text-emerald-800 uppercase tracking-wider bg-emerald-100 px-3 py-1 rounded-full flex items-center gap-1.5">
-                      <Eye className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>OUR VISION</span>
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-400">Equity & Dignity</span>
+                <div className="relative min-h-[12.5rem] w-full overflow-hidden shrink-0 flex flex-col justify-between">
+                  <img
+                    src={visionCard.image || DEFAULT_ABOUT_SECTION.vision.image}
+                    alt={visionCard.eyebrow || 'Ventura County LGBTQ+ vision'}
+                    loading="lazy"
+                    onError={(e) => { e.currentTarget.src = DEFAULT_ABOUT_SECTION.vision.image; }}
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/95 via-teal-900/65 to-transparent" />
+                  <div className="relative z-10 flex flex-col justify-between flex-1 gap-5 p-4 sm:p-5 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                      <span className="text-[11px] font-black text-white uppercase tracking-wider bg-emerald-700/90 backdrop-blur-md px-3 py-1 rounded-full border border-white/25 inline-flex items-center gap-1.5 shadow-sm max-w-full break-words">
+                        <Eye className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span>{visionCard.eyebrow || 'OUR VISION'}</span>
+                      </span>
+                      {visionCard.tag && (
+                        <span className="text-[10px] font-black uppercase tracking-wider text-emerald-100 bg-black/45 backdrop-blur-sm px-2.5 py-1 rounded-full shrink-0 max-w-full break-words">
+                          {visionCard.tag}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="font-display text-xl sm:text-2xl font-black text-white leading-snug drop-shadow-sm break-words">
+                      {visionCard.headline}
+                    </h2>
                   </div>
-                  <h2 className="font-display text-2xl md:text-3xl font-black text-slate-950 mb-3 tracking-tight">
-                    Immediate access to services, celebrated and treated with equity.
-                  </h2>
-                  <p className="text-sm text-slate-600 leading-relaxed font-medium">
-                    {orgInfo.vision}
+                </div>
+                <div className="p-6 bg-gradient-to-br from-white via-emerald-50/40 to-teal-50/40 flex-1 flex flex-col justify-between gap-4">
+                  <p className="text-sm text-slate-700 leading-relaxed font-medium break-words">
+                    {visionCard.body}
                   </p>
+                  <div className="flex flex-wrap gap-2">
+                    {visionCard.pills.map((pill, pIdx) => {
+                      const pillColors = [
+                        'bg-emerald-100 text-emerald-900 border-emerald-200',
+                        'bg-teal-100 text-teal-900 border-teal-200',
+                        'bg-sky-100 text-sky-900 border-sky-200'
+                      ];
+                      return (
+                        <span key={`${pill}-${pIdx}`} className={`px-3 py-1 rounded-full text-[11px] font-extrabold border break-words ${pillColors[pIdx % pillColors.length]}`}>
+                          {pill}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
               </CardSpotlight>
             </div>
 
+            {/* Right Column: Visual DEI Card Breaking Wordy Copy into Concise Editable Sub-Cards */}
             <div className="lg:col-span-6">
               <CardSpotlight 
-                className="glass-card p-8 md:p-10 rounded-3xl border-2 border-amber-200/80 shadow-xl interactive-card-3d glow-amber h-full flex flex-col justify-between"
+                className="rounded-3xl bg-white border-2 border-amber-300/90 shadow-xl interactive-card-3d overflow-hidden h-full flex flex-col"
+                contentClassName="flex flex-col h-full"
                 tilt={true}
-                maxTilt={6}
+                maxTilt={4}
                 glare={true}
               >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-black text-amber-800 uppercase tracking-wider bg-amber-100 px-3 py-1 rounded-full flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                      <span>DIVERSITY, EQUITY & INCLUSION</span>
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-400">Core Values</span>
-                  </div>
-                  <h3 className="font-display text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">
-                    Fostering a Culture of Authentic Belonging
-                  </h3>
-                  <div className="space-y-3.5 text-sm text-slate-600 leading-relaxed font-medium">
-                    <p>
-                      DCVC is committed to fostering, cultivating, and preserving a culture of diversity, equity, and inclusion as we carry out our mission. This commitment applies to both the mission of the organization and the ways we interact with and provide opportunities for our staff, volunteers, and community.
-                    </p>
-                    <p>
-                      We recognize that we cannot be successful without welcoming all perspectives, incorporating all points of view, and driving toward a world where everyone is provided the same opportunity to thrive.
-                    </p>
-                    <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
-                      <p className="font-serif italic text-sm text-amber-950 leading-relaxed">
-                        "The collective sum of individual differences, life experiences, knowledge, and unique capabilities that our employees, volunteers, and community invest in their work shapes our shared culture and organizational achievement."
-                      </p>
+                <div className="relative min-h-[14rem] sm:min-h-[15rem] w-full overflow-hidden shrink-0 flex flex-col justify-between">
+                  <img
+                    src={deiCard.image || DEFAULT_ABOUT_SECTION.dei.image}
+                    alt={deiCard.eyebrow || 'Diversity Collective leadership and community'}
+                    loading="lazy"
+                    onError={(e) => { e.currentTarget.src = DEFAULT_ABOUT_SECTION.dei.image; }}
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-[#5A1E65]/65 to-amber-500/20" />
+                  <div className="relative z-10 flex flex-col justify-between flex-1 gap-5 p-4 sm:p-5 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                      <span className="text-[11px] font-black text-slate-950 uppercase tracking-wider bg-amber-400 px-3 py-1 rounded-full inline-flex items-center gap-1.5 shadow-sm max-w-full break-words">
+                        <Sparkles className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+                        <span>{deiCard.eyebrow || 'DIVERSITY, EQUITY & INCLUSION'}</span>
+                      </span>
+                      {deiCard.tag && (
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-200 bg-black/50 backdrop-blur-sm px-2.5 py-1 rounded-full shrink-0 max-w-full break-words">
+                          {deiCard.tag}
+                        </span>
+                      )}
                     </div>
+                    <h3 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight leading-tight drop-shadow-sm break-words">
+                      {deiCard.headline}
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="p-6 sm:p-7 bg-gradient-to-br from-white via-amber-50/40 to-rose-50/40 flex-1 flex flex-col justify-between gap-5">
+                  {/* Concise Visual Pillar Cards (Editable in Admin Panel) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {deiCard.pillars.map((pillar, idx) => {
+                      const pillarStyles = [
+                        { bg: 'from-purple-50 to-white border-purple-200/90', eyebrow: 'text-[#5A1E65]' },
+                        { bg: 'from-rose-50 to-white border-rose-200/90', eyebrow: 'text-rose-700' },
+                        { bg: 'from-amber-50 to-white border-amber-200/90', eyebrow: 'text-amber-800' }
+                      ][idx % 3];
+                      return (
+                        <div key={`${pillar.title}-${idx}`} className={`p-4 rounded-2xl bg-gradient-to-br ${pillarStyles.bg} border shadow-2xs space-y-1.5 min-w-0`}>
+                          <span className={`text-[10px] font-black uppercase tracking-wider block break-words ${pillarStyles.eyebrow}`}>
+                            {pillar.eyebrow}
+                          </span>
+                          <h4 className="font-display text-sm font-black text-slate-950 break-words">
+                            {pillar.title}
+                          </h4>
+                          <p className="text-xs text-slate-600 leading-relaxed break-words">
+                            {pillar.desc}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Preserved Core DEI Quote */}
+                  <div className="p-5 rounded-2xl bg-gradient-to-r from-[#5A1E65] via-purple-900 to-indigo-950 text-white border border-purple-400/30 shadow-md">
+                    <p className="font-serif italic text-sm sm:text-base text-amber-100 leading-relaxed break-words">
+                      &ldquo;{deiCard.quote}&rdquo;
+                    </p>
                   </div>
                 </div>
               </CardSpotlight>

@@ -33,6 +33,7 @@ import {
 } from '../services/cmsClient.js';
 import { validatePdfFile, uploadAndStorePdf } from '../services/pdfService.js';
 import { cmsStore } from '../../services/cmsStore.js';
+import ImagePicker from './ImagePicker.jsx';
 
 const CATEGORIES = [
   'Cover Letter',
@@ -558,6 +559,7 @@ export default function SponsorshipManager() {
           {/* Hero Badges, CTAs & 4 Pillars */}
           <div className="space-y-4 pt-4 border-t border-slate-100">
             <h4 className="font-display text-sm font-bold text-slate-900">Hero Badges, Quick CTAs &amp; 4 Core Pillars</h4>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">Campaign Badge</label>
@@ -594,6 +596,69 @@ export default function SponsorshipManager() {
                   onChange={(e) => setContentForm({ ...contentForm, secondaryCtaText: e.target.value })}
                   className="w-full text-xs p-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white"
                 />
+              </div>
+            </div>
+
+            {/* Hero Visual Photo Collage Cards (3 Editable Cards) */}
+            <div className="space-y-2.5 pt-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800">Hero Visual Photo Collage Cards (Images, Eyebrows &amp; Titles)</span>
+                <span className="text-[11px] text-slate-500">Top featured photo + 2 lower spotlight cards</span>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                {(contentForm.heroCollage || []).map((card, cIdx) => (
+                  <div key={cIdx} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-[#5A1E65] block">
+                      {cIdx === 0 ? 'Card 1 — Top Wide Feature Photo' : `Card ${cIdx + 1} — Spotlight Photo`}
+                    </span>
+                    <ImagePicker
+                      label="Card Photo"
+                      value={card.image || ''}
+                      onChange={(url) => {
+                        const next = [...(contentForm.heroCollage || [])];
+                        next[cIdx] = { ...next[cIdx], image: url };
+                        setContentForm({ ...contentForm, heroCollage: next });
+                      }}
+                      category="sponsorships"
+                      aspectRatio={cIdx === 0 ? '16:9' : '16:10'}
+                    />
+                    <input
+                      type="text"
+                      value={card.eyebrow || ''}
+                      onChange={(e) => {
+                        const next = [...(contentForm.heroCollage || [])];
+                        next[cIdx] = { ...next[cIdx], eyebrow: e.target.value };
+                        setContentForm({ ...contentForm, heroCollage: next });
+                      }}
+                      placeholder="Eyebrow label (e.g. Ventura County Wide)"
+                      className="w-full text-[11px] font-bold p-1.5 rounded-lg border border-slate-200 bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={card.title || ''}
+                      onChange={(e) => {
+                        const next = [...(contentForm.heroCollage || [])];
+                        next[cIdx] = { ...next[cIdx], title: e.target.value };
+                        setContentForm({ ...contentForm, heroCollage: next });
+                      }}
+                      placeholder="Card Title"
+                      className="w-full text-xs font-bold p-1.5 rounded-lg border border-slate-200 bg-white"
+                    />
+                    {cIdx === 0 && (
+                      <input
+                        type="text"
+                        value={card.badge || ''}
+                        onChange={(e) => {
+                          const next = [...(contentForm.heroCollage || [])];
+                          next[cIdx] = { ...next[cIdx], badge: e.target.value };
+                          setContentForm({ ...contentForm, heroCollage: next });
+                        }}
+                        placeholder="Corner Badge (e.g. 501(c)(3))"
+                        className="w-full text-[11px] p-1.5 rounded-lg border border-slate-200 bg-white"
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -673,7 +738,7 @@ export default function SponsorshipManager() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">Tiers Eyebrow</label>
                 <input
@@ -698,6 +763,16 @@ export default function SponsorshipManager() {
                   type="text"
                   value={contentForm.tiersSubtitle || ''}
                   onChange={(e) => setContentForm({ ...contentForm, tiersSubtitle: e.target.value })}
+                  className="w-full text-xs p-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Compare Link Label</label>
+                <input
+                  type="text"
+                  value={contentForm.compareTiersLinkText || ''}
+                  onChange={(e) => setContentForm({ ...contentForm, compareTiersLinkText: e.target.value })}
+                  placeholder="Compare all tiers below"
                   className="w-full text-xs p-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white"
                 />
               </div>
@@ -813,6 +888,18 @@ export default function SponsorshipManager() {
                       className="text-xs p-2 rounded-xl border border-slate-200 bg-white"
                     />
                   </div>
+
+                  <ImagePicker
+                    label={`Tier #${idx + 1} Banner Photo`}
+                    value={tier.image || ''}
+                    onChange={(url) => {
+                      const next = [...(contentForm.tiers || [])];
+                      next[idx] = { ...next[idx], image: url };
+                      setContentForm({ ...contentForm, tiers: next });
+                    }}
+                    category="sponsorships"
+                    aspectRatio="16:9"
+                  />
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     <textarea
@@ -1018,6 +1105,17 @@ export default function SponsorshipManager() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {(contentForm.activationPathways || []).map((p, idx) => (
                 <div key={idx} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                  <ImagePicker
+                    label={`Pathway ${idx + 1} Photo`}
+                    value={p.image || ''}
+                    onChange={(url) => {
+                      const next = [...(contentForm.activationPathways || [])];
+                      next[idx] = { ...next[idx], image: url };
+                      setContentForm({ ...contentForm, activationPathways: next });
+                    }}
+                    category="sponsorships"
+                    aspectRatio="16:10"
+                  />
                   <input
                     type="text"
                     value={p.title || ''}
@@ -1045,7 +1143,18 @@ export default function SponsorshipManager() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Documents Eyebrow</label>
+              <input
+                type="text"
+                value={contentForm.documentsEyebrow || ''}
+                onChange={(e) => setContentForm({ ...contentForm, documentsEyebrow: e.target.value })}
+                placeholder="DOWNLOADS & MATERIALS"
+                className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-[#5A1E65]/20 focus:border-[#5A1E65]"
+              />
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Documents Section Title</label>
               <input
@@ -1068,9 +1177,20 @@ export default function SponsorshipManager() {
           </div>
 
           <div className="space-y-4 pt-4 border-t border-slate-100">
-            <h4 className="font-display text-sm font-bold text-slate-900">Partnership Inquiry CTA & Contact Block</h4>
+            <h4 className="font-display text-sm font-bold text-slate-900">Partnership Inquiry CTA &amp; Contact Block</h4>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">CTA Eyebrow</label>
+                <input
+                  type="text"
+                  value={contentForm.contactEyebrow || ''}
+                  onChange={(e) => setContentForm({ ...contentForm, contactEyebrow: e.target.value })}
+                  placeholder="BESPOKE PARTNERSHIP ACTIVATIONS"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-[#5A1E65]/20 focus:border-[#5A1E65]"
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">CTA Heading</label>
                 <input
@@ -1087,6 +1207,17 @@ export default function SponsorshipManager() {
                   type="text"
                   value={contentForm.contactCtaText || ''}
                   onChange={(e) => setContentForm({ ...contentForm, contactCtaText: e.target.value })}
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-[#5A1E65]/20 focus:border-[#5A1E65]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Contact Box Heading</label>
+                <input
+                  type="text"
+                  value={contentForm.contactCardTitle || ''}
+                  onChange={(e) => setContentForm({ ...contentForm, contactCardTitle: e.target.value })}
+                  placeholder="Direct Partnership Contacts"
                   className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-[#5A1E65]/20 focus:border-[#5A1E65]"
                 />
               </div>

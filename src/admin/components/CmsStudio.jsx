@@ -94,6 +94,7 @@ import {
   saveCmsCommunityGroup,
   deleteCmsCommunityGroup,
   saveCmsSettings,
+  waitForCmsPublish,
   DEFAULT_CMS_SEED
 } from '../services/cmsClient.js';
 import {
@@ -106,8 +107,8 @@ import {
 } from '../services/adminClient.js';
 import { parseEventDate, normalizeCmsEvent } from '../../utils/eventDates.js';
 import { orgInfo } from '../../data/dcvcData.js';
-import { SYNC_EVENTS } from '../../services/liveSync.js';
-import { cmsStore } from '../../services/cmsStore.js';
+import { SYNC_EVENTS, fetchAndApplyLiveSiteState } from '../../services/liveSync.js';
+import { cmsStore, DEFAULT_ABOUT_SECTION } from '../../services/cmsStore.js';
 import {
   canAccessCmsSubTab,
   getFirstAllowedCmsSubTab,
@@ -314,13 +315,21 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         }));
       }
     };
+    const unsubStore = cmsStore.subscribe(onCmsUpdate);
     window.addEventListener(SYNC_EVENTS.CMS_CHANGED, onCmsUpdate);
     window.addEventListener('dcvc-admin-cms-subtab', onSubTabNav);
     window.addEventListener('dcvc-admin-create-podcast', onCreatePodcast);
+    fetchAndApplyLiveSiteState({ force: true })
+      .then(() => {
+        setCmsData({ ...getLiveCmsData() });
+        setTrainingPageData(getCmsTrainingPageContent());
+      })
+      .catch(() => {});
     cmsStore.syncGalleryFromApi({ broadcast: false }).then(() => {
       setCmsData({ ...getLiveCmsData() });
     });
     return () => {
+      unsubStore();
       window.removeEventListener(SYNC_EVENTS.CMS_CHANGED, onCmsUpdate);
       window.removeEventListener('dcvc-admin-cms-subtab', onSubTabNav);
       window.removeEventListener('dcvc-admin-create-podcast', onCreatePodcast);
@@ -900,13 +909,29 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         date: item.date || parsed?.displayDate || ''
       });
     } else if (type === 'program') {
-      const progImages = Array.isArray(item.images) && item.images.length > 0
-        ? item.images
-        : (item.heroImage ? [item.heroImage] : ['/images/crc-building.jpg']);
+      const rawImages = Array.isArray(item.images) ? item.images.filter(Boolean) : [];
+      const resolvedHero = item.heroImage || rawImages[0] || item.image || '/images/crc-building.jpg';
+      const progImages = rawImages.length > 0
+        ? [resolvedHero, ...rawImages.filter((u) => u !== resolvedHero)]
+        : [resolvedHero];
       setFormData({
         ...item,
         images: progImages,
-        heroImage: item.heroImage || progImages[0],
+        heroImage: resolvedHero,
+        image: resolvedHero,
+        originalId: item.id || item.slug,
+        originalSlug: item.slug
+      });
+    } else if (type === 'specialEngagement') {
+      const rawSeImages = Array.isArray(item.images) ? item.images.filter(Boolean) : [];
+      const resolvedSeImage = item.image || rawSeImages[0] || '/images/youth-umbrella.jpg';
+      const syncedSeImages = rawSeImages.length > 0
+        ? [resolvedSeImage, ...rawSeImages.filter((u) => u !== resolvedSeImage)]
+        : [resolvedSeImage];
+      setFormData({
+        ...item,
+        image: resolvedSeImage,
+        images: syncedSeImages,
         originalId: item.id || item.slug,
         originalSlug: item.slug
       });
@@ -962,17 +987,46 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       const cleanTitle = (formData.title || '').trim();
       const fallbackSlug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
       const progSlug = (formData.slug || '').trim() || fallbackSlug || `program-${Date.now()}`;
-      const heroImg = formData.images?.[0] || formData.heroImage || '/images/crc-building.jpg';
+      const hasExplicitImages = Array.isArray(formData.images);
+      const cleanImages = hasExplicitImages ? formData.images.filter(Boolean) : [];
+      const hideImg = Boolean(formData.hideImage) || (hasExplicitImages && cleanImages.length === 0 && !formData.heroImage);
+      const heroImg = hideImg
+        ? ''
+        : (cleanImages.length > 0
+            ? (formData.heroImage && cleanImages.includes(formData.heroImage) ? formData.heroImage : cleanImages[0])
+            : (formData.heroImage || formData.image || ''));
+      const syncedImages = hideImg
+        ? []
+        : (cleanImages.length > 0
+            ? [heroImg, ...cleanImages.filter((u) => u !== heroImg)]
+            : (heroImg ? [heroImg] : []));
       const payload = {
         ...formData,
         heroImage: heroImg,
-        images: Array.isArray(formData.images) && formData.images.length > 0 ? formData.images : [heroImg],
+        image: heroImg,
+        images: syncedImages,
+        hideImage: hideImg,
+        showOnHomepage: formData.showOnHomepage !== false,
         slug: progSlug,
         originalId: editingItem?.id || editingItem?.slug,
         originalSlug: editingItem?.slug
       };
-      saveCmsProgram(payload);
-      showToast(`Program "${formData.title}" published live.`);
+      setIsSavingModal(true);
+      try {
+        saveCmsProgram(payload);
+        const syncRes = await waitForCmsPublish();
+        if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+          showToast(`Saved locally, but server sync failed (${syncRes.error || 'please sign in again'}). Refresh may revert until saved to server.`, 'error');
+        } else {
+          showToast(`Program "${formData.title}" saved & synced live.`);
+        }
+        refreshData();
+        setModalType(null);
+        setEditingItem(null);
+      } finally {
+        setIsSavingModal(false);
+      }
+      return;
     } else if (modalType === 'event') {
       const cleanTitle = (formData.title || '').trim();
       if (!cleanTitle) {
@@ -984,17 +1038,25 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         editingItem?.id || editingItem?.slug || formData.originalId || formData.originalSlug
       );
       const eventStatus = formData.status || (formData.published === false ? 'draft' : 'published');
-      const isAidsWalk = (editingItem?.id || formData.id || uniqueSlug) === 'aids-walk-ventura' || uniqueSlug === 'mini-aids-walk-ventura-2026';
-      const eventImg = formData.image || formData.images?.[0] || (isAidsWalk ? '' : '/images/community-gathering.jpg');
+      const hasExplicitEvtImages = Array.isArray(formData.images);
+      const cleanEvtImages = hasExplicitEvtImages ? formData.images.filter(Boolean) : [];
+      const hideEvtImg = Boolean(formData.hideImage) || (hasExplicitEvtImages && cleanEvtImages.length === 0 && !formData.image);
+      const eventImg = hideEvtImg
+        ? ''
+        : (cleanEvtImages.length > 0
+            ? (formData.image && cleanEvtImages.includes(formData.image) ? formData.image : cleanEvtImages[0])
+            : (formData.image || ''));
       const eventPayload = {
         ...formData,
         title: cleanTitle,
         slug: uniqueSlug,
         status: eventStatus,
         published: eventStatus !== 'draft',
+        showOnHomepage: formData.showOnHomepage !== false,
+        hideImage: hideEvtImg,
         signatureLink: formData.signatureLink || (formData.featured ? `/events/${uniqueSlug}` : undefined),
         image: eventImg,
-        images: Array.isArray(formData.images) && formData.images.length > 0 ? formData.images : (eventImg ? [eventImg] : [])
+        images: hideEvtImg ? [] : (cleanEvtImages.length > 0 ? [eventImg, ...cleanEvtImages.filter((u) => u !== eventImg)] : (eventImg ? [eventImg] : []))
       };
       const normalizedEvent = normalizeCmsEvent(eventPayload);
       saveCmsEvent(normalizedEvent);
@@ -1005,16 +1067,44 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         showToast('Please enter a title for the Special Engagement.', 'error');
         return;
       }
-      const seImg = formData.image || formData.images?.[0] || '/images/youth-umbrella.jpg';
-      cmsStore.saveSpecialEngagement({
-        ...formData,
-        title: cleanTitle,
-        image: seImg,
-        images: Array.isArray(formData.images) && formData.images.length > 0 ? formData.images : [seImg],
-        originalId: editingItem?.id || formData.originalId,
-        originalSlug: editingItem?.slug || formData.originalSlug
-      });
-      showToast(`Special Engagement "${cleanTitle}" saved live.`);
+      const hasExplicitSeImages = Array.isArray(formData.images);
+      const cleanSeImages = hasExplicitSeImages ? formData.images.filter(Boolean) : [];
+      const hideSeImg = Boolean(formData.hideImage) || (hasExplicitSeImages && cleanSeImages.length === 0 && !formData.image);
+      const seImg = hideSeImg
+        ? ''
+        : (cleanSeImages.length > 0
+            ? (formData.image && cleanSeImages.includes(formData.image) ? formData.image : cleanSeImages[0])
+            : (formData.image || ''));
+      const syncedSeImages = hideSeImg
+        ? []
+        : (cleanSeImages.length > 0
+            ? [seImg, ...cleanSeImages.filter((u) => u !== seImg)]
+            : (seImg ? [seImg] : []));
+      setIsSavingModal(true);
+      try {
+        cmsStore.saveSpecialEngagement({
+          ...formData,
+          title: cleanTitle,
+          image: seImg,
+          images: syncedSeImages,
+          hideImage: hideSeImg,
+          showOnHomepage: formData.showOnHomepage !== false,
+          originalId: editingItem?.id || formData.originalId,
+          originalSlug: editingItem?.slug || formData.originalSlug
+        });
+        const syncRes = await waitForCmsPublish();
+        if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+          showToast(`Saved locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+        } else {
+          showToast(`Special Engagement "${cleanTitle}" saved & synced live.`);
+        }
+        refreshData();
+        setModalType(null);
+        setEditingItem(null);
+      } finally {
+        setIsSavingModal(false);
+      }
+      return;
     } else if (modalType === 'news') {
       const cleanTitle = (formData.title || '').trim();
       if (!cleanTitle) {
@@ -1125,8 +1215,11 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       const normalizedMaterials = Array.isArray(formData.materials)
         ? formData.materials
         : String(formData.materials || '').split('\n').map((s) => s.trim()).filter(Boolean);
+      const normalizedImg = formData.image || formData.heroImage || '';
       saveCmsTraining({
         ...formData,
+        image: normalizedImg,
+        heroImage: normalizedImg,
         learningObjectives: normalizedObjectives,
         materials: normalizedMaterials
       });
@@ -1710,8 +1803,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         </div>
       </div>
 
-      {/* Sub-Tab Navigation Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-200">
+      {/* Sub-Tab Navigation Bar (Wrapped so all CMS sections are directly accessible without scrolling right) */}
+      <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200">
         {subTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeSubTab === tab.id;
@@ -1841,7 +1934,25 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                     <span>Preview</span>
                   </a>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextVisible = prog.showOnHomepage === false;
+                        saveCmsProgram({ ...prog, showOnHomepage: nextVisible });
+                        refreshData();
+                        showToast(nextVisible ? `"${prog.title}" visible on Homepage.` : `"${prog.title}" hidden from Homepage.`);
+                      }}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                        prog.showOnHomepage === false
+                          ? 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-emerald-50 hover:text-emerald-800'
+                          : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-slate-100'
+                      }`}
+                      title="Toggle visibility on Homepage"
+                    >
+                      {prog.showOnHomepage === false ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      <span>{prog.showOnHomepage === false ? 'Home: Off' : 'Home: On'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => openEditModal('program', prog)}
@@ -3138,10 +3249,12 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                     <div>
                       <div className="aspect-[16/9] bg-slate-100 relative overflow-hidden">
                         <img
-                          src={eng.image || eng.images?.[0] || '/images/youth-umbrella.jpg'}
+                          key={eng.image || eng.images?.[0] || 'se-default'}
+                          src={eng.image || (Array.isArray(eng.images) && eng.images[0]) || '/images/youth-umbrella.jpg'}
                           alt={eng.title}
                           decoding="async"
                           className="w-full h-full object-cover"
+                          onError={(e) => { e.currentTarget.src = '/images/crc-building.jpg'; }}
                         />
                         <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/95 text-indigo-950 font-black text-[10px] uppercase shadow-xs">
                           {eng.host || 'Hosted Partner'}
@@ -3325,6 +3438,25 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextVisible = evt.showOnHomepage === false;
+                      saveCmsEvent({ ...evt, showOnHomepage: nextVisible });
+                      refreshData();
+                      showToast(nextVisible ? `"${evt.title}" visible on Homepage.` : `"${evt.title}" hidden from Homepage.`);
+                    }}
+                    className={`px-2.5 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      evt.showOnHomepage === false
+                        ? 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-emerald-50 hover:text-emerald-800'
+                        : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-slate-100'
+                    }`}
+                    title="Toggle visibility on Homepage (Upcoming Programs & Events)"
+                  >
+                    {evt.showOnHomepage === false ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <span>{evt.showOnHomepage === false ? 'Home: Hidden' : 'Home: Visible'}</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => openCancelModal(evt)}
@@ -5103,7 +5235,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   key: 'directory',
                   label: 'Business Directory (/directory)',
                   eyebrow: 'VENTURA COUNTY AFFIRMING NETWORK',
-                  headline: 'LGBTQ+ Business Directory.',
+                  headline: 'LGBTQ+ and Ally Business Directory',
                   description: 'Discover verified welcoming spaces, healthcare providers, and local services across all 10 Ventura County cities.'
                 },
                 {
@@ -5228,6 +5360,253 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
               })}
             </div>
           </div>
+
+          {/* About Page Mission, Vision & DEI Visual Cards Editor */}
+          {(() => {
+            const aboutSec = cmsData.settings?.aboutSection || {};
+            const mission = {
+              ...DEFAULT_ABOUT_SECTION.mission,
+              ...(aboutSec.mission || {}),
+              pills: Array.isArray(aboutSec.mission?.pills) ? aboutSec.mission.pills : DEFAULT_ABOUT_SECTION.mission.pills
+            };
+            const vision = {
+              ...DEFAULT_ABOUT_SECTION.vision,
+              ...(aboutSec.vision || {}),
+              pills: Array.isArray(aboutSec.vision?.pills) ? aboutSec.vision.pills : DEFAULT_ABOUT_SECTION.vision.pills
+            };
+            const dei = {
+              ...DEFAULT_ABOUT_SECTION.dei,
+              ...(aboutSec.dei || {}),
+              pillars: Array.isArray(aboutSec.dei?.pillars) ? aboutSec.dei.pillars : DEFAULT_ABOUT_SECTION.dei.pillars
+            };
+            const updateAboutGroup = (groupKey, patch) => {
+              setCmsData((prev) => ({
+                ...prev,
+                settings: {
+                  ...prev.settings,
+                  aboutSection: {
+                    ...(prev.settings?.aboutSection || {}),
+                    [groupKey]: {
+                      ...(DEFAULT_ABOUT_SECTION[groupKey] || {}),
+                      ...(prev.settings?.aboutSection?.[groupKey] || {}),
+                      ...patch
+                    }
+                  }
+                }
+              }));
+            };
+            return (
+              <div className="p-6 rounded-3xl bg-white border-2 border-purple-200 shadow-sm space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-xl font-bold text-slate-950">
+                      About Page: Mission, Vision &amp; DEI Visual Cards
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Edit every photo, eyebrow badge, heading, pill, DEI pillar card, and quote on the About page.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => saveSettingsSection('aboutSection', { successMessage: 'About page Mission, Vision & DEI cards published live!' })}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition-all ${
+                      savedSettingsSection === 'aboutSection'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#5A1E65] hover:bg-purple-900 text-white'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{savedSettingsSection === 'aboutSection' ? 'Saved!' : 'Publish About Cards'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {/* Mission Card Editor */}
+                  <div className="p-4 rounded-2xl bg-purple-50/40 border border-purple-200 space-y-3">
+                    <span className="text-xs font-black uppercase tracking-wider text-[#5A1E65]">1. Mission Photo Card</span>
+                    <ImagePicker
+                      label="Mission Banner Photo"
+                      value={mission.image || ''}
+                      onChange={(url) => updateAboutGroup('mission', { image: url })}
+                      category="about"
+                      aspectRatio="16:9"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={mission.eyebrow || ''}
+                        onChange={(e) => updateAboutGroup('mission', { eyebrow: e.target.value })}
+                        placeholder="Eyebrow (e.g. OUR MISSION)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={mission.tag || ''}
+                        onChange={(e) => updateAboutGroup('mission', { tag: e.target.value })}
+                        placeholder="Corner Tag (e.g. Ventura County)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={mission.headline || ''}
+                      onChange={(e) => updateAboutGroup('mission', { headline: e.target.value })}
+                      placeholder="Mission Headline"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white"
+                    />
+                    <textarea
+                      rows={2}
+                      value={mission.body || ''}
+                      onChange={(e) => updateAboutGroup('mission', { body: e.target.value })}
+                      placeholder="Mission body copy"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={(mission.pills || []).join(', ')}
+                      onChange={(e) => updateAboutGroup('mission', { pills: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })}
+                      placeholder="Highlight Pills (comma-separated)"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                  </div>
+
+                  {/* Vision Card Editor */}
+                  <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-200 space-y-3">
+                    <span className="text-xs font-black uppercase tracking-wider text-emerald-800">2. Vision Photo Card</span>
+                    <ImagePicker
+                      label="Vision Banner Photo"
+                      value={vision.image || ''}
+                      onChange={(url) => updateAboutGroup('vision', { image: url })}
+                      category="about"
+                      aspectRatio="16:9"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={vision.eyebrow || ''}
+                        onChange={(e) => updateAboutGroup('vision', { eyebrow: e.target.value })}
+                        placeholder="Eyebrow (e.g. OUR VISION)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={vision.tag || ''}
+                        onChange={(e) => updateAboutGroup('vision', { tag: e.target.value })}
+                        placeholder="Corner Tag (e.g. Equity & Dignity)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={vision.headline || ''}
+                      onChange={(e) => updateAboutGroup('vision', { headline: e.target.value })}
+                      placeholder="Vision Headline"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white"
+                    />
+                    <textarea
+                      rows={2}
+                      value={vision.body || ''}
+                      onChange={(e) => updateAboutGroup('vision', { body: e.target.value })}
+                      placeholder="Vision body copy"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={(vision.pills || []).join(', ')}
+                      onChange={(e) => updateAboutGroup('vision', { pills: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })}
+                      placeholder="Highlight Pills (comma-separated)"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+
+                {/* DEI Card & 3 Pillars Editor */}
+                <div className="p-4 rounded-2xl bg-amber-50/40 border border-amber-200 space-y-3">
+                  <span className="text-xs font-black uppercase tracking-wider text-amber-900">3. Diversity, Equity &amp; Inclusion (DEI) Visual Card</span>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <ImagePicker
+                      label="DEI Banner Photo"
+                      value={dei.image || ''}
+                      onChange={(url) => updateAboutGroup('dei', { image: url })}
+                      category="about"
+                      aspectRatio="16:9"
+                    />
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={dei.eyebrow || ''}
+                          onChange={(e) => updateAboutGroup('dei', { eyebrow: e.target.value })}
+                          placeholder="DEI Eyebrow"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={dei.tag || ''}
+                          onChange={(e) => updateAboutGroup('dei', { tag: e.target.value })}
+                          placeholder="DEI Tag (e.g. Core Values)"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={dei.headline || ''}
+                        onChange={(e) => updateAboutGroup('dei', { headline: e.target.value })}
+                        placeholder="DEI Headline"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold bg-white"
+                      />
+                      <textarea
+                        rows={2}
+                        value={dei.quote || ''}
+                        onChange={(e) => updateAboutGroup('dei', { quote: e.target.value })}
+                        placeholder="Core DEI Quote"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {(dei.pillars || []).map((pillar, pIdx) => (
+                      <div key={pIdx} className="p-3 rounded-xl bg-white border border-amber-200/80 space-y-2">
+                        <input
+                          type="text"
+                          value={pillar.eyebrow || ''}
+                          onChange={(e) => {
+                            const next = [...(dei.pillars || [])];
+                            next[pIdx] = { ...next[pIdx], eyebrow: e.target.value };
+                            updateAboutGroup('dei', { pillars: next });
+                          }}
+                          placeholder="Eyebrow (e.g. 01 · Culture)"
+                          className="w-full px-2 py-1 rounded border border-slate-200 text-[11px] font-bold"
+                        />
+                        <input
+                          type="text"
+                          value={pillar.title || ''}
+                          onChange={(e) => {
+                            const next = [...(dei.pillars || [])];
+                            next[pIdx] = { ...next[pIdx], title: e.target.value };
+                            updateAboutGroup('dei', { pillars: next });
+                          }}
+                          placeholder="Card Heading"
+                          className="w-full px-2 py-1 rounded border border-slate-200 text-xs font-bold"
+                        />
+                        <textarea
+                          rows={2}
+                          value={pillar.desc || ''}
+                          onChange={(e) => {
+                            const next = [...(dei.pillars || [])];
+                            next[pIdx] = { ...next[pIdx], desc: e.target.value };
+                            updateAboutGroup('dei', { pillars: next });
+                          }}
+                          placeholder="Card Description"
+                          className="w-full px-2 py-1 rounded border border-slate-200 text-[11px]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-6">
             <div>
@@ -5873,8 +6252,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
 
                   <div>
                     <ImagePicker
-                      value={formData.image || ''}
-                      onChange={(url) => setFormData({ ...formData, image: url, images: [url] })}
+                      value={formData.image || (Array.isArray(formData.images) && formData.images[0]) || ''}
+                      onChange={(url) => setFormData((prev) => ({ ...prev, image: url, images: url ? [url] : [] }))}
                       aspectRatio="aspect-[16/10]"
                       label="Special Engagement Card Picture"
                     />
@@ -5912,6 +6291,30 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                         className="w-full px-3 py-2 border rounded-xl text-xs"
                       />
                     </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-200 flex flex-wrap items-center gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
+                      <input
+                        type="checkbox"
+                        checked={formData.showOnHomepage !== false}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, showOnHomepage: e.target.checked }))}
+                        className="accent-[#5A1E65] w-4 h-4"
+                      />
+                      <span>Show on Homepage</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.hideImage)}
+                        onChange={(e) => setFormData((prev) => ({
+                          ...prev,
+                          hideImage: e.target.checked,
+                          ...(e.target.checked ? { image: '', images: [] } : {})
+                        }))}
+                        className="accent-rose-600 w-4 h-4"
+                      />
+                      <span>No photo on card (hide image)</span>
+                    </label>
                   </div>
                 </>
               )}
@@ -6389,6 +6792,54 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       className="w-full px-3 py-2 border rounded-xl text-xs"
                     />
                   </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Card Button Label</label>
+                      <input
+                        type="text"
+                        value={formData.ctaText || ''}
+                        onChange={(e) => setFormData({ ...formData, ctaText: e.target.value })}
+                        placeholder="e.g. Explore Program & Times"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Card Button Link (Optional)</label>
+                      <input
+                        type="text"
+                        value={formData.ctaLink || ''}
+                        onChange={(e) => setFormData({ ...formData, ctaLink: e.target.value })}
+                        placeholder="Default: /programs/<slug>"
+                        className="w-full px-3 py-2 border rounded-xl text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-200 flex flex-wrap items-center gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
+                      <input
+                        type="checkbox"
+                        checked={formData.showOnHomepage !== false}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, showOnHomepage: e.target.checked }))}
+                        className="accent-[#5A1E65] w-4 h-4"
+                      />
+                      <span>Show on Homepage</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.hideImage)}
+                        onChange={(e) => setFormData((prev) => ({
+                          ...prev,
+                          hideImage: e.target.checked,
+                          ...(e.target.checked ? { heroImage: '', image: '', images: [] } : {})
+                        }))}
+                        className="accent-rose-600 w-4 h-4"
+                      />
+                      <span>No photo on card (hide image)</span>
+                    </label>
+                  </div>
                 </>
               )}
 
@@ -6584,11 +7035,33 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
+                          checked={formData.showOnHomepage !== false}
+                          onChange={(e) => setFormData((prev) => ({ ...prev, showOnHomepage: e.target.checked }))}
+                          className="accent-[#5A1E65]"
+                        />
+                        <span className="text-xs font-bold text-emerald-800">Show on Homepage (Upcoming Programs &amp; Events)</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
                           checked={formData.featured || false}
                           onChange={(e) => setFormData((prev) => ({ ...prev, featured: e.target.checked }))}
                           className="accent-[#5A1E65]"
                         />
                         <span className="text-xs font-bold text-slate-700">Signature Event (Shows in Signature Spotlight)</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formData.hideImage)}
+                          onChange={(e) => setFormData((prev) => ({
+                            ...prev,
+                            hideImage: e.target.checked,
+                            ...(e.target.checked ? { image: '', images: [] } : {})
+                          }))}
+                          className="accent-rose-600"
+                        />
+                        <span className="text-xs font-bold text-slate-700">No photo on card</span>
                       </label>
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input
@@ -6599,6 +7072,16 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                         />
                         <span className="text-xs font-bold text-rose-700">Mark Cancelled</span>
                       </label>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Card Button Label</label>
+                      <input
+                        type="text"
+                        value={formData.ctaText || ''}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, ctaText: e.target.value }))}
+                        placeholder="e.g. Details & RSVP, Event Details & Info"
+                        className="w-full px-3 py-2 border rounded-xl text-xs bg-white"
+                      />
                     </div>
 
                     {formData.featured && (
@@ -7229,6 +7712,13 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
               {/* Training Workshop Form Fields */}
               {modalType === 'training' && (
                 <>
+                  <ImagePicker
+                    label="Workshop Card & Detail Banner Photo"
+                    value={formData.image || formData.heroImage || ''}
+                    onChange={(url) => setFormData((prev) => ({ ...prev, image: url, heroImage: url }))}
+                    category="training"
+                    aspectRatio="16:9"
+                  />
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Workshop Title <span className="text-rose-500">*</span></label>
                     <input

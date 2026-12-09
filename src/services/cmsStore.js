@@ -19,9 +19,24 @@ export function mergeProgramsWithDefaults(savedPrograms = [], defaultPrograms = 
     if (key && !deletedSet.has(key) && !deletedSet.has(prog.slug) && !deletedSet.has(prog.id) && !seenKeys.has(key)) {
       seenKeys.add(key);
       const seedMatch = seed.find(s => (s.slug && s.slug === key) || (s.id && s.id === key) || (s.slug && prog.slug && s.slug === prog.slug));
+      const hasExplicitImages = Array.isArray(prog.images);
+      const savedImages = hasExplicitImages ? prog.images.filter(Boolean) : [];
+      const isHiddenImg = prog.hideImage === true || (hasExplicitImages && savedImages.length === 0 && !prog.heroImage);
+      const resolvedHero = isHiddenImg
+        ? ''
+        : (prog.heroImage || savedImages[0] || prog.image || (seedMatch && (seedMatch.heroImage || seedMatch.image)) || '');
+      const resolvedImages = isHiddenImg
+        ? []
+        : (savedImages.length > 0
+            ? (resolvedHero ? [resolvedHero, ...savedImages.filter((u) => u !== resolvedHero)] : savedImages)
+            : (resolvedHero ? [resolvedHero] : []));
       result.push({
         ...(seedMatch || {}),
         ...prog,
+        heroImage: resolvedHero,
+        image: resolvedHero,
+        images: resolvedImages,
+        hideImage: isHiddenImg,
         slug: prog.slug || (seedMatch && seedMatch.slug) || key,
         id: prog.id || (seedMatch && seedMatch.id) || `prog-${key}`
       });
@@ -285,9 +300,23 @@ export function mergeEventsWithDefaults(savedEvents = [], defaultEvents = null, 
       if (cleanSlug) seenKeys.add(cleanSlug);
 
       const seedMatch = seed.find(s => (s.id && s.id === cleanId) || (s.slug && cleanSlug && s.slug === cleanSlug) || (s.title && s.title.toLowerCase().trim() === cleanTitle));
+      const hasExplicitImages = Array.isArray(evt.images);
+      const savedImages = hasExplicitImages ? evt.images.filter(Boolean) : [];
+      const isHiddenImg = evt.hideImage === true || (hasExplicitImages && savedImages.length === 0 && !evt.image);
+      const resolvedEvtImage = isHiddenImg
+        ? ''
+        : (evt.image || savedImages[0] || (seedMatch && seedMatch.image) || '');
+      const resolvedEvtImages = isHiddenImg
+        ? []
+        : (savedImages.length > 0
+            ? (resolvedEvtImage ? [resolvedEvtImage, ...savedImages.filter((u) => u !== resolvedEvtImage)] : savedImages)
+            : (resolvedEvtImage ? [resolvedEvtImage] : []));
       const norm = normalizeCmsEvent({
         ...(seedMatch || {}),
         ...evt,
+        image: resolvedEvtImage,
+        images: resolvedEvtImages,
+        hideImage: isHiddenImg,
         id: cleanId || (seedMatch && seedMatch.id) || `evt-${Date.now()}`,
         slug: cleanSlug || (seedMatch && seedMatch.slug) || (evt.title ? evt.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'event')
       });
@@ -613,6 +642,11 @@ export const DEFAULT_TRAINING_PAGE_CONTENT = {
   calculatorTitle: "Estimate Your Business Impact & Training Track",
   calculatorSubtitle: "Discover the measurable community reach, compliance safeguards, and customer loyalty your business unlocks through DCVC accreditation.",
 
+  // Course Catalog section
+  catalogEyebrow: "WORKSHOP & CERTIFICATION CATALOG",
+  catalogTitle: "Curriculum Tracks & Specialized Modules",
+  catalogSubtitle: "From storefront accreditation to clinical intake and youth advocacy, every workshop is led by certified educators and customized to your sector.",
+
   // Testimonials section
   testimonialsEyebrow: "PROVEN COMMUNITY TRUST",
   testimonialsTitle: "Trusted by Ventura County Commerce",
@@ -660,6 +694,49 @@ export const DEFAULT_TRAINING_PAGE_CONTENT = {
   bottomBannerButtonText: "Request Workshop Proposal"
 };
 
+export const DEFAULT_ABOUT_SECTION = {
+  mission: {
+    eyebrow: "OUR MISSION",
+    tag: "Ventura County",
+    headline: "Advocacy, visibility, safety & wellness for the LGBTQ+ community.",
+    body: "We exist to eliminate isolation, combat discriminatory stigmas, and guarantee immediate access to health, fellowship, and care across Ventura County.",
+    image: "/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp",
+    pills: ["Eliminate Isolation", "Combat Stigma", "Health & Fellowship"]
+  },
+  vision: {
+    eyebrow: "OUR VISION",
+    tag: "Equity & Dignity",
+    headline: "Immediate access to services, celebrated and treated with equity.",
+    body: "A Ventura County where every LGBTQ+ individual and intersecting identity has immediate access to affirming resources, safe gathering spaces, and equitable care.",
+    image: "/images/media/pride-month-2024-3-mx5ot3w7.webp",
+    pills: ["Intersecting Identities", "Immediate Care", "Equity & Respect"]
+  },
+  dei: {
+    eyebrow: "DIVERSITY, EQUITY & INCLUSION",
+    tag: "Core Values",
+    headline: "Fostering a Culture of Authentic Belonging",
+    image: "/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp",
+    pillars: [
+      {
+        eyebrow: "01 · Culture",
+        title: "Mission & People",
+        desc: "Cultivating diversity, equity, and inclusion across our mission, staff, volunteers, and community."
+      },
+      {
+        eyebrow: "02 · Inclusion",
+        title: "Every Perspective",
+        desc: "Welcoming all perspectives and incorporating all points of view into how we serve."
+      },
+      {
+        eyebrow: "03 · Equity",
+        title: "Equal Opportunity",
+        desc: "Driving toward a Ventura County where everyone has the same opportunity to thrive."
+      }
+    ],
+    quote: "The collective sum of individual differences, life experiences, knowledge, and unique capabilities that our employees, volunteers, and community invest in their work shapes our shared culture and organizational achievement."
+  }
+};
+
 export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
   heroEyebrow: "PARTNER WITH DIVERSITY COLLECTIVE",
   campaignBadge: "2027 Sponsorship Campaign",
@@ -669,6 +746,26 @@ export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
   introduction: "Diversity Collective Ventura County welcomes corporate sponsors, civic foundations, regional employers, and community partners committed to making a lasting impact. Your partnership directly champions our four foundational pillars: Community Advocacy, Cultural Visibility, Safe Peer Sanctuaries, and Equitable Public Health Access across all ten cities of Ventura County.",
   primaryCtaText: "Explore 2027 Tiers",
   secondaryCtaText: "2027 Packets & PDFs",
+  heroCollage: [
+    {
+      image: "/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp",
+      eyebrow: "Ventura County Wide",
+      title: "Year-Round Community Visibility",
+      badge: "501(c)(3)"
+    },
+    {
+      image: "/images/media/20240504-195308-mx5mubky.webp",
+      eyebrow: "Annual Celebration",
+      title: "Youth Pride Prom",
+      badge: ""
+    },
+    {
+      image: "/images/media/estebanleyvaphoto-diversitycollective-34-mx5nssif.webp",
+      eyebrow: "Ventura County Pride",
+      title: "Partner Activations",
+      badge: ""
+    }
+  ],
   pillars: [
     { pillar: "Pillar I", title: "Advocacy", desc: "Civic representation & policy" },
     { pillar: "Pillar II", title: "Visibility", desc: "Pride & community culture" },
@@ -678,6 +775,7 @@ export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
   tiersEyebrow: "2027 SPONSORSHIP OPPORTUNITIES",
   tiersHeading: "2027 Sponsorship Tiers & Partner Benefits",
   tiersSubtitle: "Structured investment levels designed for meaningful brand alignment, premier recognition at major regional events, and direct community impact.",
+  compareTiersLinkText: "Compare all tiers below",
   tiers: [
     {
       id: "premier-corporate",
@@ -686,6 +784,7 @@ export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
       price: "$25,000+",
       cadence: "Annual Title Partnership",
       badge: "Flagship Tier",
+      image: "/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp",
       featured: true,
       summary: "Top-tier title alignment across Ventura County Pride, Health & Wellness Fairs, and year-round Community Resource Center recognition.",
       benefits: [
@@ -702,6 +801,7 @@ export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
       price: "$10,000 – $24,999",
       cadence: "Program Track Sponsor",
       badge: "High Impact",
+      image: "/images/media/estebanleyvaphoto-diversitycollective-34-mx5nssif.webp",
       featured: false,
       summary: "Official sponsor of key program tracks—Youth Safe Sanctuaries or Diversity SHINES clinical suites—with prominent stage presence.",
       benefits: [
@@ -718,6 +818,7 @@ export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
       price: "$5,000 – $9,999",
       cadence: "Signature Program Activation",
       badge: "Event Focus",
+      image: "/images/pride-prom.jpeg",
       featured: false,
       summary: "Targeted activation sponsorship for signature DCVC programs such as Pride Prom, AIDS Walk Ventura, or Diversity Toastmasters.",
       benefits: [
@@ -733,6 +834,7 @@ export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
       price: "$1,500 – $4,999",
       cadence: "Local Business & Storefront",
       badge: "Local Ally",
+      image: "/images/media/cc1-mx4594rp.webp",
       featured: false,
       summary: "Storefront and local business sponsorship connecting neighborhood allies with Ventura County’s LGBTQ+ community.",
       benefits: [
@@ -748,6 +850,7 @@ export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
       price: "Valued Gift-in-Kind",
       cadence: "Goods, Tech & Pro-Bono",
       badge: "Operational Support",
+      image: "/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp",
       featured: false,
       summary: "Essential hardware, clinic supplies, event hospitality, and professional services that directly power DCVC operations.",
       benefits: [
@@ -778,12 +881,27 @@ export const DEFAULT_SPONSORSHIP_PAGE_CONTENT = {
     { value: "501(c)(3)", label: "EIN 46-5312131", detail: "100% local tax-deductible investment powering free HIV/STI screenings and Rainbow Umbrella youth spaces." }
   ],
   activationPathways: [
-    { title: "Employee DEI & Volunteering", desc: "Engage your workforce with tailored DEI workshops, corporate volunteer days, and Pride mobilization." },
-    { title: "Signature Program Underwriting", desc: "Align directly with Rainbow Umbrella youth mentorship, Diversity SHINES clinical care, or Pride Prom." },
-    { title: "Multi-Year Strategic Alliances", desc: "Co-create custom multi-year agreements aligned with your CSR goals, foundation guidelines, and regional footprint." }
+    {
+      title: "Employee DEI & Volunteering",
+      desc: "Engage your workforce with tailored DEI workshops, corporate volunteer days, and Pride mobilization.",
+      image: "/images/media/audience-mx45ok39.webp"
+    },
+    {
+      title: "Signature Program Underwriting",
+      desc: "Align directly with Rainbow Umbrella youth mentorship, Diversity SHINES clinical care, or Pride Prom.",
+      image: "/images/shines-screening.jpg"
+    },
+    {
+      title: "Multi-Year Strategic Alliances",
+      desc: "Co-create custom multi-year agreements aligned with your CSR goals, foundation guidelines, and regional footprint.",
+      image: "/images/media/pride-month-2024-3-mx5ot3w7.webp"
+    }
   ],
+  documentsEyebrow: "DOWNLOADS & MATERIALS",
   sectionTitle: "Official Sponsorship Documents & Packets",
   sectionSubtitle: "Explore our official 2027 corporate partnership opportunities, investment tier breakdowns, and strategic community impact blueprints. View online or download official PDFs.",
+  contactEyebrow: "BESPOKE PARTNERSHIP ACTIVATIONS",
+  contactCardTitle: "Direct Partnership Contacts",
   contactHeading: "Ready to Discuss a Corporate Partnership?",
   contactSubtitle: "Our leadership and community development team works directly with corporate sponsors to create tailored engagement packages, employee volunteer days, and premier brand recognition.",
   gemNote: "Corporate sponsorship packages are distinct from our individual GEM Membership recurring donor program. Corporate packages include event branding, volunteer activations, and marketing alignments.",
@@ -1090,7 +1208,16 @@ class CmsStoreEngine {
 
       window.addEventListener(SYNC_EVENTS.CMS_CHANGED, (e) => {
         if (e.detail && e.detail._fromCmsStore) return;
-        this.data = this.loadData();
+        const fromStorage = this.loadData();
+        if (e.detail && typeof e.detail === 'object' && !Array.isArray(e.detail)) {
+          this.data = {
+            ...fromStorage,
+            ...e.detail,
+            settings: { ...(fromStorage.settings || {}), ...(e.detail.settings || {}) }
+          };
+        } else {
+          this.data = fromStorage;
+        }
         this.notify();
       });
 
@@ -1691,7 +1818,7 @@ class CmsStoreEngine {
     }
   }
 
-  saveData(data, { broadcast = true } = {}) {
+  saveData(data, { broadcast = true, publish = true, patchKeys = null } = {}) {
     const mergedDeletedEvents = Array.isArray(data.deletedEvents)
       ? Array.from(new Set(data.deletedEvents))
       : Array.from(new Set(this.data?.deletedEvents || []));
@@ -1750,11 +1877,32 @@ class CmsStoreEngine {
       }));
     }
     if (broadcast) {
-      broadcastPatch({ cmsData: this.data });
-      if (typeof window !== 'undefined') {
-        publishAdminSitePatch({ cmsData: this.data }).catch(() => {});
+      let outboundCms = this.data;
+      if (Array.isArray(patchKeys) && patchKeys.length > 0) {
+        const partial = {};
+        for (const k of patchKeys) {
+          if (Object.prototype.hasOwnProperty.call(this.data, k)) {
+            partial[k] = this.data[k];
+          }
+        }
+        if (Object.keys(partial).length > 0) {
+          outboundCms = partial;
+        }
+      }
+      broadcastPatch({ cmsData: outboundCms });
+      if (publish && typeof window !== 'undefined') {
+        this.lastPublishPromise = publishAdminSitePatch({ cmsData: outboundCms }).catch((err) => ({
+          success: false,
+          syncedToServer: false,
+          error: err?.message || 'Publish failed'
+        }));
       }
     }
+    return this.lastPublishPromise || Promise.resolve({ success: true, syncedToServer: false, localOnly: true });
+  }
+
+  waitForLastPublish() {
+    return this.lastPublishPromise || Promise.resolve({ success: true, syncedToServer: false, localOnly: true });
   }
 
   notify() {
@@ -1835,6 +1983,20 @@ class CmsStoreEngine {
     const progSlug = targetSlug || fallbackSlug || `program-${Date.now()}`;
     const progId = targetId || (progSlug ? `prog-${progSlug}` : `prog-${Date.now()}`);
 
+    const hasExplicitImages = Array.isArray(program.images);
+    const rawImages = hasExplicitImages ? program.images.filter(Boolean) : [];
+    const explicitlyHidden = program.hideImage === true || (hasExplicitImages && rawImages.length === 0 && !program.heroImage && !program.image);
+    const resolvedHero = explicitlyHidden
+      ? ''
+      : (rawImages.length > 0
+          ? (program.heroImage && rawImages.includes(program.heroImage) ? program.heroImage : rawImages[0])
+          : (program.heroImage || program.image || '/images/crc-building.jpg'));
+    const syncedImages = explicitlyHidden
+      ? []
+      : (rawImages.length > 0
+          ? [resolvedHero, ...rawImages.filter((u) => u !== resolvedHero)]
+          : (resolvedHero ? [resolvedHero] : []));
+
     const normalizedProgram = {
       ...program,
       id: progId,
@@ -1842,7 +2004,10 @@ class CmsStoreEngine {
       title: cleanTitle || program.title || 'Untitled Program',
       tagline: program.tagline || '',
       chapter: program.chapter || `0${existing.length + 1}`,
-      heroImage: program.heroImage || '/images/crc-building.jpg',
+      heroImage: resolvedHero,
+      image: resolvedHero,
+      images: syncedImages,
+      hideImage: explicitlyHidden,
       imageFit: program.imageFit || 'contain',
       accent: program.accent || '#5A1E65',
       fontSize: program.fontSize || 'base',
@@ -1919,7 +2084,10 @@ class CmsStoreEngine {
           return evt;
         })
       : this.data.events;
-    this.saveData({ ...this.data, programs: existing, events: updatedEvents, deletedPrograms: deleted });
+    this.saveData(
+      { ...this.data, programs: existing, events: updatedEvents, deletedPrograms: deleted },
+      { patchKeys: ['programs', 'events', 'deletedPrograms'] }
+    );
     return existing;
   }
 
@@ -1954,7 +2122,10 @@ class CmsStoreEngine {
       ...(targetId ? [targetId] : []),
       ...(targetTitleSlug ? [targetTitleSlug] : [])
     ]));
-    this.saveData({ ...this.data, programs: existing, deletedPrograms: deleted });
+    this.saveData(
+      { ...this.data, programs: existing, deletedPrograms: deleted },
+      { patchKeys: ['programs', 'deletedPrograms'] }
+    );
     return existing;
   }
 
@@ -2015,6 +2186,9 @@ class CmsStoreEngine {
         };
       }
       const normalizedEvt = normalizeOxnardVenueEvent(evt);
+      if (normalizedEvt.hideImage === true) {
+        return { ...normalizedEvt, image: '', images: [], hideImage: true };
+      }
       if (!isAidsWalk && isLegacyOrEmptyEventImage(normalizedEvt.image) && (!Array.isArray(normalizedEvt.images) || normalizedEvt.images.every(isLegacyOrEmptyEventImage))) {
         const synced = findMatchingProgramOrGroupImage(normalizedEvt, programs, communityGroups);
         if (synced) {
@@ -2176,12 +2350,14 @@ class CmsStoreEngine {
       .filter((e) => e.featured === true || e.category === 'Signature Event')
       .map((e) => {
         const isAidsWalk = e.id === 'aids-walk-ventura' || e.id === 'historical-mini-aids-walk-2026' || e.slug === 'mini-aids-walk-ventura-2026';
-        const resolvedImage = isAidsWalk && (!e.image || e.image.includes('botanical-flyer.jpg'))
+        const cleanArr = Array.isArray(e.images) ? e.images.filter((img) => img && (!isAidsWalk || !img.includes('botanical-flyer.jpg'))) : [];
+        const isHidden = e.hideImage === true || (isAidsWalk && cleanArr.length === 0 && (!e.image || e.image.includes('botanical-flyer.jpg')));
+        const resolvedImage = isHidden
           ? ''
-          : (e.image || (Array.isArray(e.images) && e.images[0]) || '/images/community-gathering.jpg');
-        const resolvedImages = isAidsWalk
-          ? (Array.isArray(e.images) ? e.images.filter((img) => img && !img.includes('botanical-flyer.jpg')) : [])
-          : (Array.isArray(e.images) && e.images.length > 0 ? e.images : [resolvedImage]);
+          : (cleanArr[0] || e.image || '/images/community-gathering.jpg');
+        const resolvedImages = isHidden
+          ? []
+          : (cleanArr.length > 0 ? cleanArr : (resolvedImage ? [resolvedImage] : []));
         return {
           ...e,
           id: e.id || e.slug,
@@ -2192,7 +2368,7 @@ class CmsStoreEngine {
           description: e.description,
           image: resolvedImage,
           images: resolvedImages,
-          hideImage: isAidsWalk ? resolvedImages.length === 0 : Boolean(e.hideImage),
+          hideImage: isHidden,
           link: normalizeSignatureLink(e),
           status: e.status || (e.published === false ? 'draft' : 'published'),
           isFallbackSignature: false
@@ -2263,12 +2439,21 @@ class CmsStoreEngine {
     const effectiveDate = article.publishedAt || article.publishDate || article.date || (index >= 0 ? (existing[index].publishedAt || existing[index].publishDate || existing[index].date) : null) || fallbackDate;
     const effectiveReadTime = article.readingTime || article.readTime || (index >= 0 ? (existing[index].readingTime || existing[index].readTime) : null) || '3 min read';
     const effectiveCategory = article.category || (index >= 0 ? existing[index].category : null) || 'Community & Advocacy';
-    const effectiveImage = article.image || (Array.isArray(article.images) && article.images[0]) || (index >= 0 ? existing[index].image : null) || '/images/community-gathering.jpg';
-    const effectiveImages = Array.isArray(article.images) && article.images.length > 0 
-      ? article.images 
-      : (index >= 0 && Array.isArray(existing[index].images) && existing[index].images.length > 0)
-        ? existing[index].images
-        : [effectiveImage];
+    const hasExplicitArticleImages = Array.isArray(article.images);
+    const cleanArticleImages = hasExplicitArticleImages ? article.images.filter(Boolean) : [];
+    const articleHiddenImg = article.hideImage === true || (hasExplicitArticleImages && cleanArticleImages.length === 0 && !article.image);
+    const effectiveImage = articleHiddenImg
+      ? ''
+      : (cleanArticleImages[0] || article.image || (index >= 0 ? existing[index].image : null) || '/images/community-gathering.jpg');
+    const effectiveImages = articleHiddenImg
+      ? []
+      : hasExplicitArticleImages
+        ? cleanArticleImages
+        : (article.image
+            ? [article.image]
+            : (index >= 0 && Array.isArray(existing[index].images) && existing[index].images.length > 0)
+              ? existing[index].images
+              : (effectiveImage ? [effectiveImage] : []));
     const effectiveBody = article.body || article.content || (index >= 0 ? (existing[index].body || existing[index].content) : '') || '';
     const effectiveStatus = article.status || (article.isDraft ? 'draft' : 'published') || (index >= 0 ? existing[index].status : 'published');
 
@@ -3140,7 +3325,17 @@ class CmsStoreEngine {
         const title = item.title || seedMatch?.title || `Special Engagement ${idx + 1}`;
         const slug = item.slug || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
         const id = item.id || seedMatch?.id || slug;
-        const image = item.image || (Array.isArray(item.images) && item.images[0]) || seedMatch?.image || '/images/youth-umbrella.jpg';
+        const hasExplicitSeImages = Array.isArray(item.images);
+        const cleanSeArr = hasExplicitSeImages ? item.images.filter(Boolean) : [];
+        const seHidden = item.hideImage === true || (hasExplicitSeImages && cleanSeArr.length === 0 && !item.image);
+        const rawSePrimary = cleanSeArr[0] || item.image || '';
+        const isLegacyFakeStock = rawSePrimary === '/images/youth-umbrella.jpg' || rawSePrimary === '/images/community-gathering.jpg';
+        const image = seHidden
+          ? ''
+          : ((rawSePrimary && !isLegacyFakeStock ? rawSePrimary : '') || seedMatch?.image || '/images/media/1dcvc-mx7zuanv.webp');
+        const resolvedSeImages = seHidden
+          ? []
+          : (cleanSeArr.length > 0 && !isLegacyFakeStock ? cleanSeArr : (image ? [image] : []));
         const defaultLink = `/special-engagements/${slug}`;
         const rawLink = (item.link || '').trim();
         const resolvedLink = !rawLink || rawLink === '/programs' || rawLink === '/community'
@@ -3153,7 +3348,8 @@ class CmsStoreEngine {
           slug,
           title,
           image,
-          images: Array.isArray(item.images) && item.images.length > 0 ? item.images : [image],
+          images: resolvedSeImages,
+          hideImage: seHidden,
           ctaText: item.ctaText || 'Learn More',
           link: resolvedLink
         };
@@ -3166,7 +3362,19 @@ class CmsStoreEngine {
     const title = (item.title || 'Special Engagement').trim();
     const slug = (item.slug || '').trim() || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const id = item.id || item.originalId || slug;
-    const image = item.image || (Array.isArray(item.images) && item.images[0]) || '/images/youth-umbrella.jpg';
+    const hasExplicitSeImages = Array.isArray(item.images);
+    const rawSeImages = hasExplicitSeImages ? item.images.filter(Boolean) : [];
+    const seHidden = item.hideImage === true || (hasExplicitSeImages && rawSeImages.length === 0 && !item.image);
+    const image = seHidden
+      ? ''
+      : (rawSeImages.length > 0
+          ? (item.image && rawSeImages.includes(item.image) ? item.image : rawSeImages[0])
+          : (item.image || '/images/youth-umbrella.jpg'));
+    const syncedSeImages = seHidden
+      ? []
+      : (rawSeImages.length > 0
+          ? [image, ...rawSeImages.filter((u) => u !== image)]
+          : (image ? [image] : []));
     const rawLink = (item.link || '').trim();
     const payload = {
       ...item,
@@ -3174,7 +3382,8 @@ class CmsStoreEngine {
       slug,
       title,
       image,
-      images: Array.isArray(item.images) && item.images.length > 0 ? item.images : [image],
+      images: syncedSeImages,
+      hideImage: seHidden,
       ctaText: item.ctaText || 'Learn More',
       link: !rawLink || rawLink === '/programs' || rawLink === '/community' ? `/special-engagements/${slug}` : rawLink
     };
@@ -3200,7 +3409,10 @@ class CmsStoreEngine {
     const deleted = (this.data.deletedSpecialEngagements || []).filter(
       (k) => !restoreTargets.has(String(k || '').toLowerCase().trim())
     );
-    this.saveData({ ...this.data, specialEngagements: existing, deletedSpecialEngagements: deleted });
+    this.saveData(
+      { ...this.data, specialEngagements: existing, deletedSpecialEngagements: deleted },
+      { patchKeys: ['specialEngagements', 'deletedSpecialEngagements'] }
+    );
     return existing;
   }
 
@@ -3214,7 +3426,10 @@ class CmsStoreEngine {
         String(se.title || '').toLowerCase().trim() !== target
     );
     const deleted = Array.from(new Set([...(this.data.deletedSpecialEngagements || []), target]));
-    this.saveData({ ...this.data, specialEngagements: existing, deletedSpecialEngagements: deleted });
+    this.saveData(
+      { ...this.data, specialEngagements: existing, deletedSpecialEngagements: deleted },
+      { patchKeys: ['specialEngagements', 'deletedSpecialEngagements'] }
+    );
     return existing;
   }
 
@@ -3425,14 +3640,38 @@ class CmsStoreEngine {
 
   getSponsorshipPageContent() {
     const saved = this.data?.sponsorshipPageContent || {};
+    const defaultCollage = DEFAULT_SPONSORSHIP_PAGE_CONTENT.heroCollage;
+    const savedCollage = Array.isArray(saved.heroCollage) && saved.heroCollage.length > 0
+      ? saved.heroCollage.map((item, idx) => {
+          const merged = { ...(defaultCollage[idx] || {}), ...item };
+          if (merged.image === '/images/pride-prom.jpeg') {
+            merged.image = '/images/media/20240504-195308-mx5mubky.webp';
+          }
+          return merged;
+        })
+      : defaultCollage;
+    const savedTiers = Array.isArray(saved.tiers)
+      ? saved.tiers.map((tier, idx) => ({
+          ...(DEFAULT_SPONSORSHIP_PAGE_CONTENT.tiers[idx] ? { image: DEFAULT_SPONSORSHIP_PAGE_CONTENT.tiers[idx].image } : {}),
+          ...tier
+        }))
+      : DEFAULT_SPONSORSHIP_PAGE_CONTENT.tiers;
+    const savedPathways = Array.isArray(saved.activationPathways)
+      ? saved.activationPathways.map((p, idx) => ({
+          ...(DEFAULT_SPONSORSHIP_PAGE_CONTENT.activationPathways[idx] ? { image: DEFAULT_SPONSORSHIP_PAGE_CONTENT.activationPathways[idx].image } : {}),
+          ...p
+        }))
+      : DEFAULT_SPONSORSHIP_PAGE_CONTENT.activationPathways;
+
     return {
       ...DEFAULT_SPONSORSHIP_PAGE_CONTENT,
       ...saved,
+      heroCollage: savedCollage,
       pillars: Array.isArray(saved.pillars) ? saved.pillars : DEFAULT_SPONSORSHIP_PAGE_CONTENT.pillars,
-      tiers: Array.isArray(saved.tiers) ? saved.tiers : DEFAULT_SPONSORSHIP_PAGE_CONTENT.tiers,
+      tiers: savedTiers,
       comparisonRows: Array.isArray(saved.comparisonRows) ? saved.comparisonRows : DEFAULT_SPONSORSHIP_PAGE_CONTENT.comparisonRows,
       impactMetrics: Array.isArray(saved.impactMetrics) ? saved.impactMetrics : DEFAULT_SPONSORSHIP_PAGE_CONTENT.impactMetrics,
-      activationPathways: Array.isArray(saved.activationPathways) ? saved.activationPathways : DEFAULT_SPONSORSHIP_PAGE_CONTENT.activationPathways
+      activationPathways: savedPathways
     };
   }
 

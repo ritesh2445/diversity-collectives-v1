@@ -94,6 +94,15 @@ const WEEKDAY_LABELS = [
 
 export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
   const [subTab, setSubTab] = useState(initialSubTab);
+
+  useEffect(() => {
+    const onSubTab = (e) => {
+      const next = e?.detail?.subTab;
+      if (next) setSubTab(next);
+    };
+    window.addEventListener('dcvc-admin-features-subtab', onSubTab);
+    return () => window.removeEventListener('dcvc-admin-features-subtab', onSubTab);
+  }, []);
   const [features, setFeatures] = useState(getSiteFeatures);
   const [selectedFormId, setSelectedFormId] = useState('hiv_screening');
   const [newFieldLabel, setNewFieldLabel] = useState('');
@@ -310,6 +319,7 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
         <div className="flex flex-wrap gap-2">
           {[
             { id: 'forms', label: 'Form Builder (All Forms)', icon: FileText },
+            { id: 'pathways', label: 'Page & Pathway Controls', icon: Eye },
             { id: 'flex', label: 'Flex Space & Timings', icon: CalendarClock },
             { id: 'hiv', label: 'HIV Screening Slots', icon: ShieldCheck },
             { id: 'broadcast', label: 'Auto Broadcast Popups', icon: Megaphone },
@@ -2166,6 +2176,102 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
 
       {/* 5. LUNA AI KNOWLEDGE & LEARNING STUDIO */}
       {subTab === 'luna' && <LunaLearningStudio />}
+
+      {/* 6. PAGE & PATHWAY CONTROLS (VOLUNTEER PATHWAY PAGE + BUTTONS) */}
+      {subTab === 'pathways' && (
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-6 shadow-xs">
+          <div className="border-b border-slate-100 pb-4">
+            <h3 className="font-display text-xl font-black text-slate-950">Page &amp; Pathway Visibility Controls</h3>
+            <p className="text-xs text-slate-600 font-medium mt-1">
+              Enable or disable public pathways and automatically hide or show their navigation links and CTA buttons across the entire website.
+            </p>
+          </div>
+
+          <div className="p-5 rounded-2xl border-2 border-purple-200 bg-gradient-to-br from-purple-50/60 via-white to-amber-50/40 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="font-display text-base font-black text-slate-950">
+                    Volunteer Pathway Page &amp; Buttons
+                  </h4>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border ${
+                      features.volunteerPathway?.enabled !== false
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                    }`}
+                  >
+                    {features.volunteerPathway?.enabled !== false ? 'Enabled (Public)' : 'Disabled (Hidden)'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 font-medium leading-relaxed max-w-2xl">
+                  When disabled, the <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">/volunteer</code> page displays a paused notice instead of the application form, and all Volunteer navigation links &amp; buttons (Header, Footer, Homepage, Get Involved, Events, and Memory Lane) are hidden automatically.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextEnabled = features.volunteerPathway?.enabled === false;
+                  updateFeatures(
+                    (prev) => ({
+                      ...prev,
+                      volunteerPathway: {
+                        ...(prev.volunteerPathway || {}),
+                        enabled: nextEnabled
+                      }
+                    }),
+                    nextEnabled
+                      ? 'Volunteer Pathway page & buttons enabled'
+                      : 'Volunteer Pathway page & buttons disabled'
+                  );
+                }}
+                className={`px-5 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 shrink-0 cursor-pointer transition-all shadow-sm ${
+                  features.volunteerPathway?.enabled !== false
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                }`}
+              >
+                {features.volunteerPathway?.enabled !== false ? (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    <span>Disable Volunteer Pathway &amp; Buttons</span>
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>Enable Volunteer Pathway &amp; Buttons</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-purple-100 space-y-1.5">
+              <label className="block text-xs font-extrabold text-slate-800">
+                Paused Notice Message (shown if someone visits <code className="font-mono">/volunteer</code> directly while disabled)
+              </label>
+              <textarea
+                rows={2}
+                value={features.volunteerPathway?.disabledMessage || ''}
+                onChange={(e) =>
+                  updateFeatures(
+                    (prev) => ({
+                      ...prev,
+                      volunteerPathway: {
+                        ...(prev.volunteerPathway || {}),
+                        disabledMessage: e.target.value
+                      }
+                    }),
+                    'Updated Volunteer paused notice'
+                  )
+                }
+                placeholder="Volunteer applications and pathways are currently paused. Please check back soon..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 font-medium"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

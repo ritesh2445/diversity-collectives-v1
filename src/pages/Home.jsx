@@ -54,10 +54,13 @@ import HeroShowcase from '../components/HeroShowcase';
 import MobileCarousel from '../components/MobileCarousel.jsx';
 import { DEFAULT_PAGE_BLOCKS, upgradeOrNormalizePageLayout } from '../data/siteDefaults';
 import { parseEventDate, getLocalizedMonthAbbr, isUpcomingEvent } from '../utils/eventDates';
+import { normalizeScheduleTitleKey } from '../utils/recurringSchedule';
 import { translationService } from '../services/translationService';
 import { submitContact } from '../services/api';
+import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 
 export default function Home() {
+  const { enabled: volunteerEnabled } = useVolunteerPathwayState();
   usePageMeta({
     title: 'You Are Welcome Here',
     description: 'Diversity Collective Ventura County is a 501(c)(3) nonprofit providing advocacy, visibility, safety, and wellness for the LGBTQ+ community throughout Ventura County.',
@@ -479,8 +482,11 @@ export default function Home() {
       else if (slug.includes('community-resource-center')) group = 'adults';
       else group = inferProgramGroup(p);
     }
-    const heroImg = p.heroImage || '/images/crc-building.jpg';
-    const images = Array.isArray(p.images) && p.images.length > 0 ? p.images : [heroImg];
+    const isHiddenImage = p.hideImage === true;
+    const rawImages = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+    const heroImg = isHiddenImage ? '' : (rawImages[0] || p.heroImage || p.image || '/images/crc-building.jpg');
+    const images = isHiddenImage ? [] : (rawImages.length > 0 ? rawImages : (heroImg ? [heroImg] : []));
+    const resolvedCtaLink = (p.ctaLink && String(p.ctaLink).trim()) ? String(p.ctaLink).trim() : `/programs/${slug}`;
     return {
       ...p,
       slug,
@@ -492,18 +498,19 @@ export default function Home() {
       location: p.location || 'DCVC Community Resource Center',
       heroImage: heroImg,
       images,
+      hideImage: isHiddenImage,
       imageFit: p.imageFit || (slug === 'little-unicorns' || slug === 'community-resource-center' ? 'contain' : 'cover'),
       programGroup: group,
-      ctaLink: p.ctaLink || `/programs/${slug}`,
-      ctaText: p.ctaText || 'Learn More & Join',
-      isExternal: Boolean(p.isExternal)
+      ctaLink: resolvedCtaLink,
+      ctaText: p.ctaText || (group === 'signature' ? 'Read Program Details' : 'Explore Program & Times'),
+      isExternal: Boolean(p.isExternal) || /^https?:\/\//i.test(resolvedCtaLink)
     };
   };
 
-  // Official Programs matching dedicated /programs page directly from CMS
+  // Official Programs matching dedicated /programs page directly from CMS (respecting Homepage visibility toggle)
   const orderedAllPrograms = useMemo(() => {
     return (cmsPrograms || programsList)
-      .filter((p) => p && p.active !== false)
+      .filter((p) => p && p.active !== false && p.showOnHomepage !== false)
       .map(mapProgramToCard);
   }, [cmsPrograms]);
 
@@ -553,8 +560,19 @@ export default function Home() {
 
   const filteredEvents = useMemo(() => {
     const list = cmsEvents || liveEvents || [];
-    // Strictly filter out past events so that no past events appear in upcoming gatherings
-    const upcomingList = list.filter((evt) => isUpcomingEvent(evt));
+    // Strictly filter out past events and items toggled off for Homepage visibility,
+    // and deduplicate so no event appears repeatedly (e.g. same gathering/date).
+    const seenEventKeys = new Set();
+    const upcomingList = list.filter((evt) => {
+      if (!evt || evt.showOnHomepage === false) return false;
+      if (!isUpcomingEvent(evt)) return false;
+      const titleKey = normalizeScheduleTitleKey(evt.title) || String(evt.slug || evt.id || '').toLowerCase();
+      const dateKey = evt.isoDate || evt.date || `${evt.month || ''}-${evt.day || ''}-${evt.year || ''}`;
+      const dedupKey = `${titleKey}::${dateKey}`;
+      if (titleKey && seenEventKeys.has(dedupKey)) return false;
+      if (titleKey) seenEventKeys.add(dedupKey);
+      return true;
+    });
     if (selectedEventCategory === 'all') return upcomingList;
     return upcomingList.filter(evt => {
       const cat = (evt.category || '').toLowerCase();
@@ -655,7 +673,9 @@ export default function Home() {
                       <div className={`w-11 h-11 rounded-xl ${stat.iconBg} flex items-center justify-center font-bold shadow-xs border border-white/60`}>
                         <StatIcon className="w-5 h-5" />
                       </div>
-                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">100% Verified</span>
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                        {statsProps.badgeText || '100% Verified'}
+                      </span>
                     </div>
                     <div className={`font-display text-4xl sm:text-5xl font-black tracking-tight ${stat.colorClass}`}>
                       <AnimatedCounter value={stat.value} />
@@ -683,6 +703,7 @@ export default function Home() {
         props={upcomingWeekProps}
         style={getSectionStyle('upcoming_week', 2.5)}
         events={cmsEvents}
+        homepageOnly={true}
       />
 
       {/* ====================================================================
@@ -766,24 +787,26 @@ export default function Home() {
                   glare={true}
                 >
                   <div className="flex flex-col flex-1">
-                    <div className="w-full aspect-[16/10] overflow-hidden bg-slate-50 relative shrink-0">
-                      <AutoSlideImage
-                        images={program.images?.length ? program.images : [program.heroImage || '/images/crc-building.jpg']}
-                        alt={program.title}
-                        aspectRatio="aspect-[16/10]"
-                        className="w-full h-full"
-                        imageFit={program.imageFit || 'cover'}
-                        fallbackSrc="/images/crc-building.jpg"
-                        showDots={true}
-                        showArrows={true}
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none" />
-                    </div>
+                    {!program.hideImage && (
+                      <div className="w-full aspect-[16/10] overflow-hidden bg-slate-50 relative shrink-0">
+                        <AutoSlideImage
+                          images={program.images?.length ? program.images : [program.heroImage || '/images/crc-building.jpg']}
+                          alt={program.title}
+                          aspectRatio="aspect-[16/10]"
+                          className="w-full h-full"
+                          imageFit={program.imageFit || 'cover'}
+                          fallbackSrc="/images/crc-building.jpg"
+                          showDots={true}
+                          showArrows={true}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none" />
+                      </div>
+                    )}
 
-                    <div className="p-6 md:p-8 flex flex-col gap-2 flex-1">
-                      <div className="h-6 flex items-center">
+                    <div className="p-6 md:p-8 flex flex-col gap-3 flex-1 min-w-0">
+                      <div className="min-h-[1.75rem] flex items-start min-w-0">
                         <span 
-                          className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border w-fit block shadow-2xs ${program.audienceColor ? '' : audienceBadgeColor}`}
+                          className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-2xl border w-fit max-w-full block leading-snug break-words shadow-2xs ${program.audienceColor ? '' : audienceBadgeColor}`}
                           style={program.audienceColor ? {
                             color: program.audienceColor,
                             backgroundColor: `${program.audienceColor}15`,
@@ -793,36 +816,38 @@ export default function Home() {
                           {program.audience}
                         </span>
                       </div>
-                      <div className="h-14 flex items-center">
-                        <h3 className="font-display text-lg sm:text-xl font-black text-slate-950 group-hover:text-[#5A1E65] transition-colors line-clamp-2 leading-snug">
+                      <div className="min-h-[3.25rem] flex items-start min-w-0">
+                        <h3 className="font-display text-lg sm:text-xl font-black text-slate-950 group-hover:text-[#5A1E65] transition-colors leading-snug break-words">
                           {program.title}
                         </h3>
                       </div>
-                      <div className="h-10 flex items-center">
-                        <p className="text-xs sm:text-sm italic font-serif text-[#5A1E65] font-semibold leading-snug line-clamp-2">
-                          {program.tagline ? `"${program.tagline}"` : ''}
-                        </p>
-                      </div>
-                      <div className="h-16 overflow-hidden">
-                        <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed line-clamp-3">
+                      {program.tagline && (
+                        <div className="min-h-[2.25rem] flex items-start min-w-0">
+                          <p className="text-xs sm:text-sm italic font-serif text-[#5A1E65] font-semibold leading-snug break-words">
+                            "{program.tagline}"
+                          </p>
+                        </div>
+                      )}
+                      <div className="min-h-[3.75rem] min-w-0">
+                        <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed line-clamp-3 break-words">
                           {program.summary}
                         </p>
                       </div>
 
                       {/* Compact Standardized Logistics Box */}
-                      <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-1.5 text-xs mt-2 h-[5.25rem] flex flex-col justify-center">
-                        <div className="flex items-start gap-2">
+                      <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-1.5 text-xs mt-auto min-h-[5.25rem] flex flex-col justify-center">
+                        <div className="flex items-start gap-2 min-w-0">
                           <Clock className="w-3.5 h-3.5 text-[#5A1E65] shrink-0 mt-0.5" />
                           <div className="min-w-0">
                             <span className="font-bold text-slate-950">When: </span>
-                            <span className="text-slate-800 line-clamp-1">{program.schedule}</span>
+                            <span className="text-slate-800 break-words">{program.schedule}</span>
                           </div>
                         </div>
-                        <div className="flex items-start gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
                           <MapPin className="w-3.5 h-3.5 text-[#5A1E65] shrink-0 mt-0.5" />
                           <div className="min-w-0">
                             <span className="font-bold text-slate-950">Where: </span>
-                            <span className="text-slate-800 line-clamp-1">{program.location}</span>
+                            <span className="text-slate-800 break-words">{program.location}</span>
                           </div>
                         </div>
                       </div>
@@ -837,15 +862,15 @@ export default function Home() {
                         rel="noopener noreferrer"
                         className="btn-primary py-2.5 px-4 text-xs font-bold shadow-md hover:shadow-lg inline-flex items-center justify-center gap-1.5 text-center group"
                       >
-                        <span>{program.externalLabel || 'Visit Program Resource'}</span>
+                        <span>{program.externalLabel || program.ctaText || 'Visit Program Resource'}</span>
                         <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </a>
                     ) : (
                       <Link 
-                        to={`/programs/${program.slug}`}
+                        to={program.ctaLink || `/programs/${program.slug}`}
                         className="btn-primary py-2.5 px-4 text-xs font-bold shadow-md hover:shadow-lg inline-flex items-center justify-center gap-1.5 text-center group"
                       >
-                        <span>{program.programGroup === 'signature' ? 'Read Program Details' : 'Explore Program & Times'}</span>
+                        <span>{program.ctaText || (program.programGroup === 'signature' ? 'Read Program Details' : 'Explore Program & Times')}</span>
                         <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                       </Link>
                     )}
@@ -876,19 +901,31 @@ export default function Home() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto lg:shrink-0">
-              <Link to="/directory" className="btn-primary py-2.5 px-5 text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm text-center whitespace-nowrap">
+              <Link
+                to="/directory"
+                className="group inline-flex items-center justify-center gap-2 py-3 px-6 rounded-full bg-gradient-to-r from-[#5A1E65] via-[#862396] to-[#4F46E5] hover:brightness-110 !text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-purple-700/25 ring-2 ring-purple-200/70 hover:-translate-y-0.5 active:translate-y-0 transition-all text-center whitespace-nowrap"
+              >
+                <MapPin className="w-4 h-4 text-amber-300 shrink-0" />
                 <span>{directoryProps.ctaText || 'Browse Full Directory'}</span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-0.5 transition-transform" />
               </Link>
-              <Link to="/directory/submit" className="btn-secondary py-2.5 px-4 text-xs font-bold inline-flex items-center justify-center gap-1.5 bg-white text-center whitespace-nowrap">
+              <Link
+                to="/directory/submit"
+                className="group inline-flex items-center justify-center gap-2 py-3 px-5 rounded-full bg-gradient-to-r from-amber-50 via-white to-purple-50 hover:from-amber-100 hover:to-purple-100 !text-[#5A1E65] border-2 border-[#5A1E65]/35 hover:border-[#5A1E65] text-xs sm:text-sm font-extrabold shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all text-center whitespace-nowrap"
+              >
+                <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                 <span>{directoryProps.secondaryCtaText || 'Submit Your Business'}</span>
+                <ArrowUpRight className="w-4 h-4 text-[#5A1E65] shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </Link>
             </div>
           </div>
 
           <MobileCarousel cols={3} autoScrollMs={4500} className="items-stretch" cardClassName="self-stretch flex flex-col">
-            {businessDirectorySeed.slice(0, 3).map((biz) => (
-              <div key={biz.id} className="p-6 rounded-3xl bg-slate-50 border border-slate-200/90 hover:border-purple-300 transition-all shadow-xs hover:shadow-lg flex flex-col justify-between gap-4 flex-1">
+            {((cmsStore.getBusinesses?.() || []).filter((b) => b && b.status !== 'pending').length > 0
+              ? (cmsStore.getBusinesses?.() || []).filter((b) => b && b.status !== 'pending')
+              : businessDirectorySeed
+            ).slice(0, 3).map((biz) => (
+              <div key={biz.id || biz.slug || biz.name} className="p-6 rounded-3xl bg-slate-50 border border-slate-200/90 hover:border-purple-300 transition-all shadow-xs hover:shadow-lg flex flex-col justify-between gap-4 flex-1">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-[10px] font-black uppercase tracking-wider text-[#5A1E65] bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200">
@@ -902,10 +939,10 @@ export default function Home() {
                 <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs mt-auto">
                   <span className="text-emerald-700 font-bold flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>Affirming Vetted</span>
+                    <span>{directoryProps.cardBadgeText || 'Affirming Vetted'}</span>
                   </span>
-                  <Link to={`/directory/${biz.slug}`} className="text-[#5A1E65] font-black hover:underline inline-flex items-center gap-1 whitespace-nowrap">
-                    <span>View Profile</span>
+                  <Link to={biz.slug || biz.id ? `/directory/${biz.slug || biz.id}` : '/directory'} className="text-[#5A1E65] font-black hover:underline inline-flex items-center gap-1 whitespace-nowrap">
+                    <span>{directoryProps.cardCtaText || 'View Profile'}</span>
                     <ArrowRight className="w-3 h-3 shrink-0" />
                   </Link>
                 </div>
@@ -948,7 +985,7 @@ export default function Home() {
 
           <MobileCarousel cols={3} autoScrollMs={5000} className="items-stretch" cardClassName="h-full flex flex-col">
             {(() => {
-              return cmsStore.getSignatureEvents().map((sigEvt, idx) => (
+              return cmsStore.getSignatureEvents().filter((e) => e && e.showOnHomepage !== false).map((sigEvt, idx) => (
               <CardSpotlight
                 key={sigEvt.id || sigEvt.title}
                 className={`${['card-vibrant-rose', 'card-vibrant-purple', 'card-vibrant-amber', 'card-vibrant-teal', 'card-vibrant-indigo'][idx % 5]} overflow-hidden flex flex-col flex-1 h-full shadow-md hover:shadow-xl`}
@@ -978,8 +1015,8 @@ export default function Home() {
                   <p className="text-sm text-slate-900 font-semibold leading-relaxed line-clamp-3 min-h-[4.25rem] flex-1">{sigEvt.description}</p>
                 </div>
                 <div className="p-5 sm:p-6 pt-0 mt-auto shrink-0">
-                  <Link to={sigEvt.link || '/events'} className="btn-secondary w-full justify-center text-xs font-bold">
-                    <span>Event Details & Info</span>
+                  <Link to={sigEvt.link || (sigEvt.slug ? `/events/${sigEvt.slug}` : '/events')} className="btn-secondary w-full justify-center text-xs font-bold">
+                    <span>{sigEvt.ctaText || 'Event Details & Info'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -1034,7 +1071,9 @@ export default function Home() {
           </div>
 
           <MobileCarousel cols={2} autoScrollMs={5000} className="items-stretch" cardClassName="h-full flex flex-col">
-            {cmsSpecialEngagements.map((eng) => (
+            {cmsSpecialEngagements.filter((eng) => eng && eng.showOnHomepage !== false).map((eng) => {
+              const sePhoto = eng.hideImage ? '' : ((Array.isArray(eng.images) && eng.images[0]) || eng.image || '');
+              return (
               <CardSpotlight
                 key={eng.id}
                 className="card-vibrant-indigo overflow-hidden h-full w-full flex flex-col shadow-md hover:shadow-xl"
@@ -1045,14 +1084,16 @@ export default function Home() {
                 glare={true}
               >
                 <div className="flex flex-col flex-1">
-                  <div className="w-full aspect-[16/9] shrink-0 overflow-hidden bg-slate-100 relative">
-                    <img
-                      src={eng.image || (Array.isArray(eng.images) && eng.images[0]) || '/images/youth-umbrella.jpg'}
-                      alt={eng.title}
-                      className="w-full h-full object-cover object-center block"
-                      onError={(e) => { e.target.src = '/images/crc-building.jpg'; }}
-                    />
-                  </div>
+                  {sePhoto && (
+                    <div className={`w-full aspect-[16/9] shrink-0 overflow-hidden relative ${eng.imageFit === 'contain' ? 'bg-[#f3efe8]' : 'bg-slate-100'}`}>
+                      <img
+                        src={sePhoto}
+                        alt={eng.title}
+                        className={`w-full h-full block ${eng.imageFit === 'contain' ? 'object-contain object-center p-1.5' : 'object-cover object-center'}`}
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    </div>
+                  )}
                   <div className="p-6 sm:p-7 flex-1 flex flex-col gap-2.5">
                     <div>
                       <span className="inline-block text-[11px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-950 border border-indigo-300">
@@ -1074,7 +1115,8 @@ export default function Home() {
                   </Link>
                 </div>
               </CardSpotlight>
-            ))}
+              );
+            })}
           </MobileCarousel>
         </div>
       </section>
@@ -1554,19 +1596,9 @@ export default function Home() {
                 >
                   <div className="flex flex-col justify-between h-full gap-3.5">
                     
-                    {/* Event Photography Header */}
-                    <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-slate-100 shadow-xs border border-purple-200/60">
-                      <AutoSlideImage
-                        images={Array.isArray(evt.images) && evt.images.length > 0 ? evt.images : [evt.image || '/images/community-gathering.jpg']}
-                        alt={evt.title}
-                        className="w-full h-full"
-                        imageFit="cover"
-                        fallbackSrc="/images/community-gathering.jpg"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-                      
-                      {/* Floating Date Badge */}
-                      <div className="absolute bottom-2.5 left-2.5">
+                    {/* Event Photography Header (or clean gradient badge header if Admin removed photo) */}
+                    {evt.hideImage ? (
+                      <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-gradient-to-r from-purple-900 via-[#5A1E65] to-indigo-900 text-white">
                         {(() => {
                           const parsed = parseEventDate(evt);
                           const badgeMonth = parsed
@@ -1574,23 +1606,54 @@ export default function Home() {
                             : (evt.month || 'EVT');
                           const badgeDay = evt.day || parsed?.dayStr || '—';
                           return (
-                            <div className={`flex flex-col items-center justify-center min-w-[68px] sm:min-w-[74px] px-3 py-2 rounded-xl bg-gradient-to-b ${dateGradients[idx % dateGradients.length]} text-white shadow-md backdrop-blur-xs`}>
-                              <span className="text-[10px] font-black uppercase tracking-wider text-amber-200 leading-tight notranslate" translate="no">
-                                {badgeMonth}
-                              </span>
-                              <span className="font-display text-xl sm:text-2xl font-black leading-none pt-0.5">{badgeDay}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-black uppercase tracking-wider text-amber-300 notranslate" translate="no">{badgeMonth}</span>
+                              <span className="font-display text-lg font-black">{badgeDay}</span>
                             </div>
                           );
                         })()}
-                      </div>
-
-                      {/* Category Chip */}
-                      <div className="absolute top-2.5 right-2.5">
-                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs backdrop-blur-md ${catBadge}`}>
+                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${catBadge}`}>
                           {evt.category}
                         </span>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-slate-100 shadow-xs border border-purple-200/60">
+                        <AutoSlideImage
+                          images={Array.isArray(evt.images) && evt.images.length > 0 ? evt.images : [evt.image || '/images/community-gathering.jpg']}
+                          alt={evt.title}
+                          className="w-full h-full"
+                          imageFit="cover"
+                          fallbackSrc="/images/community-gathering.jpg"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+                        
+                        {/* Floating Date Badge */}
+                        <div className="absolute bottom-2.5 left-2.5">
+                          {(() => {
+                            const parsed = parseEventDate(evt);
+                            const badgeMonth = parsed
+                              ? getLocalizedMonthAbbr(parsed.monthIndex, currentLang)
+                              : (evt.month || 'EVT');
+                            const badgeDay = evt.day || parsed?.dayStr || '—';
+                            return (
+                              <div className={`flex flex-col items-center justify-center min-w-[68px] sm:min-w-[74px] px-3 py-2 rounded-xl bg-gradient-to-b ${dateGradients[idx % dateGradients.length]} text-white shadow-md backdrop-blur-xs`}>
+                                <span className="text-[10px] font-black uppercase tracking-wider text-amber-200 leading-tight notranslate" translate="no">
+                                  {badgeMonth}
+                                </span>
+                                <span className="font-display text-xl sm:text-2xl font-black leading-none pt-0.5">{badgeDay}</span>
+                              </div>
+                            );
+                          })()}
+                        </div>
+
+                        {/* Category Chip */}
+                        <div className="absolute top-2.5 right-2.5">
+                          <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs backdrop-blur-md ${catBadge}`}>
+                            {evt.category}
+                          </span>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <span className="text-xs text-slate-700 flex items-center gap-1.5 font-bold">
@@ -1612,10 +1675,10 @@ export default function Home() {
 
                     <div className="pt-3 border-t border-purple-100/80 mt-auto flex items-center justify-end relative z-20">
                       <Link 
-                        to={`/events/${evt.slug}`}
+                        to={evt.slug ? `/events/${evt.slug}` : '/events'}
                         className="btn-secondary text-xs py-2 px-4 w-full text-center font-bold justify-center"
                       >
-                        <span>Details & RSVP</span>
+                        <span>{evt.ctaText || 'Details & RSVP'}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>
@@ -1669,98 +1732,208 @@ export default function Home() {
       {/* ====================================================================
           PARTNERSHIPS & OFFICIAL SPONSORS SHOWCASE
           ==================================================================== */}
-      <section data-block-id="block-partnerships" style={getSectionStyle('partnerships_section', 5)} className="py-14 md:py-20 bg-gradient-to-b from-purple-50/60 via-white to-purple-50/40 border-b border-purple-200/60 relative overflow-hidden scroll-reveal">
-        <div className="container-clean">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
-            <div className="flex flex-col gap-3 max-w-2xl">
-              <span className="glass-pill text-xs font-bold text-[#5A1E65] bg-purple-50 border-purple-200">
-                {partnershipsProps.eyebrow || 'CIVIC & COMMUNITY ALLIANCES'}
+      <section
+        data-block-id="block-partnerships"
+        style={getSectionStyle('partnerships_section', 5)}
+        className="py-16 md:py-22 bg-gradient-to-br from-[#230B34] via-[#46155E] to-[#1A2552] border-y border-purple-400/25 relative overflow-hidden scroll-reveal"
+      >
+        {/* Subtle Pride Spectrum Top Accent Hairline */}
+        <div
+          className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#FF4D6D] via-[#FDB813] via-[#10B981] to-[#8B5CF6]"
+          aria-hidden="true"
+        />
+        {/* Ambient Decorative Glow Orbs */}
+        <div
+          className="pointer-events-none absolute -top-28 -left-24 w-80 h-80 rounded-full bg-fuchsia-500/20 blur-3xl"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -bottom-28 right-0 w-96 h-96 rounded-full bg-amber-400/15 blur-3xl"
+          aria-hidden="true"
+        />
+
+        <div className="container-clean relative z-10">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+            <div className="flex flex-col gap-3.5 max-w-2xl min-w-0">
+              <span className="inline-flex items-center gap-2 w-fit rounded-full px-3.5 py-1.5 text-[11px] font-black uppercase tracking-[0.16em] text-[#FFD166] bg-white/10 border border-white/20 backdrop-blur-md">
+                <Award className="w-3.5 h-3.5 text-[#FDB813] shrink-0" />
+                <span>{partnershipsProps.eyebrow || 'CIVIC & COMMUNITY ALLIANCES'}</span>
               </span>
-              <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900">
+              <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-black text-white tracking-tight leading-tight break-words">
                 {partnershipsProps.headline || 'Partnerships & Official Sponsors.'}
               </h2>
-              <p className="text-sm md:text-base text-slate-600 leading-relaxed">
+              <p className="text-sm sm:text-base text-purple-100/90 leading-relaxed break-words">
                 {partnershipsProps.description || 'Collaboration with public health agencies, philanthropic foundations, and regional allies powers free programs across all 10 Ventura County cities.'}
               </p>
             </div>
-            <Link to="/sponsors" className="btn-secondary shrink-0">
-              <span>{partnershipsProps.ctaText || 'View All Sponsors & Partners'}</span>
-              <ArrowRight className="w-4 h-4 text-[#5A1E65]" />
-            </Link>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <Link
+                to="/sponsors"
+                className="inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-extrabold bg-[#FDB813] hover:bg-[#ffca3a] !text-[#230B34] shadow-lg shadow-amber-500/25 transition-all hover:-translate-y-0.5"
+              >
+                <span>{partnershipsProps.ctaText || 'View All Sponsors & Partners'}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </Link>
+              <Link
+                to="/sponsorships"
+                className="inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-extrabold !text-white bg-white/18 hover:bg-white/28 border-2 border-white/65 shadow-md backdrop-blur-md transition-all hover:-translate-y-0.5"
+              >
+                <Sparkles className="w-4 h-4 text-[#FFD166] shrink-0" />
+                <span>{partnershipsProps.secondaryCtaText || 'Become a 2027 Sponsor'}</span>
+              </Link>
+            </div>
           </div>
 
           {/* Horizontal Auto-Moving Partnerships Strip */}
-          <div className="partners-marquee-wrap py-2">
+          <div className="partners-marquee-wrap py-3">
             <div
-              className="pointer-events-none absolute inset-y-0 left-0 w-10 sm:w-16 bg-gradient-to-r from-[#faf5ff] to-transparent z-10"
+              className="pointer-events-none absolute inset-y-0 left-0 w-10 sm:w-20 bg-gradient-to-r from-[#280D3B] via-[#280D3B]/75 to-transparent z-10"
               aria-hidden="true"
             />
             <div
-              className="pointer-events-none absolute inset-y-0 right-0 w-10 sm:w-16 bg-gradient-to-l from-[#faf5ff] to-transparent z-10"
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 sm:w-20 bg-gradient-to-l from-[#1D2452] via-[#1D2452]/75 to-transparent z-10"
               aria-hidden="true"
             />
 
             <div className="partners-marquee-track">
               {[0, 1].map((dupIndex) => {
                 const isDuplicate = dupIndex === 1;
+                const partnerThemes = [
+                  {
+                    ribbon: 'from-[#7C3AED] via-[#C026D3] to-[#EC4899]',
+                    ring: 'ring-purple-200',
+                    pill: 'bg-purple-100 text-[#5A1E65] border-purple-200',
+                    footerBg: 'bg-purple-50/80 border-purple-100',
+                    badgeText: 'text-[#5A1E65]',
+                    ctaBg: 'bg-[#5A1E65] hover:bg-[#461550] !text-white',
+                    monogram: 'from-[#5A1E65] to-[#9333EA]',
+                  },
+                  {
+                    ribbon: 'from-[#F59E0B] via-[#F97316] to-[#EC4899]',
+                    ring: 'ring-amber-200',
+                    pill: 'bg-amber-100 text-amber-900 border-amber-200',
+                    footerBg: 'bg-amber-50/80 border-amber-100',
+                    badgeText: 'text-amber-900',
+                    ctaBg: 'bg-amber-600 hover:bg-amber-700 !text-white',
+                    monogram: 'from-amber-500 to-orange-600',
+                  },
+                  {
+                    ribbon: 'from-[#0D9488] via-[#06B6D4] to-[#3B82F6]',
+                    ring: 'ring-teal-200',
+                    pill: 'bg-teal-100 text-teal-900 border-teal-200',
+                    footerBg: 'bg-teal-50/80 border-teal-100',
+                    badgeText: 'text-teal-900',
+                    ctaBg: 'bg-teal-700 hover:bg-teal-800 !text-white',
+                    monogram: 'from-teal-600 to-cyan-600',
+                  },
+                  {
+                    ribbon: 'from-[#4F46E5] via-[#7C3AED] to-[#0EA5E9]',
+                    ring: 'ring-indigo-200',
+                    pill: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+                    footerBg: 'bg-indigo-50/80 border-indigo-100',
+                    badgeText: 'text-indigo-900',
+                    ctaBg: 'bg-indigo-700 hover:bg-indigo-800 !text-white',
+                    monogram: 'from-indigo-600 to-violet-600',
+                  },
+                ];
+
                 return (
                   <div
                     key={dupIndex}
                     aria-hidden={isDuplicate ? 'true' : undefined}
                     className="flex items-stretch gap-5 shrink-0"
                   >
-                    {(cmsSponsors || sponsorsList).map((partner, idx) => (
-                      <div
-                        key={`${dupIndex}-${partner.shortName || partner.name || idx}`}
-                        className="w-[290px] sm:w-[320px] shrink-0 rounded-2xl bg-white/95 border border-purple-200/80 hover:border-[#5A1E65] p-5 flex flex-col justify-between gap-3 shadow-xs hover:shadow-md transition-all"
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <div className="w-13 h-13 rounded-xl bg-white border border-purple-100 shadow-2xs overflow-hidden flex items-center justify-center shrink-0 p-1">
-                            <img
-                              src={partner.logo || '/images/crc-building.jpg'}
-                              alt={isDuplicate ? '' : partner.name}
-                              className="w-full h-full object-contain rounded-lg"
-                              onError={(e) => {
-                                e.target.src = '/images/crc-building.jpg';
-                              }}
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            {partner.shortName && (
-                              <span className="inline-block text-[10px] font-black uppercase tracking-wider text-[#5A1E65] bg-purple-100/80 border border-purple-200 px-2 py-0.5 rounded-full mb-1">
-                                {partner.shortName}
-                              </span>
+                    {(cmsSponsors || sponsorsList).map((partner, idx) => {
+                      const theme = partnerThemes[idx % partnerThemes.length];
+                      const monogramText = (partner.shortName || partner.name || 'DC')
+                        .replace(/[^A-Za-z0-9]/g, '')
+                        .slice(0, 4)
+                        .toUpperCase() || 'DC';
+                      const partnerLink = partner.url || '';
+
+                      return (
+                        <div
+                          key={`${dupIndex}-${partner.shortName || partner.name || idx}`}
+                          className="w-[300px] sm:w-[332px] shrink-0 rounded-2xl bg-white shadow-xl shadow-black/20 hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 overflow-hidden flex flex-col justify-between border border-white/80"
+                        >
+                          {/* Vibrant Jewel-Tone Top Accent Bar */}
+                          <div className={`h-2 w-full bg-gradient-to-r ${theme.ribbon}`} aria-hidden="true" />
+
+                          <div className="p-5 flex-1 flex flex-col gap-3.5 min-w-0">
+                            <div className="flex items-start gap-3.5 min-w-0">
+                              <div className={`w-14 h-14 rounded-2xl bg-white ring-2 ${theme.ring} shadow-sm overflow-hidden flex items-center justify-center shrink-0 p-1.5 relative`}>
+                                {partner.logo ? (
+                                  <img
+                                    src={partner.logo}
+                                    alt={isDuplicate ? '' : partner.name}
+                                    loading="eager"
+                                    className="w-full h-full object-contain rounded-xl"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = 'none';
+                                      const fallback = e.currentTarget.nextElementSibling;
+                                      if (fallback) fallback.style.display = 'flex';
+                                    }}
+                                  />
+                                ) : null}
+                                <span
+                                  style={{ display: partner.logo ? 'none' : 'flex' }}
+                                  className={`w-full h-full rounded-xl bg-gradient-to-br ${theme.monogram} text-white font-display font-black text-xs tracking-wider items-center justify-center`}
+                                  aria-hidden="true"
+                                >
+                                  {monogramText}
+                                </span>
+                              </div>
+
+                              <div className="min-w-0 flex-1 flex flex-col gap-1">
+                                {partner.shortName && (
+                                  <span className={`inline-block w-fit text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${theme.pill}`}>
+                                    {partner.shortName}
+                                  </span>
+                                )}
+                                <h3 className="font-display text-sm sm:text-base font-extrabold text-slate-950 leading-snug break-words">
+                                  {partner.name}
+                                </h3>
+                              </div>
+                            </div>
+
+                            {partner.role && (
+                              <p className="text-sm text-slate-700 font-medium leading-relaxed break-words">
+                                {partner.role}
+                              </p>
                             )}
-                            <h3 className="font-display text-sm sm:text-base font-extrabold text-slate-950 leading-snug line-clamp-2">
-                              {partner.name}
-                            </h3>
+                          </div>
+
+                          <div className={`px-5 py-3 border-t ${theme.footerBg} flex flex-wrap items-center justify-between gap-2 text-xs`}>
+                            <span className={`${theme.badgeText} font-extrabold inline-flex items-center gap-1.5`}>
+                              <Award className="w-3.5 h-3.5 shrink-0" />
+                              <span>{partnershipsProps.partnerBadgeText || 'Official Partner'}</span>
+                            </span>
+                            {partnerLink ? (
+                              <a
+                                href={partnerLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                tabIndex={isDuplicate ? -1 : undefined}
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-bold text-[11px] transition-colors ${theme.ctaBg}`}
+                              >
+                                <span>{partnershipsProps.cardCtaText || 'Visit Partner'}</span>
+                                <ArrowUpRight className="w-3 h-3 shrink-0" />
+                              </a>
+                            ) : (
+                              <Link
+                                to="/sponsors"
+                                tabIndex={isDuplicate ? -1 : undefined}
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-bold text-[11px] transition-colors ${theme.ctaBg}`}
+                              >
+                                <span>{partnershipsProps.cardCtaText || 'Visit Partner'}</span>
+                                <ArrowRight className="w-3 h-3 shrink-0" />
+                              </Link>
+                            )}
                           </div>
                         </div>
-
-                        <p className="text-sm text-slate-800 font-medium leading-relaxed line-clamp-2">
-                          {partner.role}
-                        </p>
-
-                        {partner.url && (
-                          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                            <span className="text-purple-800 font-bold inline-flex items-center gap-1">
-                              <Award className="w-3.5 h-3.5 text-[#5A1E65]" />
-                              <span>Official Partner</span>
-                            </span>
-                            <a
-                              href={partner.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              tabIndex={isDuplicate ? -1 : undefined}
-                              className="inline-flex items-center gap-1 font-bold text-[#5A1E65] hover:underline"
-                            >
-                              <span>Learn More</span>
-                              <ArrowUpRight className="w-3 h-3" />
-                            </a>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 );
               })}
@@ -1783,7 +1956,7 @@ export default function Home() {
               {voicesProps.headline || "In our community's words."}
             </h2>
             <p className="text-sm sm:text-base text-slate-800 font-medium">
-              Real stories of care, belonging, and connection from every city in Ventura County.
+              {voicesProps.description || 'Real stories of care, belonging, and connection from every city in Ventura County.'}
             </p>
           </div>
 
@@ -1800,15 +1973,15 @@ export default function Home() {
 
             <div className="relative z-10 space-y-5">
               <span className="inline-flex items-center px-3.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-teal-400/10 border border-teal-300/25 text-teal-200">
-                Community Voices · Ventura County
+                {voicesProps.cardEyebrow || 'Community Voices · Ventura County'}
               </span>
 
               <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                Sharing Authentic Stories Across Ventura County
+                {voicesProps.cardHeadline || 'Sharing Authentic Stories Across Ventura County'}
               </h3>
 
               <p className="text-sm sm:text-base text-slate-200/90 font-normal leading-relaxed max-w-xl mx-auto">
-                We are currently gathering authentic community stories from LGBTQ+ individuals, youth, seniors, and families across Ventura County. Have an experience, reflection, or story to share?
+                {voicesProps.cardDescription || 'We are currently gathering authentic community stories from LGBTQ+ individuals, youth, seniors, and families across Ventura County. Have an experience, reflection, or story to share?'}
               </p>
 
               <div className="pt-2">
@@ -1821,7 +1994,7 @@ export default function Home() {
                   }}
                   className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[#F4A261] hover:bg-[#F7B277] !text-slate-950 font-bold text-xs sm:text-sm shadow-sm hover:-translate-y-0.5 transition-all duration-200 cursor-pointer"
                 >
-                  <span>Submit Your Story to DCVC</span>
+                  <span>{voicesProps.ctaText || 'Submit Your Story to DCVC'}</span>
                   <span aria-hidden="true">→</span>
                 </button>
               </div>
@@ -1880,7 +2053,7 @@ export default function Home() {
               <span className="truncate max-w-[280px] sm:max-w-none text-center">{finalCtaProps.primaryCtaText || 'Make a Community Gift Online'}</span>
               <ArrowRight className="w-4 h-4 flex-shrink-0" />
             </Link>
-            {finalCtaProps.showSecondaryCta !== false && (
+            {volunteerEnabled && finalCtaProps.showSecondaryCta !== false && (
               <Link
                 to="/volunteer"
                 className="w-full sm:w-auto py-3.5 sm:py-4 px-5 sm:px-8 rounded-2xl border-2 border-white/20 hover:border-white/50 bg-white/10 hover:bg-white/15 text-white text-xs sm:text-sm font-bold transition-all backdrop-blur-md interactive-card-3d flex items-center justify-center text-center max-w-full"

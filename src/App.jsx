@@ -147,11 +147,22 @@ function AppLayout() {
   }, []);
 
 
-  // Automatic modal body scroll lock detection
+  // Automatic modal body scroll lock detection (only for actually visible overlays)
   useEffect(() => {
     const checkModals = () => {
-      const modal = document.querySelector('.fixed.inset-0:not(.pointer-events-none):not([class*="pointer-events-none"])');
-      const shouldLock = Boolean(modal);
+      const candidates = document.querySelectorAll('.fixed.inset-0:not(.pointer-events-none):not([class*="pointer-events-none"])');
+      let shouldLock = false;
+      for (const el of candidates) {
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0' || style.pointerEvents === 'none') {
+          continue;
+        }
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          shouldLock = true;
+          break;
+        }
+      }
       document.documentElement.classList.toggle('modal-open', shouldLock);
       document.body.classList.toggle('modal-open', shouldLock);
     };

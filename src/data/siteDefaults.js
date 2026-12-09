@@ -97,6 +97,7 @@ export const DEFAULT_PAGE_BLOCKS = [
       eyebrow: '10-YEAR TRACK RECORD',
       headline: 'Trusted community support across Ventura County.',
       description: 'Since 2014, we have provided barrier-free, non-judgmental services to LGBTQ+ individuals, youth, and families.',
+      badgeText: '100% Verified',
       stat1Number: '10+',
       stat1Label: 'Years of Community Service',
       stat1Sub: 'Defending rights and providing safe harbor in Ventura County since 2014.',
@@ -120,7 +121,11 @@ export const DEFAULT_PAGE_BLOCKS = [
       eyebrow: 'THIS WEEK ACROSS VENTURA COUNTY',
       headline: 'Upcoming Programs & Events This Week',
       description: 'Explore verified weekly peer circles, youth spaces, recovery meetings, and special gatherings scheduled across Ventura County.',
-      ctaText: 'View Events'
+      ctaText: 'View Events',
+      ctaLink: '/events',
+      cardFooterText: 'Free · No RSVP required',
+      cardFooterCtaText: 'All Peer Groups →',
+      cardFooterCtaLink: '/community'
     }
   },
   {
@@ -203,7 +208,10 @@ export const DEFAULT_PAGE_BLOCKS = [
       eyebrow: 'CIVIC & COMMUNITY ALLIANCES',
       headline: 'Partnerships & Official Sponsors.',
       description: 'Collaboration with public health agencies, philanthropic foundations, and regional allies powers free programs across all 10 Ventura County cities.',
-      ctaText: 'View All Sponsors & Partners'
+      ctaText: 'View All Sponsors & Partners',
+      secondaryCtaText: 'Become a 2027 Sponsor',
+      partnerBadgeText: 'Official Partner',
+      cardCtaText: 'Visit Partner'
     }
   },
   {
@@ -216,7 +224,9 @@ export const DEFAULT_PAGE_BLOCKS = [
       headline: 'Shop, Dine & Connect Safely.',
       description: 'Discover verified LGBTQ+ owned and affirming businesses across Ventura, Oxnard, Ojai, Camarillo, and the Conejo Valley.',
       ctaText: 'Browse Full Directory',
-      secondaryCtaText: 'Submit Your Business'
+      secondaryCtaText: 'Submit Your Business',
+      cardBadgeText: 'Affirming Vetted',
+      cardCtaText: 'View Profile'
     }
   },
   {
@@ -250,7 +260,12 @@ export const DEFAULT_PAGE_BLOCKS = [
     enabled: true,
     props: {
       eyebrow: 'COMMUNITY VOICES',
-      headline: 'In our neighbors’ words.'
+      headline: 'In our neighbors’ words.',
+      description: 'Real stories of care, belonging, and connection from every city in Ventura County.',
+      cardEyebrow: 'Community Voices · Ventura County',
+      cardHeadline: 'Sharing Authentic Stories Across Ventura County',
+      cardDescription: 'We are currently gathering authentic community stories from LGBTQ+ individuals, youth, seniors, and families across Ventura County. Have an experience, reflection, or story to share?',
+      ctaText: 'Submit Your Story to DCVC'
     }
   },
   {

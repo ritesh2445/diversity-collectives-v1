@@ -67,11 +67,13 @@ export function forceResetScrollLock() {
     document.documentElement.style.overflow = '';
     document.documentElement.style.overscrollBehavior = '';
   }
+  document.documentElement?.classList?.remove('modal-open');
   if (document.body?.style) {
     document.body.style.overflow = '';
     document.body.style.touchAction = '';
     document.body.style.overscrollBehavior = '';
   }
+  document.body?.classList?.remove('modal-open');
 }
 
 /**

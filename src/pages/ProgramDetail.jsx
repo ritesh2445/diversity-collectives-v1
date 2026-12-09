@@ -17,7 +17,8 @@ import {
   Package,
   Send,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Sparkles
 } from 'lucide-react';
 import { programsList, orgInfo } from '../data/dcvcData';
 import { getCommunityGroupData } from '../data/communityData';
@@ -360,31 +361,89 @@ export default function ProgramDetail() {
 
       {/* Program Amenities & Key Features */}
       {program.amenities && Array.isArray(program.amenities) && program.amenities.length > 0 && (
-        <section className="container-clean py-16 border-b border-slate-100">
-          <div className="max-w-2xl mb-10">
-            <span className="glass-pill text-xs font-bold text-[#5A1E65] bg-purple-50 border-purple-200 mb-2 block">
-              PILLARS & OFFERINGS
+        <section className="container-clean py-14 md:py-18 border-b border-purple-200/60">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-9">
+            <div className="max-w-2xl min-w-0">
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.15em] bg-gradient-to-r from-[#5A1E65] to-fuchsia-600 text-white shadow-sm mb-3">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>PILLARS &amp; OFFERINGS</span>
+              </span>
+              <h2 className="font-display text-3xl sm:text-4xl font-black text-slate-950 tracking-tight leading-tight">
+                What You Can Expect
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 font-medium mt-2 leading-relaxed">
+                Free, welcoming, and community-centered support designed to help you feel safe, heard, and connected.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-2 self-start sm:self-end px-4 py-2 rounded-full bg-white/90 border-2 border-purple-200 text-xs font-extrabold text-[#5A1E65] shadow-xs shrink-0">
+              <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 shrink-0" />
+              <span>{program.amenities.length} Core Highlights</span>
             </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-black text-slate-950 tracking-tight">
-              What You Can Expect
-            </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 perspective-1000">
-            {program.amenities.map((item, idx) => (
-              <CardSpotlight 
-                key={idx}
-                className="p-6 bg-slate-50/80 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3 interactive-card-3d"
-                tilt={true}
-                maxTilt={4}
-                glare={true}
-              >
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                <span className="text-sm font-semibold text-slate-800 leading-relaxed">
-                  {item}
-                </span>
-              </CardSpotlight>
-            ))}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 perspective-1000">
+            {program.amenities.map((item, idx) => {
+              const cardThemes = [
+                {
+                  bar: 'from-[#5A1E65] via-purple-600 to-fuchsia-500',
+                  surface: 'bg-gradient-to-br from-purple-50/95 via-white to-fuchsia-50/70 border-purple-200/90 hover:border-purple-400',
+                  iconBg: 'bg-gradient-to-br from-[#5A1E65] to-fuchsia-600 text-white shadow-purple-500/25',
+                  numPill: 'bg-purple-100 text-[#5A1E65] border-purple-200'
+                },
+                {
+                  bar: 'from-amber-500 via-orange-500 to-rose-500',
+                  surface: 'bg-gradient-to-br from-amber-50/95 via-white to-orange-50/70 border-amber-200/90 hover:border-amber-400',
+                  iconBg: 'bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-amber-500/25',
+                  numPill: 'bg-amber-100 text-amber-900 border-amber-200'
+                },
+                {
+                  bar: 'from-teal-500 via-emerald-500 to-cyan-500',
+                  surface: 'bg-gradient-to-br from-teal-50/95 via-white to-emerald-50/70 border-teal-200/90 hover:border-teal-400',
+                  iconBg: 'bg-gradient-to-br from-teal-600 to-emerald-600 text-white shadow-teal-500/25',
+                  numPill: 'bg-teal-100 text-teal-900 border-teal-200'
+                },
+                {
+                  bar: 'from-rose-500 via-pink-500 to-fuchsia-500',
+                  surface: 'bg-gradient-to-br from-rose-50/95 via-white to-pink-50/70 border-rose-200/90 hover:border-rose-400',
+                  iconBg: 'bg-gradient-to-br from-rose-600 to-pink-600 text-white shadow-rose-500/25',
+                  numPill: 'bg-rose-100 text-rose-900 border-rose-200'
+                },
+                {
+                  bar: 'from-indigo-600 via-violet-600 to-sky-500',
+                  surface: 'bg-gradient-to-br from-indigo-50/95 via-white to-sky-50/70 border-indigo-200/90 hover:border-indigo-400',
+                  iconBg: 'bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-indigo-500/25',
+                  numPill: 'bg-indigo-100 text-indigo-900 border-indigo-200'
+                }
+              ];
+              const theme = cardThemes[idx % cardThemes.length];
+              const badgeNum = String(idx + 1).padStart(2, '0');
+
+              return (
+                <CardSpotlight
+                  key={idx}
+                  className={`rounded-3xl border-2 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden interactive-card-3d h-full ${theme.surface}`}
+                  contentClassName="flex flex-col h-full"
+                  tilt={true}
+                  maxTilt={3}
+                  glare={true}
+                >
+                  <div className={`h-1.5 w-full bg-gradient-to-r ${theme.bar}`} aria-hidden="true" />
+                  <div className="p-6 flex flex-col gap-4 flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-md shrink-0 ${theme.iconBg}`}>
+                        <CheckCircle2 className="w-5 h-5" />
+                      </span>
+                      <span className={`text-[11px] font-black font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${theme.numPill}`}>
+                        Highlight {badgeNum}
+                      </span>
+                    </div>
+                    <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed break-words">
+                      {item}
+                    </p>
+                  </div>
+                </CardSpotlight>
+              );
+            })}
           </div>
         </section>
       )}

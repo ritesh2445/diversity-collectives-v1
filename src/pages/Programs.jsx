@@ -198,6 +198,7 @@ export default function Programs() {
                 >
                   <div className="flex flex-col flex-1">
                     {/* Uniform 16:10 Aspect Ratio Image Header */}
+                    {!prog.hideImage && (
                     <div className="w-full aspect-[16/10] bg-slate-100 relative overflow-hidden shrink-0">
                       <AutoSlideImage
                         images={Array.isArray(prog.images) && prog.images.length > 0 ? prog.images : [prog.heroImage || '/images/crc-building.jpg']}
@@ -219,12 +220,13 @@ export default function Programs() {
                         PROGRAM {prog.chapter || `0${index + 1}`}
                       </div>
                     </div>
+                    )}
 
-                    {/* Card Body with Identical Container Heights on Every Card */}
-                    <div className="p-6 flex flex-col gap-2 flex-1">
-                      <div className="h-6 flex items-center">
+                    {/* Card Body with Overlap-Safe Flexible Containers */}
+                    <div className="p-6 flex flex-col gap-3 flex-1 min-w-0">
+                      <div className="min-h-[1.75rem] flex items-start min-w-0">
                         <span 
-                          className="text-[10px] font-black tracking-wider px-2.5 py-0.5 rounded-full border uppercase w-fit block transition-colors"
+                          className="text-[10px] font-black tracking-wider px-2.5 py-1 rounded-2xl border uppercase w-fit max-w-full block leading-snug break-words transition-colors"
                           style={{
                             color: prog.audienceColor || '#7E22CE',
                             backgroundColor: prog.audienceColor ? `${prog.audienceColor}14` : 'rgb(250 245 255)',
@@ -234,36 +236,38 @@ export default function Programs() {
                           {prog.audience}
                         </span>
                       </div>
-                      <div className="h-14 flex items-center">
-                        <h2 className="font-display text-lg sm:text-xl font-black text-slate-950 tracking-tight leading-snug line-clamp-2">
+                      <div className="min-h-[3.25rem] flex items-start min-w-0">
+                        <h2 className="font-display text-lg sm:text-xl font-black text-slate-950 tracking-tight leading-snug break-words">
                           {prog.title}
                         </h2>
                       </div>
-                      <div className="h-10 flex items-center">
-                        <p className="font-serif italic text-xs sm:text-sm text-[#5A1E65] font-semibold leading-snug line-clamp-2">
-                          {prog.tagline ? `"${prog.tagline}"` : ''}
-                        </p>
-                      </div>
-                      <div className="h-16 overflow-hidden">
-                        <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed line-clamp-3">
+                      {prog.tagline && (
+                        <div className="min-h-[2.25rem] flex items-start min-w-0">
+                          <p className="font-serif italic text-xs sm:text-sm text-[#5A1E65] font-semibold leading-snug break-words">
+                            "{prog.tagline}"
+                          </p>
+                        </div>
+                      )}
+                      <div className="min-h-[3.75rem] min-w-0">
+                        <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed line-clamp-3 break-words">
                           {prog.description}
                         </p>
                       </div>
 
                       {/* Compact Standardized Logistics Box */}
-                      <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-1.5 text-xs mt-2 h-[5.25rem] flex flex-col justify-center">
-                        <div className="flex items-start gap-2">
+                      <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-1.5 text-xs mt-auto min-h-[5.25rem] flex flex-col justify-center">
+                        <div className="flex items-start gap-2 min-w-0">
                           <Clock className="w-3.5 h-3.5 text-[#5A1E65] shrink-0 mt-0.5" />
                           <div className="min-w-0">
                             <span className="font-bold text-slate-900">Schedule: </span>
-                            <span className="text-slate-600 line-clamp-1">{prog.schedule}</span>
+                            <span className="text-slate-600 break-words">{prog.schedule}</span>
                           </div>
                         </div>
-                        <div className="flex items-start gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
                           <MapPin className="w-3.5 h-3.5 text-[#5A1E65] shrink-0 mt-0.5" />
                           <div className="min-w-0">
                             <span className="font-bold text-slate-900">Location: </span>
-                            <span className="text-slate-600 line-clamp-1">{prog.location}</span>
+                            <span className="text-slate-600 break-words">{prog.location}</span>
                           </div>
                         </div>
                       </div>
@@ -319,6 +323,7 @@ export default function Programs() {
                   id={prog.slug}
                   className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch pt-10 border-t border-slate-100"
                 >
+                  {!prog.hideImage && (
                   <div className={`lg:col-span-6 ${isEven ? 'order-1' : 'order-1 lg:order-2'} flex flex-col`}>
                     <CardSpotlight
                       className="rounded-3xl overflow-hidden shadow-2xl border-2 border-slate-200/90 hover:border-purple-300 relative group interactive-card-3d w-full h-full min-h-[340px] flex flex-col justify-center"
@@ -349,6 +354,7 @@ export default function Programs() {
                       </div>
                     </CardSpotlight>
                   </div>
+                  )}
 
                   <div className={`lg:col-span-6 flex flex-col justify-between gap-5 ${isEven ? 'order-2' : 'order-2 lg:order-1'}`}>
                     <div className="space-y-4">

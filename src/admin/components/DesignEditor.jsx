@@ -79,7 +79,7 @@ const SITE_PAGES_CONFIG = [
     label: 'Business Directory',
     path: '/directory',
     eyebrow: 'VENTURA COUNTY AFFIRMING NETWORK',
-    headline: 'LGBTQ+ Business Directory.',
+    headline: 'LGBTQ+ and Ally Business Directory',
     description: 'Discover verified welcoming spaces, healthcare providers, and local services across all 10 Ventura County cities.'
   },
   {
@@ -155,10 +155,11 @@ const FESTIVAL_HERO_THEMES = DISPLAYABLE_HERO_THEMES.filter((t) => t.category ==
 const QUICK_HERO_PHOTOS = [
   {
     label: 'Grand Re-opening Banner',
-    url: 'https://cdn.jsdelivr.net/gh/ritesh2445/diversity-collectives-v1@main/public/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp'
+    url: '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp'
   },
-  { label: 'Volunteers (Live Flagship)', url: '/images/volunteers.jpg' },
-  { label: 'Community Gathering', url: '/images/community-gathering.jpg' },
+  { label: 'Pride Month City Hall', url: '/images/media/pride-month-2024-3-mx5ot3w7.webp' },
+  { label: 'Ventura Pride Plaza Stage', url: '/images/media/estebanleyvaphoto-diversitycollective-34-mx5nssif.webp' },
+  { label: 'DCVC Leadership Team', url: '/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp' },
   { label: 'CRC Portola Center', url: '/images/crc-building.jpg' },
   { label: 'Youth Circle', url: '/images/youth-umbrella.jpg' },
   { label: 'SHINES Clinic', url: '/images/shines-screening.jpg' }

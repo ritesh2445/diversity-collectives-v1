@@ -751,6 +751,7 @@ async function ensureDirectoryMetricsSchema(db) {
     `ALTER TABLE businesses ADD COLUMN rating_count INTEGER DEFAULT 0`,
     `ALTER TABLE businesses ADD COLUMN rating REAL DEFAULT 0`,
     `ALTER TABLE businesses ADD COLUMN hypes INTEGER DEFAULT 0`,
+    `ALTER TABLE businesses ADD COLUMN is_lgbtq_owned INTEGER DEFAULT 0`,
     `CREATE TABLE IF NOT EXISTS business_hypes (
       business_id TEXT NOT NULL,
       ip_hash TEXT NOT NULL,
@@ -1895,7 +1896,8 @@ export default {
           return jsonResponse({ success: true, ...(meta || {}) }, 200, noStoreCors);
         }
 
-        const meta = await readSiteStateMeta(db);
+        const forceFreshMeta = url.searchParams.get('fresh') === '1' || Boolean(url.searchParams.get('_t'));
+        const meta = await readSiteStateMeta(db, { bypassCache: forceFreshMeta });
         if (Number.isFinite(sinceVersion) && sinceVersion > 0 && meta && sinceVersion === Number(meta.version || 0)) {
           return jsonResponse({
             success: true,
@@ -2376,6 +2378,8 @@ export default {
 
         const items = rawItems.map((row) => ({
           ...row,
+          is_lgbtq_owned: Number(row.is_lgbtq_owned || 0),
+          isLGBTQOwned: Boolean(row.is_lgbtq_owned),
           rating: Number(row.rating || 0),
           ratingCount: Number(row.rating_count || 0),
           hypes: Number(row.hypes || 0),
@@ -2432,6 +2436,8 @@ export default {
           success: true,
           business: {
             ...row,
+            is_lgbtq_owned: Number(row.is_lgbtq_owned || 0),
+            isLGBTQOwned: Boolean(row.is_lgbtq_owned),
             rating: Number(row.rating || 0),
             ratingCount: Number(row.rating_count || 0),
             hypes: Number(row.hypes || 0),
@@ -2607,12 +2613,14 @@ export default {
 
         if (db) {
           try { await db.execute('ALTER TABLE businesses ADD COLUMN gallery_images TEXT'); } catch (_) {}
+          try { await db.execute('ALTER TABLE businesses ADD COLUMN is_lgbtq_owned INTEGER DEFAULT 0'); } catch (_) {}
           const submittedImages = Array.isArray(body.images) ? body.images.filter(Boolean).slice(0, 4) : [];
           const submittedCover = (body.cover_url || body.image || submittedImages[0] || '').trim() || null;
+          const isLgbtqOwnedVal = (body.isLGBTQOwned || body.is_lgbtq_owned) ? 1 : 0;
           await db.execute({
             sql: `INSERT INTO businesses 
-                  (id, slug, name, category, description, address, city, zip, phone, email, website, instagram, hours, cover_url, gallery_images, owner_name, owner_email, status, affirming_pledge_signed_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', datetime('now'))`,
+                  (id, slug, name, category, description, address, city, zip, phone, email, website, instagram, hours, cover_url, gallery_images, is_lgbtq_owned, owner_name, owner_email, status, affirming_pledge_signed_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', datetime('now'))`,
             args: [
               id,
               slug,
@@ -2629,6 +2637,7 @@ export default {
               body.hours || '',
               submittedCover,
               submittedImages.length > 0 ? JSON.stringify(submittedImages) : null,
+              isLgbtqOwnedVal,
               body.ownerName || 'Business Representative',
               ownerEmail
             ]
@@ -3508,6 +3517,24 @@ export default {
       // 9. Volunteer Applications (POST /api/volunteer)
       // =======================================================================
       if (pathname === '/api/volunteer' && request.method === 'POST') {
+        const dbCheck = getDb(env);
+        if (dbCheck) {
+          try {
+            const liveState = await readSiteState(dbCheck);
+            const vp = liveState?.state?.siteFeatures?.volunteerPathway;
+            if (vp && vp.enabled === false) {
+              return errorResponse(
+                vp.disabledMessage || 'Volunteer applications are currently paused.',
+                403,
+                'VOLUNTEER_PATHWAY_DISABLED',
+                cors
+              );
+            }
+          } catch (_) {
+            // Do not block valid submissions on transient state read error
+          }
+        }
+
         const body = await request.json();
 
         const turnstile = await verifyTurnstile(body.turnstileToken, env.TURNSTILE_SECRET_KEY, clientIp, env, { strict: false });
@@ -4071,6 +4098,7 @@ export default {
         const ghRepo = env.GITHUB_REPO || 'diversity-collectives-v1';
         const ghBranch = env.GITHUB_BRANCH || 'main';
         let githubSha = null;
+        let githubCommitSha = null;
         let githubError = null;
         if (env.GITHUB_TOKEN && ghOwner && ghRepo) {
           const ghRes = await uploadToGitHub({
@@ -4084,6 +4112,7 @@ export default {
           });
           if (ghRes.success) {
             githubSha = ghRes.sha;
+            githubCommitSha = ghRes.commitSha || null;
           } else {
             githubError = ghRes.error || 'GitHub upload failed';
             console.warn('[MediaUpload] GitHub upload notice:', githubError);
@@ -4093,7 +4122,7 @@ export default {
         const cdnUrl = buildJsDelivrUrl({
           owner: ghOwner,
           repo: ghRepo,
-          branch: ghBranch,
+          branch: githubCommitSha || ghBranch,
           path: gitPath
         });
         const workerOrigin = new URL(request.url).origin;
@@ -6813,13 +6842,19 @@ export default {
             }, 200, cors);
           }
 
+          await ensureDirectoryMetricsSchema(db);
           const query = status === 'all'
             ? `SELECT * FROM businesses ORDER BY is_featured DESC, created_at DESC LIMIT 250`
             : `SELECT * FROM businesses WHERE status = ? ORDER BY is_featured DESC, created_at DESC LIMIT 250`;
           const args = status === 'all' ? [] : [status];
 
           const res = await db.execute({ sql: query, args });
-          return jsonResponse({ success: true, businesses: res.rows }, 200, cors);
+          const businesses = (res.rows || []).map((r) => ({
+            ...r,
+            is_lgbtq_owned: Number(r.is_lgbtq_owned || 0),
+            isLGBTQOwned: Boolean(r.is_lgbtq_owned)
+          }));
+          return jsonResponse({ success: true, businesses }, 200, cors);
         }
 
         // 15.3B Pre-Populate / Seed Full Business Directory (POST /api/admin/directory/seed)
@@ -6906,13 +6941,18 @@ export default {
           const slug = body.slug || (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'biz') + '-' + id.substring(0, 6);
           const db = getDb(env);
 
+          const isFeaturedVal = (body.isFeatured !== undefined ? body.isFeatured : body.is_featured) ? 1 : 0;
+          const isVerifiedVal = (body.isVerified !== undefined ? body.isVerified : (body.is_verified !== undefined ? body.is_verified : true)) ? 1 : 0;
+          const isLgbtqOwnedVal = (body.isLGBTQOwned !== undefined ? body.isLGBTQOwned : body.is_lgbtq_owned) ? 1 : 0;
+
           if (db) {
             try { await db.execute('ALTER TABLE businesses ADD COLUMN gallery_images TEXT'); } catch (_) {}
+            try { await db.execute('ALTER TABLE businesses ADD COLUMN is_lgbtq_owned INTEGER DEFAULT 0'); } catch (_) {}
             await db.execute({
               sql: `INSERT INTO businesses (
                 id, slug, name, category, description, address, city, zip, phone, email, website, cover_url, gallery_images,
-                is_featured, is_verified, status, affirming_pledge_signed_at, owner_name, owner_email, admin_notes
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, ?)`,
+                is_featured, is_verified, is_lgbtq_owned, status, affirming_pledge_signed_at, owner_name, owner_email, admin_notes
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, ?)`,
               args: [
                 id,
                 slug,
@@ -6927,11 +6967,12 @@ export default {
                 body.website || '',
                 body.cover_url || body.image || null,
                 Array.isArray(body.images) ? JSON.stringify(body.images.filter(Boolean)) : null,
-                body.isFeatured ? 1 : 0,
-                1,
+                isFeaturedVal,
+                isVerifiedVal,
+                isLgbtqOwnedVal,
                 body.status || 'approved',
-                body.ownerName || 'DCVC Staff Added',
-                body.ownerEmail || authUser.email || '',
+                body.owner_name || body.ownerName || 'DCVC Staff Added',
+                body.owner_email || body.ownerEmail || authUser.email || '',
                 body.adminNotes || ''
               ]
             });
@@ -6942,7 +6983,7 @@ export default {
               action: 'create_business',
               targetType: 'business',
               targetId: id,
-              details: { name, category, city },
+              details: { name, category, city, is_lgbtq_owned: isLgbtqOwnedVal },
               ip: clientIp
             });
           }
@@ -6950,7 +6991,26 @@ export default {
           return jsonResponse({
             success: true,
             message: `Business "${name}" successfully added to the directory.`,
-            id
+            id,
+            business: {
+              id,
+              slug,
+              name,
+              category,
+              city,
+              description: body.description || '',
+              address: body.address || '',
+              phone: body.phone || '',
+              email: body.email || body.contactEmail || '',
+              website: body.website || '',
+              cover_url: body.cover_url || body.image || null,
+              images: Array.isArray(body.images) ? body.images.filter(Boolean) : [],
+              is_featured: isFeaturedVal,
+              is_verified: isVerifiedVal,
+              is_lgbtq_owned: isLgbtqOwnedVal,
+              isLGBTQOwned: Boolean(isLgbtqOwnedVal),
+              status: body.status || 'approved'
+            }
           }, 201, cors);
         }
 
@@ -7006,6 +7066,7 @@ export default {
 
           if (db) {
             try { await db.execute('ALTER TABLE businesses ADD COLUMN gallery_images TEXT'); } catch (_) {}
+            try { await db.execute('ALTER TABLE businesses ADD COLUMN is_lgbtq_owned INTEGER DEFAULT 0'); } catch (_) {}
             await db.execute({
               sql: `UPDATE businesses SET 
                     name = coalesce(?, name),
@@ -7020,6 +7081,8 @@ export default {
                     gallery_images = CASE WHEN ? = 1 THEN ? ELSE gallery_images END,
                     is_featured = coalesce(?, is_featured),
                     is_verified = coalesce(?, is_verified),
+                    is_lgbtq_owned = coalesce(?, is_lgbtq_owned),
+                    status = coalesce(?, status),
                     updated_at = datetime('now')
                     WHERE id = ?`,
               args: [
@@ -7037,6 +7100,8 @@ export default {
                 Array.isArray(body.images) ? JSON.stringify(body.images.filter(Boolean)) : null,
                 body.isFeatured !== undefined ? (body.isFeatured ? 1 : 0) : (body.is_featured !== undefined ? (body.is_featured ? 1 : 0) : null),
                 body.isVerified !== undefined ? (body.isVerified ? 1 : 0) : (body.is_verified !== undefined ? (body.is_verified ? 1 : 0) : null),
+                body.isLGBTQOwned !== undefined ? (body.isLGBTQOwned ? 1 : 0) : (body.is_lgbtq_owned !== undefined ? (body.is_lgbtq_owned ? 1 : 0) : null),
+                body.status || null,
                 bizId
               ]
             });

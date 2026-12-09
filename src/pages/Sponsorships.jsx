@@ -158,84 +158,175 @@ export default function Sponsorships() {
   return (
     <div className="w-full max-w-full overflow-x-clip pt-8 md:pt-14 pb-24 bg-transparent text-slate-800">
 
-      {/* Hero & Introduction */}
+      {/* Hero & Introduction — Split Visual Showcase */}
       <section className="container-clean pb-14 border-b border-purple-100/80 relative overflow-hidden">
         <div 
-          className="absolute -top-24 right-10 w-96 h-96 rounded-full bg-purple-200/30 blur-3xl pointer-events-none" 
+          className="absolute -top-24 right-10 w-96 h-96 rounded-full bg-purple-200/35 blur-3xl pointer-events-none" 
           aria-hidden="true" 
         />
         <div 
-          className="absolute top-1/2 -left-20 w-80 h-80 rounded-full bg-amber-100/40 blur-3xl pointer-events-none" 
+          className="absolute top-1/2 -left-20 w-80 h-80 rounded-full bg-amber-100/45 blur-3xl pointer-events-none" 
           aria-hidden="true" 
         />
 
-        <div className="max-w-4xl relative z-10 flex flex-col gap-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="glass-pill text-xs font-bold text-[#5A1E65] bg-purple-50 border-purple-200 shadow-xs flex items-center gap-1.5">
-              <HeartHandshake className="w-3.5 h-3.5 text-[#5A1E65]" />
-              {pageContent.heroEyebrow || DEFAULT_SPONSORSHIP_PAGE_CONTENT.heroEyebrow}
-            </span>
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#5A1E65] text-white shadow-xs">
-              {pageContent.campaignBadge || DEFAULT_SPONSORSHIP_PAGE_CONTENT.campaignBadge}
-            </span>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
-              {pageContent.docLibraryBadge || DEFAULT_SPONSORSHIP_PAGE_CONTENT.docLibraryBadge}
-            </span>
-          </div>
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div className="lg:col-span-7 flex flex-col gap-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="glass-pill text-xs font-bold text-[#5A1E65] bg-purple-50 border-purple-200 shadow-xs flex items-center gap-1.5">
+                <HeartHandshake className="w-3.5 h-3.5 text-[#5A1E65]" />
+                {pageContent.heroEyebrow || DEFAULT_SPONSORSHIP_PAGE_CONTENT.heroEyebrow}
+              </span>
+              <span className="text-xs font-bold px-3 py-1 rounded-full bg-gradient-to-r from-[#5A1E65] to-fuchsia-700 text-white shadow-xs">
+                {pageContent.campaignBadge || DEFAULT_SPONSORSHIP_PAGE_CONTENT.campaignBadge}
+              </span>
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300">
+                {pageContent.docLibraryBadge || DEFAULT_SPONSORSHIP_PAGE_CONTENT.docLibraryBadge}
+              </span>
+            </div>
 
-          <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight text-slate-950 leading-[1.06]">
-            {pageContent.headline || DEFAULT_SPONSORSHIP_PAGE_CONTENT.headline}
-          </h1>
+            <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-950 leading-[1.06]">
+              {pageContent.headline || DEFAULT_SPONSORSHIP_PAGE_CONTENT.headline}
+            </h1>
 
-          <p className="text-lg sm:text-xl md:text-2xl font-serif italic text-[#5A1E65] leading-relaxed">
-            {pageContent.subtitle || DEFAULT_SPONSORSHIP_PAGE_CONTENT.subtitle}
-          </p>
+            <p className="text-lg sm:text-xl font-serif italic text-[#5A1E65] leading-relaxed">
+              {pageContent.subtitle || DEFAULT_SPONSORSHIP_PAGE_CONTENT.subtitle}
+            </p>
 
-          <p className="text-sm sm:text-base md:text-lg text-slate-700 leading-relaxed max-w-3xl">
-            {pageContent.introduction || DEFAULT_SPONSORSHIP_PAGE_CONTENT.introduction}
-          </p>
+            <p className="text-sm sm:text-base text-slate-700 leading-relaxed max-w-2xl">
+              {pageContent.introduction || DEFAULT_SPONSORSHIP_PAGE_CONTENT.introduction}
+            </p>
 
-          {/* Quick Jump CTAs */}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <a
-              href="#tiers-2027"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#5A1E65] hover:bg-purple-900 !text-white text-xs sm:text-sm font-bold shadow-sm transition-colors"
-            >
-              <span>{pageContent.primaryCtaText || DEFAULT_SPONSORSHIP_PAGE_CONTENT.primaryCtaText}</span>
-              <ArrowRight className="w-4 h-4" />
-            </a>
-            <a
-              href="#document-library"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-purple-50 !text-[#5A1E65] border border-purple-200 text-xs sm:text-sm font-bold transition-colors"
-            >
-              <FileText className="w-4 h-4" />
-              <span>{pageContent.secondaryCtaText || DEFAULT_SPONSORSHIP_PAGE_CONTENT.secondaryCtaText}</span>
-            </a>
-          </div>
-
-          {/* 4 Core Pillars of DCVC Sponsorship */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pt-4">
-            {(pageContent.pillars || DEFAULT_SPONSORSHIP_PAGE_CONTENT.pillars).map((item, idx) => {
-              const pStyle = PILLAR_STYLES[idx % PILLAR_STYLES.length];
-              return (
-              <div
-                key={`${item.pillar}-${idx}`}
-                className={`group relative overflow-hidden p-4 rounded-2xl border shadow-sm transition-all duration-300 ease-out hover:-translate-y-1.5 hover:scale-[1.02] hover:shadow-xl active:scale-[0.98] flex flex-col gap-1.5 cursor-default ${pStyle.cardBg}`}
+            {/* Quick Jump CTAs */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <a
+                href="#tiers-2027"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-[#5A1E65] via-purple-700 to-fuchsia-600 hover:brightness-110 !text-white text-xs sm:text-sm font-black shadow-lg shadow-purple-500/25 transition-all hover:-translate-y-0.5"
               >
-                <span className={`inline-block w-fit text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border transition-transform duration-300 group-hover:scale-105 ${pStyle.badge}`}>
-                  {item.pillar}
-                </span>
-                <span className="font-display font-black text-base text-slate-900 group-hover:translate-x-0.5 transition-transform duration-300">
-                  {item.title}
-                </span>
-                <span className="text-[11px] font-medium text-slate-600 leading-snug">
-                  {item.desc}
-                </span>
-                <div className={`absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r ${pStyle.bar} transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left`} aria-hidden="true" />
-              </div>
-              );
-            })}
+                <span>{pageContent.primaryCtaText || DEFAULT_SPONSORSHIP_PAGE_CONTENT.primaryCtaText}</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+              <a
+                href="#document-library"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white hover:bg-purple-50 !text-[#5A1E65] border-2 border-purple-200 text-xs sm:text-sm font-bold shadow-xs transition-colors"
+              >
+                <FileText className="w-4 h-4" />
+                <span>{pageContent.secondaryCtaText || DEFAULT_SPONSORSHIP_PAGE_CONTENT.secondaryCtaText}</span>
+              </a>
+            </div>
           </div>
+
+          {/* Right Column: Editable Authentic DCVC Community Photo Collage (Clear, Untinted Photos) */}
+          {(() => {
+            const collage = Array.isArray(pageContent.heroCollage) && pageContent.heroCollage.length > 0
+              ? pageContent.heroCollage
+              : DEFAULT_SPONSORSHIP_PAGE_CONTENT.heroCollage;
+            const mainCard = collage[0] || DEFAULT_SPONSORSHIP_PAGE_CONTENT.heroCollage[0];
+            const leftCard = collage[1] || DEFAULT_SPONSORSHIP_PAGE_CONTENT.heroCollage[1];
+            const rightCard = collage[2] || DEFAULT_SPONSORSHIP_PAGE_CONTENT.heroCollage[2];
+            const youthPromPhoto =
+              leftCard.image && leftCard.image !== '/images/pride-prom.jpeg'
+                ? leftCard.image
+                : '/images/media/20240504-195308-mx5mubky.webp';
+            return (
+          <div className="lg:col-span-5 grid grid-cols-2 gap-3.5">
+            <div className="col-span-2 rounded-3xl overflow-hidden shadow-xl border-2 border-purple-200/90 bg-white group flex flex-col">
+              <div className="aspect-[16/9] w-full overflow-hidden bg-slate-100">
+                <img
+                  src={mainCard.image || '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp'}
+                  alt={mainCard.title || 'Ventura County Pride and Diversity Collective community celebration'}
+                  onError={(e) => { e.currentTarget.src = '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp'; }}
+                  className="w-full h-full object-cover object-center group-hover:scale-103 transition-transform duration-500"
+                />
+              </div>
+              <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-white border-t border-purple-100 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1">
+                  {mainCard.eyebrow && (
+                    <span className="text-[10px] font-black uppercase tracking-widest text-[#5A1E65] block break-words">
+                      {mainCard.eyebrow}
+                    </span>
+                  )}
+                  <span className="font-display text-sm sm:text-base font-black text-slate-950 leading-snug block break-words">
+                    {mainCard.title}
+                  </span>
+                </div>
+                {mainCard.badge && (
+                  <span className="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase shrink-0 shadow-xs max-w-full break-words">
+                    {mainCard.badge}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl overflow-hidden shadow-md border-2 border-rose-200/90 bg-white group flex flex-col">
+              <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
+                <img
+                  src={youthPromPhoto}
+                  alt={leftCard.title || 'Annual Youth Pride Prom celebration'}
+                  loading="eager"
+                  onError={(e) => { e.currentTarget.src = '/images/media/20240504-195308-mx5mubky.webp'; }}
+                  className="w-full h-full object-cover object-center group-hover:scale-103 transition-transform duration-500"
+                />
+              </div>
+              <div className="px-3 py-2.5 bg-white border-t border-rose-100 min-w-0">
+                {leftCard.eyebrow && (
+                  <span className="block text-[9px] font-black uppercase tracking-wider text-rose-700 break-words">
+                    {leftCard.eyebrow}
+                  </span>
+                )}
+                <span className="text-xs font-black text-slate-950 leading-snug block break-words">
+                  {leftCard.title}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl overflow-hidden shadow-md border-2 border-teal-200/90 bg-white group flex flex-col">
+              <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
+                <img
+                  src={rightCard.image || '/images/media/estebanleyvaphoto-diversitycollective-34-mx5nssif.webp'}
+                  alt={rightCard.title || 'Ventura County Pride partner activations'}
+                  loading="eager"
+                  onError={(e) => { e.currentTarget.src = '/images/media/estebanleyvaphoto-diversitycollective-34-mx5nssif.webp'; }}
+                  className="w-full h-full object-cover object-center group-hover:scale-103 transition-transform duration-500"
+                />
+              </div>
+              <div className="px-3 py-2.5 bg-white border-t border-teal-100 min-w-0">
+                {rightCard.eyebrow && (
+                  <span className="block text-[9px] font-black uppercase tracking-wider text-teal-700 break-words">
+                    {rightCard.eyebrow}
+                  </span>
+                )}
+                <span className="text-xs font-black text-slate-950 leading-snug block break-words">
+                  {rightCard.title}
+                </span>
+              </div>
+            </div>
+          </div>
+            );
+          })()}
+        </div>
+
+        {/* 4 Core Pillars of DCVC Sponsorship */}
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-10">
+          {(pageContent.pillars || DEFAULT_SPONSORSHIP_PAGE_CONTENT.pillars).map((item, idx) => {
+            const pStyle = PILLAR_STYLES[idx % PILLAR_STYLES.length];
+            return (
+            <div
+              key={`${item.pillar}-${idx}`}
+              className={`group relative overflow-hidden p-5 rounded-2xl border-2 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1.5 hover:shadow-xl flex flex-col gap-2 cursor-default ${pStyle.cardBg}`}
+            >
+              <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${pStyle.bar}`} aria-hidden="true" />
+              <span className={`inline-block w-fit text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${pStyle.badge}`}>
+                {item.pillar}
+              </span>
+              <span className="font-display font-black text-lg text-slate-950">
+                {item.title}
+              </span>
+              <span className="text-xs font-medium text-slate-700 leading-relaxed">
+                {item.desc}
+              </span>
+            </div>
+            );
+          })}
         </div>
       </section>
 
@@ -259,67 +350,82 @@ export default function Sponsorships() {
             className="text-xs font-bold text-[#5A1E65] hover:underline flex items-center gap-1 shrink-0"
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>Compare all tiers below</span>
+            <span>{pageContent.compareTiersLinkText || DEFAULT_SPONSORSHIP_PAGE_CONTENT.compareTiersLinkText}</span>
           </a>
         </div>
 
-        {/* Tier Cards Grid */}
+        {/* Tier Cards Grid — Clean Executive Jewel-Toned Headers (No Background Photos) */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
           {(pageContent.tiers || DEFAULT_SPONSORSHIP_PAGE_CONTENT.tiers).map((tier, idx) => {
             const tStyle = TIER_STYLES[idx % TIER_STYLES.length];
             const tierNumber = tier.number || String(idx + 1).padStart(2, '0');
+            const tierVisuals = [
+              { headerBg: 'bg-gradient-to-br from-[#3B0F54] via-[#5A1E65] to-[#7B2888]', surface: 'bg-gradient-to-b from-white via-purple-50/45 to-white' },
+              { headerBg: 'bg-gradient-to-br from-[#1E1B4B] via-[#3730A3] to-[#5B21B6]', surface: 'bg-gradient-to-b from-white via-indigo-50/45 to-white' },
+              { headerBg: 'bg-gradient-to-br from-[#701A3E] via-[#9D174D] to-[#BE185D]', surface: 'bg-gradient-to-b from-white via-rose-50/45 to-white' },
+              { headerBg: 'bg-gradient-to-br from-[#0F3D3E] via-[#115E59] to-[#0F766E]', surface: 'bg-gradient-to-b from-white via-emerald-50/45 to-white' },
+              { headerBg: 'bg-gradient-to-br from-[#78350F] via-[#B45309] to-[#D97706]', surface: 'bg-gradient-to-b from-white via-amber-50/45 to-white' }
+            ];
+            const visual = tierVisuals[idx % tierVisuals.length];
             return (
             <article
               key={tier.id || `${tier.name}-${idx}`}
-              className={`group relative overflow-hidden rounded-3xl bg-white/95 backdrop-blur-sm border-2 p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-xl ${tStyle.borderClass} ${
-                tier.featured ? 'md:col-span-2 lg:col-span-1' : ''
+              className={`group relative overflow-hidden rounded-3xl ${visual.surface} backdrop-blur-sm border-2 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl ${tStyle.borderClass} ${
+                tier.featured ? 'md:col-span-2 lg:col-span-1 shadow-xl' : 'shadow-md'
               }`}
             >
-              {/* PDF-inspired top accent bar */}
-              <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${tStyle.accentBar}`} aria-hidden="true" />
+              <div>
+                {/* Overlap-Safe Normal-Flow Jewel-Toned Tier Header */}
+                <div className={`relative min-h-[12.5rem] w-full overflow-hidden flex flex-col justify-between ${visual.headerBg}`}>
+                  <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${tStyle.accentBar} z-20`} aria-hidden="true" />
 
-              <div className="space-y-4 pt-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-black font-mono uppercase tracking-wider text-slate-400">
-                    TIER {tierNumber} · {tier.cadence}
-                  </span>
-                  {tier.badge && (
-                    <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${tStyle.badgeClass}`}>
-                      {tier.badge}
-                    </span>
-                  )}
-                </div>
+                  <div className="relative z-10 flex flex-col justify-between flex-1 gap-5 p-5 pt-6 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                      <span className="text-[10px] font-black font-mono uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/15 text-amber-200 border border-white/25 max-w-full break-words leading-tight">
+                        TIER {tierNumber} · {tier.cadence}
+                      </span>
+                      {tier.badge && (
+                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 shadow-sm shrink-0 max-w-full break-words leading-tight">
+                          {tier.badge}
+                        </span>
+                      )}
+                    </div>
 
-                <div>
-                  <h3 className="font-display text-xl sm:text-2xl font-extrabold text-slate-950 leading-tight">
-                    {tier.name}
-                  </h3>
-                  <div className="mt-2 font-display text-2xl sm:text-3xl font-black text-[#5A1E65]">
-                    {tier.price}
+                    <div className="min-w-0">
+                      <h3 className="font-display text-xl sm:text-2xl font-black text-white leading-tight break-words">
+                        {tier.name}
+                      </h3>
+                      <div className="mt-1 font-display text-2xl sm:text-3xl font-black text-amber-300 leading-tight break-words">
+                        {tier.price}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  {tier.summary}
-                </p>
+                {/* Concise Summary & Benefits */}
+                <div className="p-6 space-y-4">
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
+                    {tier.summary}
+                  </p>
 
-                <ul className="space-y-2.5 pt-3 border-t border-slate-100">
-                  {(Array.isArray(tier.benefits) ? tier.benefits : []).map((benefit, bIdx) => (
-                    <li key={`${bIdx}-${benefit}`} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>{benefit}</span>
-                    </li>
-                  ))}
-                </ul>
+                  <ul className="space-y-2.5 pt-3 border-t border-slate-200/80">
+                    {(Array.isArray(tier.benefits) ? tier.benefits : []).map((benefit, bIdx) => (
+                      <li key={`${bIdx}-${benefit}`} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-800 font-medium">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{benefit}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
 
-              <div className="pt-6 mt-6 border-t border-slate-100">
+              <div className="px-6 pb-6 pt-4 mt-auto border-t border-slate-200/70">
                 <a
                   href={`mailto:${contactEmail}?subject=${encodeURIComponent(`DCVC 2027 ${tier.name} (${tier.price}) Sponsorship Inquiry`)}`}
-                  className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`w-full py-3 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
                     tier.featured
-                      ? 'bg-[#5A1E65] hover:bg-purple-900 !text-white shadow-sm'
-                      : 'bg-purple-50 hover:bg-[#5A1E65] !text-[#5A1E65] hover:!text-white border border-purple-200'
+                      ? 'bg-gradient-to-r from-[#5A1E65] via-purple-700 to-fuchsia-600 hover:brightness-110 !text-white shadow-md'
+                      : 'bg-purple-100/80 hover:bg-[#5A1E65] !text-[#5A1E65] hover:!text-white border border-purple-200'
                   }`}
                 >
                   <span>Inquire for {tier.name}</span>
@@ -441,25 +547,31 @@ export default function Sponsorships() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {(pageContent.impactMetrics || DEFAULT_SPONSORSHIP_PAGE_CONTENT.impactMetrics).map((metric, idx) => {
             const mStyle = METRIC_STYLES[idx % METRIC_STYLES.length];
             const Icon = mStyle.icon;
+            const metricSurfaces = [
+              'bg-gradient-to-br from-purple-50 via-white to-fuchsia-50 border-purple-200/90',
+              'bg-gradient-to-br from-amber-50 via-white to-orange-50 border-amber-200/90',
+              'bg-gradient-to-br from-rose-50 via-white to-pink-50 border-rose-200/90',
+              'bg-gradient-to-br from-emerald-50 via-white to-teal-50 border-emerald-200/90'
+            ];
             return (
               <div
                 key={`${metric.label}-${idx}`}
-                className="p-5 rounded-2xl bg-white/95 border border-slate-200/90 shadow-xs flex flex-col gap-2.5"
+                className={`p-6 rounded-3xl border-2 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col gap-2.5 ${metricSurfaces[idx % metricSurfaces.length]}`}
               >
-                <span className={`w-9 h-9 rounded-xl border flex items-center justify-center ${mStyle.accent}`}>
-                  <Icon className="w-4 h-4" />
+                <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shadow-2xs ${mStyle.accent}`}>
+                  <Icon className="w-5 h-5" />
                 </span>
-                <div className="font-display text-2xl sm:text-3xl font-black text-slate-950">
+                <div className="font-display text-3xl sm:text-4xl font-black text-slate-950">
                   {metric.value}
                 </div>
-                <div className="text-xs font-bold uppercase tracking-wider text-[#5A1E65]">
+                <div className="text-xs font-black uppercase tracking-wider text-[#5A1E65]">
                   {metric.label}
                 </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-700 leading-relaxed font-medium">
                   {metric.detail}
                 </p>
               </div>
@@ -467,23 +579,44 @@ export default function Sponsorships() {
           })}
         </div>
 
-        {/* Custom Partnership Activations */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Custom Partnership Activations — Clean Editorial Cards (No Pictures Needed) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {(pageContent.activationPathways || DEFAULT_SPONSORSHIP_PAGE_CONTENT.activationPathways).map((pathway, idx) => {
             const Icon = PATHWAY_ICONS[idx % PATHWAY_ICONS.length];
+            const pathwayThemes = [
+              {
+                bar: 'from-[#5A1E65] via-purple-600 to-fuchsia-500',
+                card: 'bg-gradient-to-br from-purple-50/90 via-white to-fuchsia-50/60 border-purple-200/90 hover:border-purple-400',
+                iconWrap: 'bg-[#5A1E65] text-amber-300'
+              },
+              {
+                bar: 'from-rose-600 via-pink-500 to-amber-500',
+                card: 'bg-gradient-to-br from-rose-50/90 via-white to-amber-50/60 border-rose-200/90 hover:border-rose-400',
+                iconWrap: 'bg-rose-700 text-amber-300'
+              },
+              {
+                bar: 'from-teal-600 via-emerald-500 to-sky-500',
+                card: 'bg-gradient-to-br from-teal-50/90 via-white to-sky-50/60 border-teal-200/90 hover:border-teal-400',
+                iconWrap: 'bg-teal-700 text-amber-300'
+              }
+            ];
+            const pTheme = pathwayThemes[idx % pathwayThemes.length];
             return (
               <div
                 key={`${pathway.title}-${idx}`}
-                className="p-5 rounded-2xl bg-gradient-to-br from-purple-50/70 via-white to-amber-50/40 border border-purple-100 flex items-start gap-3.5"
+                className={`rounded-3xl border-2 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all overflow-hidden flex flex-col ${pTheme.card}`}
               >
-                <span className="p-2 rounded-xl bg-white border border-purple-200 text-[#5A1E65] shrink-0 shadow-2xs">
-                  <Icon className="w-4 h-4" />
-                </span>
-                <div>
-                  <h3 className="font-display text-sm font-extrabold text-slate-950">
-                    {pathway.title}
-                  </h3>
-                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                <div className={`h-1.5 w-full bg-gradient-to-r ${pTheme.bar}`} aria-hidden="true" />
+                <div className="p-6 flex flex-col gap-3.5 flex-1 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className={`p-2.5 rounded-2xl shrink-0 shadow-sm ${pTheme.iconWrap}`}>
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <h3 className="font-display text-base sm:text-lg font-black text-slate-950 leading-snug break-words min-w-0">
+                      {pathway.title}
+                    </h3>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium break-words">
                     {pathway.desc}
                   </p>
                 </div>
@@ -499,7 +632,7 @@ export default function Sponsorships() {
           <div>
             <span className="text-xs font-bold text-[#5A1E65] uppercase tracking-wider flex items-center gap-1.5">
               <FileText className="w-3.5 h-3.5" />
-              DOWNLOADS & MATERIALS
+              {pageContent.documentsEyebrow || DEFAULT_SPONSORSHIP_PAGE_CONTENT.documentsEyebrow}
             </span>
             <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-950 mt-1">
               {pageContent.sectionTitle || "Official Sponsorship Documents & Packets"}
@@ -622,30 +755,40 @@ export default function Sponsorships() {
                       <span>{doc.fileSize || 'Standard PDF'}</span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      {/* View Action */}
-                      <a
-                        href={resolveDocUrl(doc.fileUrl)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn-outline py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 text-[#5A1E65] border-purple-200 hover:bg-purple-50 transition-colors"
-                        title={`View ${doc.title} in new browser tab`}
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>View PDF</span>
-                      </a>
+                    {hasFile ? (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        {/* View Action */}
+                        <a
+                          href={resolveDocUrl(doc.fileUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-outline py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 text-[#5A1E65] border-purple-200 hover:bg-purple-50 transition-colors"
+                          title={`View ${doc.title} in new browser tab`}
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View PDF</span>
+                        </a>
 
-                      {/* Download Action */}
+                        {/* Download Action */}
+                        <a
+                          href={resolveDocUrl(doc.fileUrl, { download: true })}
+                          download={doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`}
+                          className="py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 bg-[#5A1E65] text-white hover:bg-purple-900 shadow-sm transition-colors"
+                          title={`Download ${doc.title}`}
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Download</span>
+                        </a>
+                      </div>
+                    ) : (
                       <a
-                        href={resolveDocUrl(doc.fileUrl, { download: true })}
-                        download={doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`}
-                        className="py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 bg-[#5A1E65] text-white hover:bg-purple-900 shadow-sm transition-colors"
-                        title={`Download ${doc.title}`}
+                        href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Request Sponsorship Document: ${doc.title}`)}`}
+                        className="w-full py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 bg-purple-50 text-[#5A1E65] border border-purple-200 hover:bg-[#5A1E65] hover:text-white transition-colors"
                       >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Download</span>
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Request Document via Email</span>
                       </a>
-                    </div>
+                    )}
                   </div>
                 </article>
               );
@@ -658,19 +801,19 @@ export default function Sponsorships() {
       <section className="container-clean pt-8">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-purple-950 via-[#5A1E65] to-indigo-950 text-white p-8 sm:p-12 shadow-2xl border border-purple-800/80">
           {/* Ambient glow */}
-          <div className="absolute top-0 right-0 w-96 h-96 bg-rose-500/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-96 h-96 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute top-0 right-0 w-96 h-96 bg-rose-500/15 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 left-0 w-96 h-96 bg-amber-400/15 rounded-full blur-3xl pointer-events-none" />
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
               <span className="text-xs font-bold text-amber-300 uppercase tracking-widest flex items-center gap-2">
-                <HeartHandshake className="w-4 h-4 text-amber-400" />
-                BESPOKE PARTNERSHIP ACTIVATIONS
+                <HeartHandshake className="w-4 h-4 text-amber-400 shrink-0" />
+                {pageContent.contactEyebrow || DEFAULT_SPONSORSHIP_PAGE_CONTENT.contactEyebrow}
               </span>
-              <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-white leading-tight">
+              <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-white leading-tight break-words">
                 {pageContent.contactHeading || "Ready to Discuss a Corporate Partnership?"}
               </h2>
-              <p className="text-sm sm:text-base text-purple-100 leading-relaxed max-w-xl">
+              <p className="text-sm sm:text-base text-purple-100 leading-relaxed max-w-xl break-words">
                 {pageContent.contactSubtitle || "Our leadership and community development team works directly with corporate sponsors to create tailored engagement packages, employee volunteer days, and premier brand recognition."}
               </p>
 
@@ -684,8 +827,10 @@ export default function Sponsorships() {
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/20 space-y-4">
-              <h3 className="font-display text-base font-bold text-white">Direct Partnership Contacts</h3>
+            <div className="lg:col-span-5 bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/20 space-y-4 min-w-0">
+              <h3 className="font-display text-base font-bold text-white break-words">
+                {pageContent.contactCardTitle || DEFAULT_SPONSORSHIP_PAGE_CONTENT.contactCardTitle}
+              </h3>
               
               <div className="space-y-3 text-xs">
                 <a

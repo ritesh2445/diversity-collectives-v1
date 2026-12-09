@@ -107,7 +107,8 @@ export default function DirectoryMapView({ businesses = [], onHype, activeHypeId
           center: initialCenter,
           zoom: 11,
           zoomControl: false, // We add custom styled zoom control in top-right
-          attributionControl: true
+          attributionControl: true,
+          scrollWheelZoom: false // Prevent hijacking page vertical scrolling
         });
 
         // Add sleek zoom control in top-right
@@ -232,6 +233,7 @@ export default function DirectoryMapView({ businesses = [], onHype, activeHypeId
               onerror="this.src='/images/community-gathering.jpg'"
             />
             ${isApproved ? '<span style="position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 9999px; font-size: 8px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; background: #10B981; color: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.2);">✓ DCVC Approved</span>' : ''}
+            ${Boolean(biz.isLGBTQOwned ?? biz.is_lgbtq_owned) ? '<span style="position: absolute; bottom: 6px; left: 6px; padding: 2px 7px; border-radius: 9999px; font-size: 8px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.4px; background: #FDF4FF; color: #581C87; border: 1px solid #D8B4FE; box-shadow: 0 1px 3px rgba(0,0,0,0.2);">🌈 LGBTQ+ Owned</span>' : ''}
           </div>
 
           <div style="margin-bottom: 6px;">

@@ -320,13 +320,13 @@ export default function Training() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="space-y-2">
             <span className="glass-pill text-xs font-bold text-[#5A1E65] bg-purple-50 border-purple-200">
-              WORKSHOP & CERTIFICATION CATALOG
+              {trainingContent.catalogEyebrow || 'WORKSHOP & CERTIFICATION CATALOG'}
             </span>
-            <h2 className="font-display text-3xl sm:text-5xl font-black text-slate-950 tracking-tight">
-              Curriculum Tracks & Specialized Modules
+            <h2 className="font-display text-3xl sm:text-5xl font-black text-slate-950 tracking-tight break-words">
+              {trainingContent.catalogTitle || 'Curriculum Tracks & Specialized Modules'}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-2xl">
-              From storefront accreditation to clinical intake and youth advocacy, every workshop is led by certified educators and customized to your sector.
+            <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-2xl break-words">
+              {trainingContent.catalogSubtitle || 'From storefront accreditation to clinical intake and youth advocacy, every workshop is led by certified educators and customized to your sector.'}
             </p>
           </div>
 
@@ -373,90 +373,168 @@ export default function Training() {
         {/* Course Cards Grid */}
         {filteredCourses.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredCourses.map((course) => (
+            {filteredCourses.map((course, idx) => {
+              const courseText = `${course.slug || ''} ${course.title || ''} ${course.badge || ''}`.toLowerCase();
+              const palettes = [
+                {
+                  photo: '/images/media/cc1-mx4594rp.webp',
+                  overlay: 'from-[#3b0764]/95 via-[#5A1E65]/75 to-purple-900/25',
+                  border: 'border-purple-300 hover:border-[#5A1E65]',
+                  bg: 'bg-gradient-to-b from-white via-purple-50/35 to-white',
+                  badgeBg: 'bg-amber-400 text-slate-950',
+                  checkColor: 'text-[#5A1E65]'
+                },
+                {
+                  photo: '/images/media/audience-mx45ok39.webp',
+                  overlay: 'from-indigo-950/95 via-indigo-800/75 to-sky-700/25',
+                  border: 'border-indigo-300 hover:border-indigo-600',
+                  bg: 'bg-gradient-to-b from-white via-indigo-50/35 to-white',
+                  badgeBg: 'bg-sky-300 text-slate-950',
+                  checkColor: 'text-indigo-600'
+                },
+                {
+                  photo: '/images/media/elp-diversitycollective-74of80-1-mx45qupa.webp',
+                  overlay: 'from-amber-950/95 via-orange-900/75 to-rose-700/25',
+                  border: 'border-amber-300 hover:border-amber-500',
+                  bg: 'bg-gradient-to-b from-white via-amber-50/35 to-white',
+                  badgeBg: 'bg-amber-300 text-slate-950',
+                  checkColor: 'text-amber-600'
+                },
+                {
+                  photo: '/images/media/estebanleyvaphoto-diversitycollective-33-mx5pmka8.webp',
+                  overlay: 'from-rose-950/95 via-fuchsia-900/75 to-pink-700/25',
+                  border: 'border-rose-300 hover:border-rose-500',
+                  bg: 'bg-gradient-to-b from-white via-rose-50/35 to-white',
+                  badgeBg: 'bg-rose-300 text-slate-950',
+                  checkColor: 'text-rose-600'
+                },
+                {
+                  photo: '/images/shines-screening.jpg',
+                  overlay: 'from-teal-950/95 via-emerald-900/75 to-cyan-700/25',
+                  border: 'border-teal-300 hover:border-teal-600',
+                  bg: 'bg-gradient-to-b from-white via-teal-50/35 to-white',
+                  badgeBg: 'bg-emerald-300 text-slate-950',
+                  checkColor: 'text-teal-600'
+                },
+                {
+                  photo: '/images/youth-umbrella.jpg',
+                  overlay: 'from-fuchsia-950/95 via-purple-900/75 to-amber-600/25',
+                  border: 'border-fuchsia-300 hover:border-fuchsia-600',
+                  bg: 'bg-gradient-to-b from-white via-fuchsia-50/35 to-white',
+                  badgeBg: 'bg-fuchsia-200 text-slate-950',
+                  checkColor: 'text-fuchsia-600'
+                }
+              ];
+              let palette = palettes[idx % palettes.length];
+              if (courseText.includes('clinical') || courseText.includes('health')) palette = palettes[4];
+              else if (courseText.includes('youth') || courseText.includes('school')) palette = palettes[5];
+              else if (courseText.includes('salon') || courseText.includes('wellness')) palette = palettes[3];
+              else if (courseText.includes('workplace') || courseText.includes('allyship')) palette = palettes[2];
+              else if (courseText.includes('cultural') || courseText.includes('competency')) palette = palettes[1];
+              else if (courseText.includes('accreditation') || courseText.includes('business')) palette = palettes[0];
+              const cardPhoto = course.image || course.heroImage || palette.photo;
+
+              return (
               <CardSpotlight
                 key={course.slug}
-                className={`p-7 rounded-3xl bg-white border-2 ${
+                className={`rounded-3xl ${palette.bg} border-2 ${
                   course.isFlagship 
-                    ? 'border-purple-400 ring-2 ring-purple-200/60 shadow-xl' 
-                    : 'border-slate-200 hover:border-purple-300 shadow-md'
-                } flex flex-col justify-between gap-6 h-full transition-all`}
-                contentClassName="flex flex-col justify-between gap-6 h-full"
+                    ? 'border-purple-400 ring-2 ring-purple-200/70 shadow-xl' 
+                    : `${palette.border} shadow-md hover:shadow-xl`
+                } overflow-hidden flex flex-col justify-between h-full transition-all group`}
+                contentClassName="flex flex-col justify-between h-full"
                 tilt={true}
                 maxTilt={3}
                 glare={true}
               >
-                <div className="space-y-4">
-                  {/* Top Badges */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-[#5A1E65] bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200">
-                      {course.badge}
-                    </span>
-                    <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-amber-500" />
-                      <span>{course.duration}</span>
-                    </span>
+                <div className="flex flex-col flex-1">
+                  {/* Overlap-Safe Normal-Flow Photo Banner Header */}
+                  <div className="relative min-h-[12rem] w-full overflow-hidden shrink-0 flex flex-col justify-between">
+                    <img
+                      src={cardPhoto}
+                      alt={course.title}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => { e.currentTarget.src = '/images/media/audience-mx45ok39.webp'; }}
+                      className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className={`absolute inset-0 bg-gradient-to-t ${palette.overlay}`} />
+
+                    <div className="relative z-10 flex flex-col justify-between flex-1 gap-4 p-4 min-w-0">
+                      {/* Top Badges */}
+                      <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                        <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm max-w-full break-words leading-tight ${palette.badgeBg}`}>
+                          {course.badge}
+                        </span>
+                        <span className="text-[11px] font-extrabold text-white bg-black/55 backdrop-blur-md px-2.5 py-1 rounded-full flex items-center gap-1 border border-white/20 shrink-0">
+                          <Clock className="w-3 h-3 text-amber-300 shrink-0" />
+                          <span>{course.duration}</span>
+                        </span>
+                      </div>
+
+                      {/* Title Block */}
+                      <div className="space-y-1.5 min-w-0">
+                        {(course.isFlagship || course.isBusinessAccreditation) && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {course.isFlagship && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider text-slate-950 bg-amber-300 shadow-xs">
+                                <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                                <span>Flagship</span>
+                              </span>
+                            )}
+                            {course.isBusinessAccreditation && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider text-white bg-emerald-600/95 border border-emerald-300/40">
+                                <Award className="w-2.5 h-2.5 shrink-0" />
+                                <span>DCVC Accredited</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <h3 className="font-display text-lg sm:text-xl font-black text-white tracking-tight leading-snug drop-shadow-sm break-words">
+                          {course.title}
+                        </h3>
+                      </div>
+                    </div>
                   </div>
 
-                  {(course.isFlagship || course.isBusinessAccreditation) && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {course.isFlagship && (
-                        <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider text-amber-900 bg-amber-100 border border-amber-300">
-                          <Sparkles className="w-3 h-3 text-amber-600" />
-                          <span>Flagship</span>
-                        </div>
-                      )}
-                      {course.isBusinessAccreditation && (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200">
-                          <Award className="w-3 h-3 text-emerald-600" />
-                          <span>DCVC Approved Accreditation Track</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {/* Concise Card Body */}
+                  <div className="p-6 flex flex-col gap-4 flex-1">
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium line-clamp-3">
+                      {course.summary}
+                    </p>
 
-                  {/* Title */}
-                  <h3 className="font-display text-xl sm:text-2xl font-black text-slate-950 tracking-tight leading-snug">
-                    {course.title}
-                  </h3>
-
-                  {/* Summary */}
-                  <p className="text-xs text-slate-600 leading-relaxed font-medium line-clamp-3">
-                    {course.summary}
-                  </p>
-
-                  {/* Objectives Preview */}
-                  {Array.isArray(course.learningObjectives) && course.learningObjectives.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-slate-100 text-xs">
-                      <span className="font-bold text-slate-900 block text-[11px] uppercase tracking-wider text-slate-500">
-                        Key Competencies:
-                      </span>
-                      <ul className="space-y-1.5 text-slate-600">
-                        {course.learningObjectives.slice(0, 3).map((obj, i) => (
-                          <li key={i} className="flex items-start gap-2">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                            <span className="line-clamp-2">{obj}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                    {Array.isArray(course.learningObjectives) && course.learningObjectives.length > 0 && (
+                      <div className="space-y-2 pt-3 border-t border-slate-200/80 text-xs">
+                        <span className="font-black block text-[10px] uppercase tracking-wider text-slate-500">
+                          Key Takeaways
+                        </span>
+                        <ul className="space-y-1.5 text-slate-700 font-medium">
+                          {course.learningObjectives.slice(0, 3).map((obj, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <CheckCircle2 className={`w-3.5 h-3.5 ${palette.checkColor} shrink-0 mt-0.5`} />
+                              <span className="line-clamp-2">{obj}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Footer Buttons */}
-                <div className="pt-4 mt-auto border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div className="px-6 pb-6 pt-3 mt-auto border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <button
                       type="button"
                       onClick={() => setSelectedCourseForModal(course)}
-                      className="btn-secondary py-2 px-3 text-xs font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 cursor-pointer whitespace-nowrap"
+                      className="btn-secondary py-2 px-3 text-xs font-bold bg-white hover:bg-purple-50 text-slate-800 border-slate-200 cursor-pointer whitespace-nowrap"
                     >
                       Quick Overview
                     </button>
 
                     <Link
                       to={`/training/${course.slug}`}
-                      className="text-xs font-bold text-purple-700 hover:text-purple-900 transition-colors px-2 py-1"
+                      className="text-xs font-bold text-[#5A1E65] hover:text-purple-900 transition-colors px-2 py-1"
                     >
                       Details
                     </Link>
@@ -464,14 +542,15 @@ export default function Training() {
 
                   <Link
                     to={`/training/${course.slug}/book`}
-                    className="btn-primary py-2 px-3.5 text-xs font-bold inline-flex items-center gap-1 shadow-sm whitespace-nowrap"
+                    className="btn-primary py-2 px-4 text-xs font-bold inline-flex items-center gap-1 shadow-sm whitespace-nowrap"
                   >
                     <span>Book</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
               </CardSpotlight>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="p-12 rounded-3xl bg-white border-2 border-slate-200 text-center space-y-4 max-w-lg mx-auto">

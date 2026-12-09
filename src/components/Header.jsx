@@ -33,6 +33,7 @@ import SendVoicemailButton from './SendVoicemailButton';
 import { a11yStore } from '../accessibility/a11yStore';
 import { translationService } from '../services/translationService';
 import AutoFitText from './ui/AutoFitText';
+import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 import '../services/cmsStore';
 
 export default function Header() {
@@ -145,9 +146,13 @@ export default function Header() {
     { label: translationService.t('nav_resources', 'Resources'), to: "/resources", icon: Compass, desc: translationService.t('nav_desc_resources', "Crisis lines & regional mutual aid") }
   ];
 
+  const { enabled: volunteerEnabled } = useVolunteerPathwayState();
+
   const secondaryNavItems = [
     { label: translationService.t('nav_directory', 'Directory'), to: "/directory", icon: Compass, desc: translationService.t('nav_desc_directory', "LGBTQ+ affirming business network") },
-    { label: translationService.t('nav_volunteer', 'Volunteer'), to: "/volunteer", icon: HandHeart, desc: translationService.t('nav_desc_volunteer', "Get involved, support events & community care") },
+    ...(volunteerEnabled
+      ? [{ label: translationService.t('nav_volunteer', 'Volunteer'), to: "/volunteer", icon: HandHeart, desc: translationService.t('nav_desc_volunteer', "Get involved, support events & community care") }]
+      : []),
     { label: translationService.t('nav_sponsorships', 'Sponsorships'), to: "/sponsorships", icon: HeartHandshake, desc: translationService.t('nav_desc_sponsorships', "Corporate partnerships & packets") },
     { label: translationService.t('nav_news', 'News'), to: "/news", icon: Info, desc: translationService.t('nav_desc_news', "Stories, updates & advocacy") },
     { label: translationService.t('nav_gallery', 'Gallery'), to: "/gallery", icon: Sparkles, desc: translationService.t('nav_desc_gallery', "Celebration & memories") },
@@ -381,13 +386,13 @@ export default function Header() {
                 <span>{translationService.t('nav_get_support', 'Get Support')}</span>
               </Link>
 
-              {/* Official Donate Action - Warm Gold Pill (Never Cropped) */}
+              {/* Official Donate Action - Big, Prominent Warm Gold Pill (Never Cropped) */}
               <Link
                 to="/donate"
-                className="nav-donate-btn inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1 sm:py-1.5 text-[10px] sm:text-xs font-extrabold tracking-wide hover:brightness-95 border border-amber-300/80 rounded-full shadow-xs hover:shadow-md transition-all flex-shrink-0 min-w-0 max-w-[110px] md:max-w-none z-10"
+                className="nav-donate-btn inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 md:px-6 py-2 sm:py-2.5 text-xs sm:text-sm md:text-base font-black tracking-wide hover:brightness-95 border-2 border-amber-400 rounded-full shadow-md shadow-amber-400/35 hover:shadow-lg hover:shadow-amber-400/50 hover:-translate-y-0.5 active:translate-y-0 transition-all flex-shrink-0 min-w-0 max-w-[140px] sm:max-w-none z-10"
               >
-                <Heart className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 fill-current flex-shrink-0" />
-                <span className="font-extrabold truncate">{translationService.t('nav_donate', 'Donate')}</span>
+                <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-5 md:h-5 fill-current flex-shrink-0" />
+                <span className="font-black truncate">{translationService.t('nav_donate', 'Donate')}</span>
               </Link>
 
               {/* Mobile & Tablet Menu Toggle Button */}
@@ -624,9 +629,9 @@ export default function Header() {
               <Link
                 to="/donate"
                 onClick={() => setMobileMenuOpen(false)}
-                className="btn-primary w-full py-3 px-4 text-center text-xs font-extrabold normal-case leading-snug shadow-sm flex items-center justify-center gap-2"
+                className="nav-donate-btn w-full py-3.5 px-5 rounded-full border-2 border-amber-400 text-center text-sm font-black normal-case leading-snug shadow-md shadow-amber-400/30 hover:brightness-95 flex items-center justify-center gap-2 transition-all"
               >
-                <Heart className="w-4 h-4 fill-current shrink-0" />
+                <Heart className="w-5 h-5 fill-current shrink-0" />
                 <AutoFitText maxChars={24}>
                   <span>{translationService.t('nav_donate_tax_deductible', 'Make a Tax-Deductible Donation')}</span>
                 </AutoFitText>

@@ -23,6 +23,7 @@ import DynamicSchemaFields, {
 } from '../components/DynamicSchemaFields';
 import { orgInfo } from '../data/dcvcData';
 import { usePageMeta } from '../utils/seo';
+import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 
 const VOLUNTEER_PATHWAYS = [
   {
@@ -89,6 +90,7 @@ export default function Volunteer() {
     canonicalPath: '/volunteer'
   });
 
+  const { enabled: volunteerEnabled, disabledMessage } = useVolunteerPathwayState();
   const schema = useLiveFormSchema('volunteer');
   const [status, setStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'error'
   const [statusMsg, setStatusMsg] = useState('');
@@ -169,6 +171,42 @@ export default function Volunteer() {
       setStatusMsg(res.message || 'Submission error. Please call (805) 644-5428.');
     }
   };
+
+  if (!volunteerEnabled) {
+    return (
+      <div className="w-full max-w-full overflow-x-clip pt-14 md:pt-20 pb-24 bg-transparent text-slate-800">
+        <section className="container-clean max-w-2xl">
+          <div className="rounded-3xl bg-white/95 border-2 border-purple-200 shadow-xl p-8 sm:p-10 text-center space-y-5">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-purple-100 text-[#5A1E65] border border-purple-200">
+              <Heart className="w-3.5 h-3.5" />
+              <span>Volunteer Pathways</span>
+            </span>
+            <h1 className="font-display text-3xl sm:text-4xl font-black text-slate-950 leading-tight">
+              Volunteer Applications Are Currently Paused
+            </h1>
+            <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-medium">
+              {disabledMessage}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Link
+                to="/events"
+                className="btn-primary py-3 px-6 text-sm font-bold inline-flex items-center gap-2"
+              >
+                <Calendar className="w-4 h-4" />
+                <span>Explore Upcoming Events</span>
+              </Link>
+              <Link
+                to="/contact"
+                className="btn-secondary py-3 px-6 text-sm font-bold inline-flex items-center gap-2"
+              >
+                <span>Contact Our Center</span>
+              </Link>
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-full overflow-x-clip pt-8 md:pt-14 pb-20 bg-transparent text-slate-800">

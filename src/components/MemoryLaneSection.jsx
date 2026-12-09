@@ -26,8 +26,10 @@ import {
 import { cmsStore } from '../services/cmsStore';
 import { optimizeSanityImageUrl } from '../lib/sanity';
 import { shareCardWithImage, tryNativeImageFileShare } from '../utils/shareWithImage';
+import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 
 export default function MemoryLaneSection({ className = '' }) {
+  const { enabled: volunteerEnabled } = useVolunteerPathwayState();
   const [milestones, setMilestones] = useState(() => cmsStore.getMemoryLane());
   const [activeMilestoneIdx, setActiveMilestoneIdx] = useState(0);
   const [memoryLaneViewMode, setMemoryLaneViewMode] = useState('stage'); // 'stage' | 'grid'
@@ -811,12 +813,14 @@ export default function MemoryLaneSection({ className = '' }) {
             >
               Sustain Our Future (Zeffy)
             </Link>
-            <Link
-              to="/volunteer"
-              className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-colors cursor-pointer"
-            >
-              Join as Volunteer
-            </Link>
+            {volunteerEnabled && (
+              <Link
+                to="/volunteer"
+                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-colors cursor-pointer"
+              >
+                Join as Volunteer
+              </Link>
+            )}
           </div>
         </div>
       </div>

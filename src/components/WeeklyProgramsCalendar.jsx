@@ -12,10 +12,23 @@ import { cmsStore } from '../services/cmsStore';
 const DAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export function resolveProgramLink(program) {
-  if (program?.link && !program.link.startsWith('/community') && !program.link.startsWith('/events')) {
-    return program.link;
+  const rawLink = typeof program?.link === 'string' ? program.link.trim() : '';
+  if (rawLink) {
+    // Allow explicit event detail links (e.g. /events/pride-prom) when it's an event or has a real slug
+    if (program?.isEvent && rawLink.startsWith('/events/') && rawLink.length > '/events/'.length) {
+      return rawLink;
+    }
+    if (!rawLink.startsWith('/community') && !rawLink.startsWith('/events')) {
+      return rawLink;
+    }
+    if (rawLink.startsWith('/events/') && rawLink.length > '/events/'.length) {
+      return rawLink;
+    }
   }
-  const idOrName = (program?.id || program?.name || '').toLowerCase();
+  if (program?.isEvent) {
+    return program?.slug ? `/events/${program.slug}` : '/events';
+  }
+  const idOrName = (program?.id || program?.name || program?.title || '').toLowerCase();
   if (idOrName.includes('na-') || idOrName.includes('narcotics')) return '/programs/narcotics-anonymous';
   if (idOrName.includes('toastmaster')) return '/programs/diversity-toastmasters';
   if (idOrName.includes('pflag')) return '/programs/pflag-ventura';

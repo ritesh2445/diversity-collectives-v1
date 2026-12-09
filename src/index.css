@@ -221,7 +221,7 @@ html {
   text-rendering: optimizeLegibility;
   background-color: #FAF5FF;
   color: var(--text-heading);
-  overflow-x: hidden !important;
+  overflow-x: clip !important;
   overflow-y: auto;
   height: auto !important;
   min-height: 100%;
@@ -248,7 +248,7 @@ body {
   line-height: 1.65;
   letter-spacing: -0.011em;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'tnum';
-  overflow-x: hidden !important;
+  overflow-x: clip !important;
   overflow-y: visible;
   min-height: 100%;
   width: 100%;
@@ -262,18 +262,15 @@ body {
 html,
 body,
 #root {
-  overflow-x: hidden !important;
+  overflow-x: clip !important;
   width: 100% !important;
   max-width: 100% !important;
 }
 
 html.modal-open,
-body.modal-open,
-html:has(.fixed.inset-0:not(.pointer-events-none):not([class*="pointer-events-none"])),
-body:has(.fixed.inset-0:not(.pointer-events-none):not([class*="pointer-events-none"])) {
+body.modal-open {
   overflow: hidden !important;
-  overflow-x: hidden !important;
-  position: relative;
+  overflow-x: clip !important;
   width: 100% !important;
   max-width: 100% !important;
   overscroll-behavior-x: none;
@@ -806,13 +803,72 @@ a {
 }
 
 .nav-donate-btn {
-  background: var(--dcvc-btn-donate-bg, #FDE047);
-  color: var(--dcvc-btn-donate-text, #020617);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(135deg, #5A1E65 0%, #9E1B7A 52%, #E11D74 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow:
+    0 10px 24px -6px rgba(158, 27, 122, 0.52),
+    0 0 0 2px rgba(251, 191, 36, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
-.nav-donate-btn *,
+.nav-donate-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 48%,
+    transparent 76%
+  );
+  transform: translateX(-125%);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.nav-donate-btn:hover {
+  background: linear-gradient(135deg, #6A2378 0%, #B3208B 52%, #F0247E 100%) !important;
+  box-shadow:
+    0 14px 28px -6px rgba(225, 29, 116, 0.58),
+    0 0 0 3px rgba(251, 191, 36, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.nav-donate-btn:hover::after {
+  transform: translateX(125%);
+}
+
+.nav-donate-btn > * {
+  position: relative;
+  z-index: 1;
+}
+
+.nav-donate-btn,
+.nav-donate-btn span {
+  color: #FFFFFF !important;
+}
+
 .nav-donate-btn svg {
-  color: var(--dcvc-btn-donate-text, #020617);
+  color: #FDE047 !important;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.25));
+  transition: transform 0.25s ease;
+}
+
+.nav-donate-btn:hover svg {
+  transform: scale(1.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-donate-btn::after {
+    display: none;
+  }
+  .nav-donate-btn:hover svg {
+    transform: none;
+  }
 }
 
 /* ==========================================================================

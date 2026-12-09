@@ -980,7 +980,7 @@ export default function CmsStudio() {
       </div>
 
       {/* Sub-Tab Navigation Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-200">
+      <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-slate-200">
         {subTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeSubTab === tab.id;
@@ -3357,8 +3357,8 @@ export default function CmsStudio() {
                   <MultiImagePicker
                     images={formData.images || (formData.heroImage ? [formData.heroImage] : [])}
                     primaryImage={formData.heroImage || ''}
-                    onChange={(newImages) => setFormData({ ...formData, images: newImages, heroImage: newImages[0] || '' })}
-                    onPrimaryChange={(url) => setFormData({ ...formData, heroImage: url })}
+                    onChange={(newImages) => setFormData((prev) => ({ ...prev, images: newImages, heroImage: newImages[0] || '' }))}
+                    onPrimaryChange={(url) => setFormData((prev) => ({ ...prev, heroImage: url }))}
                     label="Program Pictures & Slideshow"
                     helpText="Upload or choose multiple photos for this program. They will automatically slide on website cards and detail pages."
                     aspectRatio="aspect-[16/9]"

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -388,6 +389,7 @@ export default function HeroShowcase({
   onTriggerConfetti = undefined,
   afterWaveContent = null
 }) {
+  const { enabled: volunteerEnabled } = useVolunteerPathwayState();
   const liveOrg = useLiveOrgInfo();
   const [windowWidth, setWindowWidth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
@@ -843,7 +845,7 @@ export default function HeroShowcase({
                     alt="Diversity Collective Ventura County community members gathering"
                     className="w-full h-full object-cover"
                     onError={(e) => {
-                      e.target.src = '/images/hero-community.jpg';
+                      e.target.src = '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp';
                     }}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent pointer-events-none" />
@@ -1238,13 +1240,15 @@ export default function HeroShowcase({
                     <span>View Event Calendar & Schedules</span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </SafeNav>
-                  <SafeNav
-                    previewMode={previewMode}
-                    to="/volunteer"
-                    className="btn-secondary py-3 px-5 text-sm font-bold bg-white inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <span>Volunteer at Event</span>
-                  </SafeNav>
+                  {volunteerEnabled && (
+                    <SafeNav
+                      previewMode={previewMode}
+                      to="/volunteer"
+                      className="btn-secondary py-3 px-5 text-sm font-bold bg-white inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Volunteer at Event</span>
+                    </SafeNav>
+                  )}
                   <SafeNav
                     previewMode={previewMode}
                     to="/donate"

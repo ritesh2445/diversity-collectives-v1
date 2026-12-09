@@ -635,6 +635,55 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
   const [showBizModal, setShowBizModal] = useState(false);
   const [editingBiz, setEditingBiz] = useState(null);
   const [bizModalSaving, setBizModalSaving] = useState(false);
+  const [directoryPageTitle, setDirectoryPageTitle] = useState(
+    () => cmsStore.getSettings()?.pageCopy?.directory?.headline || 'LGBTQ+ and Ally Business Directory'
+  );
+  const [directoryTitleSaving, setDirectoryTitleSaving] = useState(false);
+
+  useEffect(() => {
+    const syncDirTitle = () => {
+      const savedTitle = cmsStore.getSettings()?.pageCopy?.directory?.headline;
+      if (savedTitle) setDirectoryPageTitle(savedTitle);
+    };
+    const unsub = cmsStore.subscribe(syncDirTitle);
+    return unsub;
+  }, []);
+
+  const handleSaveDirectoryTitle = async (e) => {
+    e?.preventDefault?.();
+    const cleanTitle = (directoryPageTitle || '').trim() || 'LGBTQ+ and Ally Business Directory';
+    setDirectoryTitleSaving(true);
+    try {
+      const currentSettings = cmsStore.getSettings() || {};
+      const currentPageCopy = currentSettings.pageCopy || {};
+      cmsStore.saveSettings({
+        pageCopy: {
+          ...currentPageCopy,
+          directory: {
+            ...(currentPageCopy.directory || {}),
+            headline: cleanTitle
+          }
+        }
+      });
+      const syncRes = await cmsStore.waitForLastPublish();
+      setDirectoryPageTitle(cleanTitle);
+      if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+        setDirectoryActionMsg({
+          type: 'error',
+          text: `Saved locally as "${cleanTitle}", but server sync failed (${syncRes.error || 'please re-authenticate'}).`
+        });
+      } else {
+        setDirectoryActionMsg({
+          type: 'success',
+          text: `Public Business Directory title updated to "${cleanTitle}" and synced live.`
+        });
+      }
+    } catch (err) {
+      setDirectoryActionMsg({ type: 'error', text: err?.message || 'Failed to update directory title.' });
+    } finally {
+      setDirectoryTitleSaving(false);
+    }
+  };
   const [bizFormData, setBizFormData] = useState({
     name: '',
     category: 'Dining & Coffee',
@@ -648,6 +697,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     owner_email: '',
     is_featured: false,
     is_verified: true,
+    is_lgbtq_owned: false,
     status: 'approved'
   });
 
@@ -3226,6 +3276,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       owner_email: '',
       is_featured: false,
       is_verified: true,
+      is_lgbtq_owned: false,
       status: 'approved'
     });
     setShowBizModal(true);
@@ -3264,6 +3315,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         : (biz.isVerifiedAffirming !== undefined
             ? Boolean(biz.isVerifiedAffirming)
             : Boolean(biz.affirmingPledgeSignedAt || biz.ownerName)),
+      is_lgbtq_owned: Boolean(biz.is_lgbtq_owned ?? biz.isLGBTQOwned),
       status: biz.status || 'approved'
     });
     setShowBizModal(true);
@@ -3283,11 +3335,17 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         : `${API_BASE_URL}/admin/directory`;
       const method = isEdit ? 'PUT' : 'POST';
 
+      const payload = {
+        ...bizFormData,
+        is_lgbtq_owned: Boolean(bizFormData.is_lgbtq_owned),
+        isLGBTQOwned: Boolean(bizFormData.is_lgbtq_owned)
+      };
+
       const res = await fetch(url, {
         method,
         credentials: 'include',
         headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(bizFormData)
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -3301,7 +3359,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
           const stored = localStorage.getItem('dcvc_live_directory_businesses');
           let list = stored ? JSON.parse(stored) : [...businessDirectorySeed];
           if (isEdit) {
-            list = list.map(b => b.id === editingBiz.id ? { ...b, ...bizFormData } : b);
+            list = list.map(b => b.id === editingBiz.id ? { ...b, ...payload } : b);
           } else if (data.business) {
             list = [data.business, ...list];
           }
@@ -3842,6 +3900,13 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                   );
                 }, 40);
               }
+              if (tab === 'features' && subTab && canAccessAdminTab(user, 'features')) {
+                setTimeout(() => {
+                  window.dispatchEvent(
+                    new CustomEvent('dcvc-admin-features-subtab', { detail: { subTab } })
+                  );
+                }, 40);
+              }
             }}
           />
 
@@ -3926,8 +3991,8 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
           </div>
         </div>
 
-        {/* Streamlined Tab Navigation (Filtered by Role & Section Access) */}
-        <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1.5 overflow-x-auto border-t border-slate-100">
+        {/* Streamlined Tab Navigation (Wrapped — no horizontal scrolling needed to reach Directory or other tabs) */}
+        <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center gap-x-1 gap-y-0.5 py-1 border-t border-slate-100">
           {canAccessAdminTab(user, 'hero') && (
           <button
             type="button"
@@ -4915,7 +4980,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="font-display text-xl font-black text-slate-950">
-                    Affirming Business Directory Management
+                    LGBTQ+ and Ally Business Directory Management
                   </h2>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-purple-100 text-[#5A1E65]">
                     {directoryBusinesses.length} Total
@@ -4947,6 +5012,39 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                 </button>
               </div>
             </div>
+
+            {/* Editable Public Directory Page Title */}
+            <form
+              onSubmit={handleSaveDirectoryTitle}
+              className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200/90 flex flex-col md:flex-row md:items-end justify-between gap-3"
+            >
+              <div className="flex-1 min-w-0">
+                <label
+                  htmlFor="admin-directory-page-title"
+                  className="block text-[11px] font-black uppercase tracking-wider text-[#5A1E65] mb-1"
+                >
+                  Public Directory Page Title (/directory)
+                </label>
+                <input
+                  id="admin-directory-page-title"
+                  type="text"
+                  value={directoryPageTitle}
+                  onChange={(e) => setDirectoryPageTitle(e.target.value)}
+                  placeholder="LGBTQ+ and Ally Business Directory"
+                  className="w-full px-3.5 py-2 text-sm font-bold text-slate-900 bg-white border border-purple-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-400/50"
+                />
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="submit"
+                  disabled={directoryTitleSaving}
+                  className="px-4 py-2 rounded-xl bg-[#5A1E65] hover:bg-[#43154C] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{directoryTitleSaving ? 'Saving...' : 'Save Directory Title'}</span>
+                </button>
+              </div>
+            </form>
 
             {/* Action Feedback Notification Banner */}
             {directoryActionMsg && (
@@ -5170,6 +5268,11 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                                 {isDcvcApproved && (
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-purple-100 text-purple-900">
                                     DCVC Approved
+                                  </span>
+                                )}
+                                {Boolean(biz.is_lgbtq_owned ?? biz.isLGBTQOwned) && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-gradient-to-r from-fuchsia-100 via-amber-100 to-teal-100 text-purple-950 border border-purple-200">
+                                    🌈 LGBTQ+ Owned
                                   </span>
                                 )}
                               </div>
@@ -5670,7 +5773,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                     </div>
 
                     {/* Status & Options */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-slate-100">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
                           Directory Status
@@ -5684,6 +5787,19 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           <option value="pending">Pending Moderation</option>
                           <option value="rejected">Rejected / Archived</option>
                         </select>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-5">
+                        <input
+                          type="checkbox"
+                          id="is_lgbtq_owned"
+                          checked={Boolean(bizFormData.is_lgbtq_owned)}
+                          onChange={(e) => setBizFormData({ ...bizFormData, is_lgbtq_owned: e.target.checked })}
+                          className="rounded border-purple-400 text-[#5A1E65] focus:ring-purple-400"
+                        />
+                        <label htmlFor="is_lgbtq_owned" className="text-xs font-extrabold text-[#5A1E65] cursor-pointer">
+                          🌈 LGBTQ+ Owned Business
+                        </label>
                       </div>
 
                       <div className="flex items-center gap-2 pt-5">

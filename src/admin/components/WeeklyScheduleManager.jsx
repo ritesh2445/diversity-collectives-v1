@@ -10,10 +10,13 @@ import {
   Sparkles, 
   MapPin, 
   RotateCcw,
-  ExternalLink 
+  ExternalLink,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { cmsStore } from '../../services/cmsStore';
 import { DEFAULT_WEEKLY_SCHEDULE } from '../../utils/recurringSchedule';
+import ImagePicker from './ImagePicker.jsx';
 
 const DAY_OPTIONS = [
   { name: 'Monday', dayOfWeek: 1 },
@@ -62,7 +65,11 @@ export default function WeeklyScheduleManager({ onToast }) {
       location: 'DCVC Community Resource Center',
       address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
       description: '',
-      link: '/community'
+      link: '/programs',
+      ctaText: 'Details',
+      image: '',
+      hideImage: false,
+      showOnHomepage: true
     });
     setIsModalOpen(true);
   };
@@ -150,6 +157,20 @@ export default function WeeklyScheduleManager({ onToast }) {
     onToast?.(`Weekly program "${formData.name}" saved successfully.`);
   };
 
+  const handleToggleHomepage = (prog) => {
+    const nextVisible = prog.showOnHomepage === false;
+    const updated = cmsStore.saveWeeklyProgram({
+      ...prog,
+      showOnHomepage: nextVisible
+    });
+    setSchedule(updated);
+    onToast?.(
+      nextVisible
+        ? `"${prog.name}" will now appear on the Homepage.`
+        : `"${prog.name}" hidden from the Homepage Upcoming section.`
+    );
+  };
+
   const handleDelete = (id, name) => {
     if (!window.confirm(`Are you sure you want to remove "${name}" from the weekly recurring schedule?`)) {
       return;
@@ -204,13 +225,32 @@ export default function WeeklyScheduleManager({ onToast }) {
             className="p-5 rounded-3xl bg-white border-2 border-slate-200/90 hover:border-purple-300 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-4"
           >
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              {prog.image && !prog.hideImage && (
+                <div className="relative h-24 w-full rounded-2xl overflow-hidden border border-purple-100 bg-slate-100">
+                  <img
+                    src={prog.image}
+                    alt={prog.name}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-100 text-[#5A1E65] border border-purple-200">
                   {prog.dayName}
                 </span>
-                <span className="text-[10px] font-bold text-slate-400">
-                  {prog.category || 'Support'}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleHomepage(prog)}
+                  title="Toggle visibility in Homepage Upcoming Programs & Events section"
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    prog.showOnHomepage === false
+                      ? 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-emerald-50 hover:text-emerald-800'
+                      : 'bg-emerald-100 text-emerald-900 border-emerald-300 hover:bg-slate-100 hover:text-slate-700'
+                  }`}
+                >
+                  {prog.showOnHomepage === false ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                  <span>{prog.showOnHomepage === false ? 'Hidden on Home' : 'Visible on Home'}</span>
+                </button>
               </div>
 
               <div>
@@ -311,6 +351,40 @@ export default function WeeklyScheduleManager({ onToast }) {
                 />
               </div>
 
+              <div className="space-y-2">
+                <ImagePicker
+                  label="Card & Calendar Feature Photo (Optional)"
+                  value={formData.hideImage ? '' : (formData.image || '')}
+                  onChange={(url) => setFormData((prev) => ({ ...prev, image: url, hideImage: !url }))}
+                  category="weekly-schedule"
+                  aspectRatio="16:10"
+                />
+                <div className="flex flex-wrap items-center gap-4 pt-1">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.showOnHomepage !== false}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, showOnHomepage: e.target.checked }))}
+                      className="w-4 h-4 accent-[#5A1E65] rounded cursor-pointer"
+                    />
+                    <span>Show on Homepage ("Upcoming This Week")</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.hideImage)}
+                      onChange={(e) => setFormData((prev) => ({
+                        ...prev,
+                        hideImage: e.target.checked,
+                        ...(e.target.checked ? { image: '' } : {})
+                      }))}
+                      className="w-4 h-4 accent-rose-600 rounded cursor-pointer"
+                    />
+                    <span>No photo on card (hide image)</span>
+                  </label>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="font-bold uppercase tracking-wider text-slate-700">
@@ -399,17 +473,31 @@ export default function WeeklyScheduleManager({ onToast }) {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="font-bold uppercase tracking-wider text-slate-700">
-                  Location & Address
-                </label>
-                <input
-                  type="text"
-                  value={formData.location || ''}
-                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                  placeholder="DCVC Community Resource Center"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-[#5A1E65] outline-none text-sm"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-bold uppercase tracking-wider text-slate-700">
+                    Location &amp; Address
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.location || ''}
+                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                    placeholder="DCVC Community Resource Center"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-[#5A1E65] outline-none text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold uppercase tracking-wider text-slate-700">
+                    Card Button Label
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.ctaText || ''}
+                    onChange={(e) => setFormData({ ...formData, ctaText: e.target.value })}
+                    placeholder="e.g. Details, Learn More, Join Us"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-[#5A1E65] outline-none text-sm"
+                  />
+                </div>
               </div>
 
               <div className="space-y-1">

@@ -24,6 +24,7 @@ export const SCHEMA_STATEMENTS = [
     cover_url TEXT,
     is_featured INTEGER DEFAULT 0,
     is_verified INTEGER DEFAULT 0,
+    is_lgbtq_owned INTEGER DEFAULT 0,
     rating_sum REAL DEFAULT 0,
     rating_count INTEGER DEFAULT 0,
     rating REAL DEFAULT 0,
@@ -642,7 +643,8 @@ export async function runAllMigrations(db) {
     `ALTER TABLE businesses ADD COLUMN rating_sum REAL DEFAULT 0`,
     `ALTER TABLE businesses ADD COLUMN rating_count INTEGER DEFAULT 0`,
     `ALTER TABLE businesses ADD COLUMN rating REAL DEFAULT 0`,
-    `ALTER TABLE businesses ADD COLUMN hypes INTEGER DEFAULT 0`
+    `ALTER TABLE businesses ADD COLUMN hypes INTEGER DEFAULT 0`,
+    `ALTER TABLE businesses ADD COLUMN is_lgbtq_owned INTEGER DEFAULT 0`
   ];
   for (const sql of alterStatements) {
     try {
