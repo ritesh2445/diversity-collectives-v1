@@ -61,10 +61,11 @@ export default function SpecialEngagementDetail() {
     return <Navigate to="/" replace />;
   }
 
-  const heroImage =
-    engagement.image ||
-    (Array.isArray(engagement.images) && engagement.images[0]) ||
-    '/images/youth-umbrella.jpg';
+  const heroImage = engagement.hideImage
+    ? ''
+    : (engagement.image ||
+      (Array.isArray(engagement.images) && engagement.images[0]) ||
+      '');
 
   const contactEmail = engagement.contactEmail || liveOrg.email || orgInfo.email;
   const isAdminPreview = location.search.includes('admin_preview=1');
@@ -144,17 +145,19 @@ export default function SpecialEngagementDetail() {
               )}
             </div>
 
-            {/* Hero Image */}
-            <div className="w-full aspect-[16/9] rounded-3xl overflow-hidden bg-slate-100 border border-purple-100 shadow-md">
-              <img
-                src={heroImage}
-                alt={engagement.title}
-                className="w-full h-full object-cover object-center block"
-                onError={(e) => {
-                  e.currentTarget.src = '/images/crc-building.jpg';
-                }}
-              />
-            </div>
+            {/* Hero Image — Identical Uncropped Framing Across Desktop & Mobile */}
+            {heroImage && (
+              <div className={`w-full rounded-3xl overflow-hidden border border-purple-100 shadow-md flex items-center justify-center ${engagement.imageFit === 'contain' ? 'bg-[#f3efe8]' : 'bg-white/95'}`}>
+                <img
+                  src={heroImage}
+                  alt={engagement.title}
+                  className="w-full h-auto max-h-[78vh] object-contain object-center block"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              </div>
+            )}
 
             {/* Description & Details */}
             <div className="p-6 sm:p-8 rounded-3xl bg-white/90 border border-purple-100 shadow-xs space-y-6">
