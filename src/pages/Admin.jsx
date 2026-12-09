@@ -43,6 +43,7 @@ import {
   LayoutGrid,
   Palette,
   Layers,
+  Save,
   Heart,
   Edit,
   MapPin,
@@ -594,6 +595,63 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
   const [content, setContent] = useState(NEWSLETTER_PRESETS[0].content);
   const [ctaText, setCtaText] = useState(NEWSLETTER_PRESETS[0].ctaText);
   const [ctaUrl, setCtaUrl] = useState(NEWSLETTER_PRESETS[0].ctaUrl);
+  const [savedNewsletterTemplates, setSavedNewsletterTemplates] = useState(() => {
+    const list = cmsStore.getSettings?.()?.newsletterTemplates;
+    return Array.isArray(list) ? list : [];
+  });
+
+  useEffect(() => {
+    return cmsStore.subscribe(() => {
+      const list = cmsStore.getSettings?.()?.newsletterTemplates;
+      if (Array.isArray(list)) setSavedNewsletterTemplates(list);
+    });
+  }, []);
+
+  const handleSaveNewsletterTemplate = () => {
+    const defaultName = (headline || subject || 'Custom Newsletter Template').trim().slice(0, 60);
+    const chosenName = window.prompt('Enter a name for this saved newsletter template:', defaultName);
+    if (!chosenName || !chosenName.trim()) return;
+    const cleanName = chosenName.trim();
+    const nowIso = new Date().toISOString();
+    const existingIdx = savedNewsletterTemplates.findIndex(
+      (t) => String(t.title || '').toLowerCase() === cleanName.toLowerCase()
+    );
+    const entry = {
+      id: existingIdx >= 0 ? savedNewsletterTemplates[existingIdx].id : `nl-tpl-${Date.now().toString(36)}`,
+      title: cleanName,
+      category: 'Saved Template',
+      subject,
+      preheader,
+      headline,
+      authorName,
+      authorTitle,
+      content,
+      ctaText,
+      ctaUrl,
+      savedAt: nowIso
+    };
+    const nextList =
+      existingIdx >= 0
+        ? savedNewsletterTemplates.map((t, i) => (i === existingIdx ? entry : t))
+        : [entry, ...savedNewsletterTemplates];
+    setSavedNewsletterTemplates(nextList);
+    cmsStore.saveSettingsSection('newsletterTemplates', nextList);
+    setSendStatus({
+      success: true,
+      message: `Saved newsletter template "${cleanName}"! You can reload it anytime from Your Saved Templates above.`
+    });
+  };
+
+  const handleDeleteNewsletterTemplate = (tpl) => {
+    if (!window.confirm(`Delete saved newsletter template "${tpl.title}"?`)) return;
+    const nextList = savedNewsletterTemplates.filter((t) => t.id !== tpl.id);
+    setSavedNewsletterTemplates(nextList);
+    cmsStore.saveSettingsSection('newsletterTemplates', nextList);
+    setSendStatus({
+      success: true,
+      message: `Removed saved template "${tpl.title}".`
+    });
+  };
 
   const [previewMode, setPreviewMode] = useState('desktop'); // 'desktop' | 'mobile'
   const [subscriberStats, setSubscriberStats] = useState({ totalSubscribers: 0, activeSubscribers: 0, subscribers: [] });
@@ -4405,12 +4463,19 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
             {/* Quick Template Presets */}
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-purple-600" />
                   <span>Curated Newsletter Templates (Click to Populate)</span>
                 </span>
-                <span className="text-[11px] text-slate-400">Professional formatting ready</span>
+                <button
+                  type="button"
+                  onClick={handleSaveNewsletterTemplate}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Save Current as Template</span>
+                </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {NEWSLETTER_PRESETS.map((p) => (
@@ -4428,6 +4493,44 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                   </button>
                 ))}
               </div>
+
+              {savedNewsletterTemplates.length > 0 && (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                    <Save className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Your Saved Templates ({savedNewsletterTemplates.length})</span>
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {savedNewsletterTemplates.map((tpl) => (
+                      <div
+                        key={tpl.id}
+                        className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 hover:border-emerald-400 transition-all flex items-start justify-between gap-2 group"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => applyPreset(tpl)}
+                          className="text-left min-w-0 flex-1 cursor-pointer"
+                        >
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block mb-0.5">
+                            Saved Template
+                          </span>
+                          <span className="text-xs font-bold text-slate-900 group-hover:text-[#5A1E65] block truncate">
+                            {tpl.title}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteNewsletterTemplate(tpl)}
+                          aria-label={`Delete saved template ${tpl.title}`}
+                          className="p-1 rounded-lg text-rose-600 hover:bg-rose-100 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Status Alert if Present */}
@@ -4577,7 +4680,16 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                 </div>
 
                 {/* Dispatch Controls */}
-                <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-3">
+                <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleSaveNewsletterTemplate}
+                    className="w-full sm:w-auto py-3 px-4 rounded-xl border-2 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-extrabold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4 text-emerald-700" />
+                    <span>Save Template</span>
+                  </button>
+
                   <button
                     type="button"
                     disabled={isSending}
