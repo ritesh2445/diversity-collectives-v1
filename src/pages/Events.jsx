@@ -27,6 +27,7 @@ import { usePageMeta } from '../utils/seo';
 import {
   parseEventDate,
   findBestCalendarMonth,
+  classifyCalendarListing,
   getLocalizedMonthName,
   getLocalizedMonthAbbr,
   getLocalizedWeekdays,
@@ -525,6 +526,7 @@ export default function Events() {
               else if (catLower.includes('growth') || catLower.includes('toastmaster')) catBadge = "text-indigo-800 bg-indigo-100/70 border-indigo-200";
               else if (catLower.includes('pride') || catLower.includes('signature') || catLower.includes('walk') || catLower.includes('gala')) catBadge = "text-rose-800 bg-rose-100/70 border-rose-200";
 
+              const listingMeta = classifyCalendarListing(evt);
               const parsedDate = parseEventDate(evt);
               const badgeMonth = parsedDate
                 ? getLocalizedMonthAbbr(parsedDate.monthIndex, currentLang)
@@ -546,9 +548,14 @@ export default function Events() {
                     {/* Event Photography Header (omitted when hideImage is set, e.g. AIDS Walk Ventura) */}
                     {evt.hideImage ? (
                       <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-2xs ${catBadge}`}>
-                          {evt.category}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-2xs ${listingMeta.badgeClass}`}>
+                            {listingMeta.label}
+                          </span>
+                          <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-2xs ${catBadge}`}>
+                            {evt.category}
+                          </span>
+                        </div>
                         <span className="text-[11px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-purple-100 text-[#5A1E65]">
                           {badgeMonth} {badgeDay}
                         </span>
@@ -574,16 +581,21 @@ export default function Events() {
                           </div>
                         </div>
 
-                        {/* Category & Cancellation Chips */}
-                        <div className="absolute top-2.5 right-2.5 left-2.5 flex items-center justify-end gap-1.5 pointer-events-none">
-                          {evt.isCancelled && (
-                            <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white shadow-xs shrink-0">
-                              Cancelled
-                            </span>
-                          )}
-                          <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs backdrop-blur-md truncate max-w-[65%] ${catBadge}`}>
-                            {evt.category}
+                        {/* Category, Listing Type & Cancellation Chips */}
+                        <div className="absolute top-2.5 right-2.5 left-2.5 flex items-center justify-between gap-1.5 pointer-events-none">
+                          <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-xs backdrop-blur-md shrink-0 ${listingMeta.badgeClass}`}>
+                            {listingMeta.label}
                           </span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {evt.isCancelled && (
+                              <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white shadow-xs shrink-0">
+                                Cancelled
+                              </span>
+                            )}
+                            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs backdrop-blur-md truncate max-w-[140px] ${catBadge}`}>
+                              {evt.category}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -625,30 +637,24 @@ export default function Events() {
                         to={`/events/${evt.slug}`}
                         className="btn-secondary text-xs py-2 px-4 w-full text-center font-bold justify-center"
                       >
-                        <span>Details & RSVP</span>
+                        <span>Event Details</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
-                      {evt.registrationUrl && (
+                      {evt.category === 'Health & Wellness' && evt.registrationUrl && !evt.registrationUrl.startsWith('http') ? (
                         <div className="text-center">
-                          {evt.registrationUrl.startsWith('http') ? (
-                            <a
-                              href={evt.registrationUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-[11px] font-bold text-[#5A1E65] hover:underline inline-flex items-center gap-1"
-                            >
-                              <span>External Registration</span>
-                              <ArrowUpRight className="w-3 h-3" />
-                            </a>
-                          ) : (
-                            <Link
-                              to={evt.registrationUrl}
-                              className="text-[11px] font-bold text-[#5A1E65] hover:underline inline-flex items-center gap-1"
-                            >
-                              <span>{evt.category === 'Health & Wellness' ? 'Book Screening Slot' : 'Direct Registration'}</span>
-                              <ArrowUpRight className="w-3 h-3" />
-                            </Link>
-                          )}
+                          <Link
+                            to={evt.registrationUrl}
+                            className="text-[11px] font-bold text-[#5A1E65] hover:underline inline-flex items-center gap-1"
+                          >
+                            <span>Book Screening Slot</span>
+                            <ArrowUpRight className="w-3 h-3" />
+                          </Link>
+                        </div>
+                      ) : (
+                        <div className="text-center">
+                          <span className="text-[11px] font-semibold text-emerald-700">
+                            Free · No registration or RSVP required
+                          </span>
                         </div>
                       )}
                     </div>

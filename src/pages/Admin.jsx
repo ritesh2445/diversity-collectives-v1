@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import QRCode from 'qrcode';
 import { Auth0Provider, useAuth0 } from '@auth0/auth0-react';
 import { 
@@ -60,21 +60,21 @@ import {
 import { businessDirectorySeed } from '../data/dcvcData';
 import { usePageMeta } from '../utils/seo';
 import TurnstileWidget from '../components/TurnstileWidget';
-import DesignEditor from '../admin/components/DesignEditor.jsx';
-import CmsStudio from '../admin/components/CmsStudio.jsx';
-import SiteFeaturesStudio from '../admin/components/SiteFeaturesStudio.jsx';
-import SiteThemeStudio from '../admin/components/SiteThemeStudio.jsx';
-import CardOrderManager from '../admin/components/CardOrderManager.jsx';
+const DesignEditor = lazy(() => import('../admin/components/DesignEditor.jsx'));
+const CmsStudio = lazy(() => import('../admin/components/CmsStudio.jsx'));
+const SiteFeaturesStudio = lazy(() => import('../admin/components/SiteFeaturesStudio.jsx'));
+const SiteThemeStudio = lazy(() => import('../admin/components/SiteThemeStudio.jsx'));
+const CardOrderManager = lazy(() => import('../admin/components/CardOrderManager.jsx'));
 import AdminQuickSearch from '../admin/components/AdminQuickSearch.jsx';
-import SiteStatusManager from '../admin/components/SiteStatusManager.jsx';
-import DonationSettingsStudio from '../admin/components/DonationSettingsStudio.jsx';
-import SponsorshipManager from '../admin/components/SponsorshipManager.jsx';
+const SiteStatusManager = lazy(() => import('../admin/components/SiteStatusManager.jsx'));
+const DonationSettingsStudio = lazy(() => import('../admin/components/DonationSettingsStudio.jsx'));
+const SponsorshipManager = lazy(() => import('../admin/components/SponsorshipManager.jsx'));
 import MultiImagePicker from '../admin/components/MultiImagePicker.jsx';
 import VoicemailItemRow from '../components/VoicemailItemRow.jsx';
 import { getSiteStateMeta, SYNC_EVENTS, fetchAndApplyLiveSiteState, applySiteStatePayload } from '../services/liveSync.js';
 import { cmsStore } from '../services/cmsStore.js';
 import { DEFAULT_HIV_SCREENING_SLOTS } from '../services/siteFeaturesStore.js';
-import { getMediaSuggestions, updateMediaSuggestion, deleteMediaSuggestion } from '../admin/services/cmsClient.js';
+import { getMediaSuggestions, updateMediaSuggestion, deleteMediaSuggestion, saveCmsResource, deleteCmsResource } from '../admin/services/cmsClient.js';
 import { setStoredToken } from '../admin/services/adminClient.js';
 import {
   ADMIN_SECTIONS,
@@ -390,8 +390,8 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
   }, [auth0.enabled, auth0.error]);
 
   useEffect(() => {
-    // Immediately fetch latest authoritative server state when Admin mounts
-    fetchAndApplyLiveSiteState({ force: true }).catch(() => {});
+    // Sync latest server state using delta sinceVersion check when Admin mounts
+    fetchAndApplyLiveSiteState({ force: false }).catch(() => {});
 
     // Periodic live sync poll every 15 seconds to ensure teammates see each other's changes
     const pollInterval = setInterval(() => {
@@ -704,10 +704,16 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
   const [inquiries, setInquiries] = useState([]);
   const [inquiryType, setInquiryType] = useState('contact');
+  const [inquiriesLoading, setInquiriesLoading] = useState(false);
+  const inquiriesCacheRef = useRef({});
+  const inquiryAbortControllerRef = useRef(null);
+  const latestInquiryRequestRef = useRef({ id: 0, type: 'contact' });
   const [selectedInquiryView, setSelectedInquiryView] = useState(null);
   const [editingInquiry, setEditingInquiry] = useState(null);
   const [showAddInquiryModal, setShowAddInquiryModal] = useState(false);
   const [newInquiryForm, setNewInquiryForm] = useState(null);
+  const [inquiryActionStatus, setInquiryActionStatus] = useState(null);
+  const [busyInquiryId, setBusyInquiryId] = useState(null);
 
   // Voicemail Inbox State
   const [voicemails, setVoicemails] = useState([]);
@@ -825,6 +831,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     try {
       const res = await fetch(`${API_BASE_URL}/admin/audit-logs`, {
         credentials: 'include',
+        cache: 'no-store',
         headers: buildAuthHeaders()
       });
       if (res.ok) {
@@ -864,16 +871,25 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     }
   };
 
-  const handleConfirmUndo = async () => {
+  const handleConfirmUndo = async (snapshotId = null) => {
     if (undoLoading) return;
+    const targetSnapshotId = typeof snapshotId === 'string' && snapshotId.trim() ? snapshotId.trim() : null;
     setUndoLoading(true);
     setUndoFeedback(null);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
     try {
-      const res = await fetch(`${API_BASE_URL}/admin/site-state/undo`, {
+      const headers = buildAuthHeaders();
+      const fetchInit = {
         method: 'POST',
         credentials: 'include',
-        headers: buildAuthHeaders()
-      });
+        headers: targetSnapshotId ? { ...headers, 'Content-Type': 'application/json' } : headers,
+        signal: controller.signal
+      };
+      if (targetSnapshotId) {
+        fetchInit.body = JSON.stringify({ snapshotId: targetSnapshotId });
+      }
+      const res = await fetch(`${API_BASE_URL}/admin/site-state/undo`, fetchInit);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         setUndoFeedback({ type: 'error', text: data.error || 'Could not undo change.' });
@@ -887,14 +903,18 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       setUndoHistory(Array.isArray(data.undoHistory) ? data.undoHistory : []);
       setUndoFeedback({
         type: 'success',
-        text: `Reverted "${data.revertedEntry?.actionLabel || 'recent change'}" (now at v${data.version}).`
+        text: `Reverted "${data.revertedEntry?.actionLabel || 'selected snapshot'}" (now at v${data.version}).`
       });
       setUndoConfirmOpen(false);
       await fetchAuditLogs();
     } catch (err) {
-      setUndoFeedback({ type: 'error', text: err?.message || 'Network error while undoing.' });
+      const msg = err?.name === 'AbortError'
+        ? 'Undo request timed out. Please try again.'
+        : (err?.message || 'Network error while undoing.');
+      setUndoFeedback({ type: 'error', text: msg });
       setUndoConfirmOpen(false);
     } finally {
+      clearTimeout(timer);
       setUndoLoading(false);
     }
   };
@@ -2162,11 +2182,14 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       const raw = localStorage.getItem(`dcvc_admin_inquiries_${type}`);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           const isMismatched =
-            (type === 'appointment' && parsed.some(item => item.id?.startsWith('inq-c-') || item.id?.startsWith('inq-res-'))) ||
-            (type === 'resource' && parsed.some(item => item.id?.startsWith('inq-c-') || item.id?.startsWith('inq-apt-'))) ||
-            (type === 'contact' && parsed.some(item => item.id?.startsWith('inq-apt-') || item.id?.startsWith('inq-res-')));
+            (type === 'appointment' && parsed.some(item => item.id?.startsWith('inq-c-') || item.id?.startsWith('inq-res-') || item.id?.startsWith('inq-v-') || item.id?.startsWith('inq-t-') || item.id?.startsWith('inq-a-'))) ||
+            (type === 'resource' && parsed.some(item => item.id?.startsWith('inq-c-') || item.id?.startsWith('inq-apt-') || item.id?.startsWith('inq-v-') || item.id?.startsWith('inq-t-') || item.id?.startsWith('inq-a-'))) ||
+            (type === 'contact' && parsed.some(item => item.id?.startsWith('inq-apt-') || item.id?.startsWith('inq-res-') || item.id?.startsWith('inq-v-') || item.id?.startsWith('inq-t-') || item.id?.startsWith('inq-a-'))) ||
+            (type === 'volunteer' && parsed.some(item => item.id?.startsWith('inq-c-') || item.id?.startsWith('inq-apt-') || item.id?.startsWith('inq-res-') || item.id?.startsWith('inq-t-') || item.id?.startsWith('inq-a-'))) ||
+            (type === 'training' && parsed.some(item => item.id?.startsWith('inq-c-') || item.id?.startsWith('inq-apt-') || item.id?.startsWith('inq-res-') || item.id?.startsWith('inq-v-') || item.id?.startsWith('inq-a-'))) ||
+            (type === 'accessibility' && parsed.some(item => item.id?.startsWith('inq-c-') || item.id?.startsWith('inq-apt-') || item.id?.startsWith('inq-res-') || item.id?.startsWith('inq-v-') || item.id?.startsWith('inq-t-')));
           if (!isMismatched) return parsed;
         }
       }
@@ -2175,17 +2198,37 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
   };
 
   const fetchInquiries = async (type) => {
-    const initialList = getValidCategoryInquiries(type);
+    // Cancel any previous in-flight inquiry request so slow earlier responses never overwrite newer form tabs
+    if (inquiryAbortControllerRef.current) {
+      try {
+        inquiryAbortControllerRef.current.abort();
+      } catch {}
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    inquiryAbortControllerRef.current = controller;
+    const requestId = latestInquiryRequestRef.current.id + 1;
+    latestInquiryRequestRef.current = { id: requestId, type };
+
+    // Show cached/local data for the requested category immediately while refreshing from the server
+    const cached = inquiriesCacheRef.current[type];
+    const initialList = Array.isArray(cached) ? cached : getValidCategoryInquiries(type);
     setInquiries(initialList);
+    setInquiriesLoading(true);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/admin/inquiries?type=${type}`, {
+      const res = await fetch(`${API_BASE_URL}/admin/inquiries?type=${encodeURIComponent(type)}`, {
         credentials: 'include',
-        headers: buildAuthHeaders()
+        headers: buildAuthHeaders(),
+        ...(controller ? { signal: controller.signal } : {})
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.inquiries && Array.isArray(data.inquiries) && data.inquiries.length > 0) {
+        // Discard stale responses if the user switched to another form category while this request was in flight
+        if (latestInquiryRequestRef.current.id !== requestId || latestInquiryRequestRef.current.type !== type) {
+          return;
+        }
+        if (data && Array.isArray(data.inquiries)) {
+          inquiriesCacheRef.current[type] = data.inquiries;
           setInquiries(data.inquiries);
           try {
             localStorage.setItem(`dcvc_admin_inquiries_${type}`, JSON.stringify(data.inquiries));
@@ -2194,29 +2237,55 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         }
       }
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       console.warn('Could not load inquiries:', err);
+    } finally {
+      if (latestInquiryRequestRef.current.id === requestId && latestInquiryRequestRef.current.type === type) {
+        setInquiriesLoading(false);
+      }
     }
   };
 
   const handleSelectInquiryType = (newType) => {
+    if (newType === inquiryType) return;
+    setSelectedInquiryView(null);
+    setEditingInquiry(null);
     setInquiryType(newType);
-    fetchInquiries(newType);
+    // The useEffect watching [user, activeTab, inboxSubTab, inquiryType] triggers fetchInquiries(newType) once.
   };
 
-  const handleInquiryStatusChange = async (inqId, newStatus) => {
+  const handleInquiryStatusChange = async (inqId, newStatus, typeOverride = null) => {
+    const targetType = typeOverride || inquiryType;
     try {
-      await fetch(`${API_BASE_URL}/admin/inquiries/${inquiryType}/${inqId}`, {
+      const res = await fetch(`${API_BASE_URL}/admin/inquiries/${encodeURIComponent(targetType)}/${encodeURIComponent(inqId)}`, {
         method: 'PATCH',
         credentials: 'include',
-        headers: buildAuthHeaders(),
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ status: newStatus })
       });
-    } catch {}
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setInquiryActionStatus({
+          type: 'error',
+          message: errData.error || `Failed to save status update (${res.status}). Please refresh and sign in again.`
+        });
+        setTimeout(() => setInquiryActionStatus(null), 5000);
+        return false;
+      }
+    } catch (err) {
+      setInquiryActionStatus({
+        type: 'error',
+        message: 'Unable to reach server to save status update.'
+      });
+      setTimeout(() => setInquiryActionStatus(null), 5000);
+      return false;
+    }
 
     setInquiries(prev => {
       const updated = prev.map(item => item.id === inqId ? { ...item, status: newStatus } : item);
+      inquiriesCacheRef.current[targetType] = updated;
       try {
-        localStorage.setItem(`dcvc_admin_inquiries_${inquiryType}`, JSON.stringify(updated));
+        localStorage.setItem(`dcvc_admin_inquiries_${targetType}`, JSON.stringify(updated));
       } catch {}
       return updated;
     });
@@ -2224,6 +2293,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     if (selectedInquiryView && selectedInquiryView.id === inqId) {
       setSelectedInquiryView(prev => ({ ...prev, status: newStatus }));
     }
+    return true;
   };
 
   const handleDeleteInquiry = async (inqId) => {
@@ -2241,11 +2311,16 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
     setInquiries(prev => {
       const updated = prev.filter(item => item.id !== inqId);
+      inquiriesCacheRef.current[inquiryType] = updated;
       try {
         localStorage.setItem(`dcvc_admin_inquiries_${inquiryType}`, JSON.stringify(updated));
       } catch {}
       return updated;
     });
+
+    if (inquiryType === 'resource') {
+      try { deleteCmsResource(`res-inq-${inqId}`); } catch {}
+    }
 
     if (selectedInquiryView && selectedInquiryView.id === inqId) {
       setSelectedInquiryView(null);
@@ -2277,18 +2352,36 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       await fetch(`${API_BASE_URL}/admin/inquiries/${inquiryType}/${updatedEntry.id}`, {
         method: 'PUT',
         credentials: 'include',
-        headers: buildAuthHeaders(),
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(updatedEntry)
       });
     } catch {}
 
     setInquiries(prev => {
       const updated = prev.map(item => item.id === updatedEntry.id ? { ...item, ...updatedEntry } : item);
+      inquiriesCacheRef.current[inquiryType] = updated;
       try {
         localStorage.setItem(`dcvc_admin_inquiries_${inquiryType}`, JSON.stringify(updated));
       } catch {}
       return updated;
     });
+
+    if (inquiryType === 'resource') {
+      if (updatedEntry.status === 'approved') {
+        const payload = extractResourceInquiryFields(updatedEntry);
+        if (!payload.category) {
+          setInquiryActionStatus({
+            type: 'error',
+            message: 'Please select a Resource Category before approving and publishing.'
+          });
+          setTimeout(() => setInquiryActionStatus(null), 5000);
+          return;
+        }
+        try { saveCmsResource(payload); } catch {}
+      } else if (updatedEntry.status === 'rejected') {
+        try { deleteCmsResource(`res-inq-${updatedEntry.id}`); } catch {}
+      }
+    }
 
     if (selectedInquiryView && selectedInquiryView.id === updatedEntry.id) {
       setSelectedInquiryView({ ...selectedInquiryView, ...updatedEntry });
@@ -2296,6 +2389,120 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
     setEditingInquiry(null);
   };
+
+  const extractResourceInquiryFields = (inq) => {
+    const msg = String(inq?.message || '');
+    const pickField = (label) => {
+      const m = msg.match(new RegExp(`^${label}:\\s*(.+)$`, 'im'));
+      return m ? m[1].trim() : '';
+    };
+    const subjMatch = String(inq?.subject || '').match(/Resource Submission:\s*(.+?)\s*\(([^)]+)\)\s*$/i);
+    const name =
+      inq?.organization_name ||
+      pickField('Organization') ||
+      (subjMatch ? subjMatch[1].trim() : '') ||
+      inq?.title ||
+      inq?.name ||
+      'Community Resource';
+    const category =
+      inq?.category ||
+      pickField('Category') ||
+      (subjMatch ? subjMatch[2].trim() : '') ||
+      '';
+    const city = inq?.city || pickField('City') || '';
+    const rawAddress = inq?.address || pickField('Address');
+    const address = rawAddress && rawAddress !== 'N/A'
+      ? (city && !rawAddress.toLowerCase().includes(city.toLowerCase()) ? `${rawAddress}, ${city}` : rawAddress)
+      : city;
+    const rawWebsite = inq?.website || inq?.url || pickField('Website');
+    const website = rawWebsite && rawWebsite !== 'N/A' ? rawWebsite : '';
+    const rawDesc = inq?.description || pickField('Description') || msg || '';
+    const spanishLine = pickField('Spanish Available');
+    const slidingLine = pickField('Sliding Scale / Free');
+
+    return {
+      id: `res-inq-${inq?.id || Date.now()}`,
+      name,
+      category,
+      phone: inq?.phone || '',
+      address,
+      city,
+      website,
+      url: website,
+      description: rawDesc,
+      notes: rawDesc,
+      spanishAvailable: inq?.spanish_available !== undefined ? Boolean(inq.spanish_available) : /^yes$/i.test(spanishLine),
+      isFreeOrSlidingScale: inq?.sliding_scale !== undefined ? Boolean(inq.sliding_scale) : !/^no$/i.test(slidingLine),
+      verified: true
+    };
+  };
+
+  const handleApproveResourceInquiry = async (inq) => {
+    if (!inq || busyInquiryId === inq.id) return false;
+    const rawPayload = extractResourceInquiryFields(inq);
+    const payload = {
+      ...rawPayload,
+      category: rawPayload.category || 'Community Resources'
+    };
+    setBusyInquiryId(inq.id);
+    try {
+      const statusOk = await handleInquiryStatusChange(inq.id, 'approved', 'resource');
+      if (!statusOk) {
+        return false;
+      }
+      const updatedGroups = saveCmsResource(payload, { publish: false });
+      const syncRes = await publishAdminSitePatch({
+        cmsData: {
+          resources: updatedGroups,
+          deletedResources: cmsStore.getData()?.deletedResources || []
+        }
+      }).catch(() => null);
+      setInquiryActionStatus({
+        type: syncRes?.syncedToServer === false ? 'info' : 'success',
+        message: syncRes?.syncedToServer === false
+          ? `"${payload.name}" approved in Inquiries, but live site-state sync reported: ${syncRes?.error || 'pending'}.`
+          : `"${payload.name}" approved and published to Community Resources (/resources) under "${payload.category}".`
+      });
+      setTimeout(() => setInquiryActionStatus(null), 5000);
+      return true;
+    } finally {
+      setBusyInquiryId(null);
+    }
+  };
+
+  const handleRejectResourceInquiry = async (inq) => {
+    if (!inq || busyInquiryId === inq.id) return false;
+    const payload = extractResourceInquiryFields(inq);
+    setBusyInquiryId(inq.id);
+    try {
+      const statusOk = await handleInquiryStatusChange(inq.id, 'rejected', 'resource');
+      if (!statusOk) {
+        return false;
+      }
+      let updatedGroups = null;
+      try {
+        updatedGroups = deleteCmsResource(`res-inq-${inq.id}`, { publish: false });
+      } catch {}
+      if (updatedGroups) {
+        await publishAdminSitePatch({
+          cmsData: {
+            resources: updatedGroups,
+            deletedResources: cmsStore.getData()?.deletedResources || []
+          }
+        }).catch(() => {});
+      }
+      setInquiryActionStatus({
+        type: 'info',
+        message: `"${payload.name}" has been rejected and removed from the public directory.`
+      });
+      setTimeout(() => setInquiryActionStatus(null), 5000);
+      return true;
+    } finally {
+      setBusyInquiryId(null);
+    }
+  };
+
+  const handlePublishResourceInquiry = handleApproveResourceInquiry;
 
   const handleOpenAddInquiryModal = (type = inquiryType) => {
     if (type === 'appointment') {
@@ -2313,7 +2520,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     } else if (type === 'resource') {
       setNewInquiryForm({
         organization_name: '',
-        category: 'Health & Wellness',
+        category: '',
         contact_name: '',
         email: '',
         phone: '',
@@ -2322,6 +2529,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         website: '',
         spanish_available: false,
         sliding_scale: true,
+        publishToDirectory: true,
         description: '',
         status: 'unread',
         notes: ''
@@ -2388,6 +2596,17 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       entry.subject = `[APPOINTMENT] STI and HIV Screening Slot: ${entry.appointment_date} (${entry.time_slot})`;
       entry.message = `Service: Comprehensive STI and HIV Screenings\nDate: ${entry.appointment_date}\nSlot: ${entry.time_slot}\nNotes: ${entry.notes || 'None'}`;
     } else if (inquiryType === 'resource') {
+      if (!String(entry.category || '').trim()) {
+        setInquiryActionStatus({
+          type: 'error',
+          message: 'Please select a Resource Category before saving.'
+        });
+        setTimeout(() => setInquiryActionStatus(null), 5000);
+        return;
+      }
+      if (newInquiryForm.publishToDirectory !== false) {
+        entry.status = 'approved';
+      }
       entry.subject = `[RESOURCE] Resource Submission: ${entry.organization_name} (${entry.category})`;
       entry.message = `Organization: ${entry.organization_name}\nCategory: ${entry.category}\nCity: ${entry.city}\nAddress: ${entry.address || 'N/A'}\nWebsite: ${entry.website || 'N/A'}\nSpanish Available: ${entry.spanish_available ? 'Yes' : 'No'}\nSliding Scale / Free: ${entry.sliding_scale ? 'Yes' : 'No'}\nDescription: ${entry.description || ''}`;
     } else if (inquiryType === 'contact') {
@@ -2398,18 +2617,35 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       await fetch(`${API_BASE_URL}/admin/inquiries/${inquiryType}`, {
         method: 'POST',
         credentials: 'include',
-        headers: buildAuthHeaders(),
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(entry)
       });
     } catch {}
 
     setInquiries(prev => {
       const updated = [entry, ...prev];
+      inquiriesCacheRef.current[inquiryType] = updated;
       try {
         localStorage.setItem(`dcvc_admin_inquiries_${inquiryType}`, JSON.stringify(updated));
       } catch {}
       return updated;
     });
+
+    if (inquiryType === 'resource' && newInquiryForm.publishToDirectory !== false) {
+      const payload = extractResourceInquiryFields(entry);
+      const updatedGroups = saveCmsResource(payload, { publish: false });
+      await publishAdminSitePatch({
+        cmsData: {
+          resources: updatedGroups,
+          deletedResources: cmsStore.getData()?.deletedResources || []
+        }
+      }).catch(() => {});
+      setInquiryActionStatus({
+        type: 'success',
+        message: `"${payload.name}" saved and published live to the Community Resources directory (/resources).`
+      });
+      setTimeout(() => setInquiryActionStatus(null), 5000);
+    }
 
     setShowAddInquiryModal(false);
     setNewInquiryForm(null);
@@ -3643,6 +3879,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                 onClick={() => {
                   setUndoFeedback(null);
                   setUndoConfirmOpen(true);
+                  fetchAuditLogs();
                 }}
                 disabled={undoHistory.length === 0 || undoLoading}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
@@ -3652,7 +3889,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                 }`}
                 title={
                   undoHistory.length > 0
-                    ? `Undo most recent change (${undoHistory.length}/5 available)`
+                    ? `Undo or restore recent snapshots (${undoHistory.length}/5 available)`
                     : 'No recent changes available to undo'
                 }
               >
@@ -3871,6 +4108,14 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
       {/* Main Tab Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+        <Suspense
+          fallback={
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-12 flex items-center justify-center gap-3 text-[#5A1E65]">
+              <RefreshCw className="w-5 h-5 animate-spin" />
+              <span className="text-xs font-bold uppercase tracking-widest text-slate-500">Loading Studio Module...</span>
+            </div>
+          }
+        >
         
         {/* ================================================================= */}
         {/* TAB 1: HOMEPAGE & HERO EDITOR                                     */}
@@ -3987,10 +4232,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
               )}
               {canAccessInboxSubTab(user, 'voicemail') && (
               <button
-                onClick={() => {
-                  setInboxSubTab('voicemail');
-                  fetchVoicemails();
-                }}
+                onClick={() => setInboxSubTab('voicemail')}
                 className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
                   inboxSubTab === 'voicemail'
                     ? 'bg-[#5A1E65] text-white shadow-xs'
@@ -4008,10 +4250,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
               )}
               {canAccessInboxSubTab(user, 'suggestions') && (
               <button
-                onClick={() => {
-                  setInboxSubTab('suggestions');
-                  fetchMediaSuggestions();
-                }}
+                onClick={() => setInboxSubTab('suggestions')}
                 className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
                   inboxSubTab === 'suggestions'
                     ? 'bg-[#5A1E65] text-white shadow-xs'
@@ -4698,20 +4937,6 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                 </button>
                 <button
                   type="button"
-                  onClick={handleSeedDirectory}
-                  disabled={isSeedingDirectory}
-                  className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
-                  title="Pre-populate directory with 12 authentic Ventura County businesses"
-                >
-                  {isSeedingDirectory ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                  )}
-                  <span>Pre-Populate Directory</span>
-                </button>
-                <button
-                  type="button"
                   onClick={fetchDirectoryBusinesses}
                   disabled={directoryLoading}
                   className="p-2 rounded-xl text-slate-500 hover:text-purple-700 hover:bg-purple-50 text-xs font-bold flex items-center gap-1 cursor-pointer transition-all border border-slate-200"
@@ -4873,14 +5098,6 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           Clear Search
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={handleSeedDirectory}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <Sparkles className="w-3 h-3 text-amber-600" />
-                        <span>Pre-Populate Full Seed Directory</span>
-                      </button>
                     </div>
                   </>
                 )}
@@ -5535,6 +5752,12 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 uppercase">
                     {inquiries.length} {inquiryType} {inquiries.length === 1 ? 'entry' : 'entries'}
                   </span>
+                  {inquiriesLoading && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      <span>Syncing...</span>
+                    </span>
+                  )}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   View complete form details, change status, edit, delete, or export submission data in CSV format.
@@ -5580,6 +5803,15 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                 </button>
               </div>
             </div>
+
+            {inquiryActionStatus && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-2">
+                <span>{inquiryActionStatus.message}</span>
+                <button type="button" onClick={() => setInquiryActionStatus(null)} className="text-emerald-700 hover:text-emerald-950 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -5726,10 +5958,21 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                         <td className="py-3 px-4">
                           <select
                             value={inq.status || 'unread'}
-                            onChange={(e) => handleInquiryStatusChange(inq.id, e.target.value)}
+                            onChange={(e) => {
+                              const nextStatus = e.target.value;
+                              if (inquiryType === 'resource' && nextStatus === 'approved') {
+                                handleApproveResourceInquiry(inq);
+                              } else if (inquiryType === 'resource' && nextStatus === 'rejected') {
+                                handleRejectResourceInquiry(inq);
+                              } else {
+                                handleInquiryStatusChange(inq.id, nextStatus);
+                              }
+                            }}
                             className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer capitalize shadow-2xs ${
-                              inq.status === 'resolved' || inq.status === 'completed' || inq.status === 'remediated' || inq.status === 'active'
+                              inq.status === 'approved' || inq.status === 'resolved' || inq.status === 'completed' || inq.status === 'remediated' || inq.status === 'active'
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                : inq.status === 'rejected'
+                                ? 'bg-rose-50 text-rose-800 border-rose-300'
                                 : inq.status === 'in_progress' || inq.status === 'proposal_sent' || inq.status === 'under_review' || inq.status === 'oriented' || inq.status === 'contacted'
                                 ? 'bg-sky-50 text-sky-800 border-sky-300'
                                 : inq.status === 'archived' || inq.status === 'inactive' || inq.status === 'cancelled' || inq.status === 'closed'
@@ -5741,6 +5984,12 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                             <option value="in_progress">In Progress</option>
                             <option value="resolved">Resolved / Done</option>
                             <option value="archived">Archived</option>
+                            {inquiryType === 'resource' && (
+                              <>
+                                <option value="approved">Approved</option>
+                                <option value="rejected">Rejected</option>
+                              </>
+                            )}
                             {inquiryType === 'volunteer' && (
                               <>
                                 <option value="contacted">Contacted</option>
@@ -5773,6 +6022,65 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
+                            {inquiryType === 'resource' && (
+                              inq.status === 'approved' ? (
+                                <>
+                                  <span className="px-2.5 py-1.5 rounded-lg text-emerald-900 bg-emerald-100 border border-emerald-300 font-extrabold text-[11px] inline-flex items-center gap-1">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>Approved · Live</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRejectResourceInquiry(inq)}
+                                    className="px-2.5 py-1.5 rounded-lg text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                    title="Unpublish and remove from public /resources directory"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Unpublish</span>
+                                  </button>
+                                </>
+                              ) : inq.status === 'rejected' ? (
+                                <>
+                                  <span className="px-2.5 py-1.5 rounded-lg text-rose-900 bg-rose-100 border border-rose-200 font-extrabold text-[11px] inline-flex items-center gap-1">
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Rejected</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={busyInquiryId === inq.id}
+                                    onClick={() => handleApproveResourceInquiry(inq)}
+                                    className="px-2.5 py-1.5 rounded-lg text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    title="Re-approve and publish to public /resources directory"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>{busyInquiryId === inq.id ? 'Approving...' : 'Re-Approve'}</span>
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={busyInquiryId === inq.id}
+                                    onClick={() => handleApproveResourceInquiry(inq)}
+                                    className="px-2.5 py-1.5 rounded-lg text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    title="Approve and publish to public /resources directory"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>{busyInquiryId === inq.id ? 'Approving...' : 'Approve'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busyInquiryId === inq.id}
+                                    onClick={() => handleRejectResourceInquiry(inq)}
+                                    className="px-2.5 py-1.5 rounded-lg text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    title="Reject resource submission"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Reject</span>
+                                  </button>
+                                </>
+                              )
+                            )}
                             <button
                               type="button"
                               onClick={() => setSelectedInquiryView(inq)}
@@ -5804,7 +6112,9 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                   ) : (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-slate-400 italic">
-                        No inquiries recorded for category "{inquiryType}".
+                        {inquiriesLoading
+                          ? `Loading ${inquiryType} submissions...`
+                          : `No inquiries recorded for category "${inquiryType}".`}
                       </td>
                     </tr>
                   )}
@@ -6161,17 +6471,98 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                       <span className="text-xs font-semibold text-slate-500">Change Status:</span>
                       <select
                         value={selectedInquiryView.status || 'unread'}
-                        onChange={(e) => handleInquiryStatusChange(selectedInquiryView.id, e.target.value)}
+                        onChange={(e) => {
+                          const nextStatus = e.target.value;
+                          if (inquiryType === 'resource' && nextStatus === 'approved') {
+                            handleApproveResourceInquiry(selectedInquiryView);
+                          } else if (inquiryType === 'resource' && nextStatus === 'rejected') {
+                            handleRejectResourceInquiry(selectedInquiryView);
+                          } else {
+                            handleInquiryStatusChange(selectedInquiryView.id, nextStatus);
+                          }
+                        }}
                         className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-300 bg-white"
                       >
                         <option value="unread">Unread / New</option>
                         <option value="in_progress">In Progress</option>
                         <option value="resolved">Resolved</option>
                         <option value="archived">Archived</option>
+                        {inquiryType === 'resource' && (
+                          <>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Rejected</option>
+                          </>
+                        )}
                       </select>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {inquiryType === 'resource' && (
+                        selectedInquiryView.status === 'approved' ? (
+                          <>
+                            <span className="px-3.5 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 font-extrabold text-xs flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Approved · Live</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await handleRejectResourceInquiry(selectedInquiryView);
+                                setSelectedInquiryView(null);
+                              }}
+                              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>Unpublish</span>
+                            </button>
+                          </>
+                        ) : selectedInquiryView.status === 'rejected' ? (
+                          <>
+                            <span className="px-3.5 py-2 rounded-xl bg-rose-100 border border-rose-200 text-rose-900 font-extrabold text-xs flex items-center gap-1.5">
+                              <X className="w-3.5 h-3.5" />
+                              <span>Rejected</span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busyInquiryId === selectedInquiryView.id}
+                              onClick={async () => {
+                                const ok = await handleApproveResourceInquiry(selectedInquiryView);
+                                if (ok) setSelectedInquiryView(null);
+                              }}
+                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{busyInquiryId === selectedInquiryView.id ? 'Approving...' : 'Re-Approve'}</span>
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyInquiryId === selectedInquiryView.id}
+                              onClick={async () => {
+                                const ok = await handleApproveResourceInquiry(selectedInquiryView);
+                                if (ok) setSelectedInquiryView(null);
+                              }}
+                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{busyInquiryId === selectedInquiryView.id ? 'Approving...' : 'Approve'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await handleRejectResourceInquiry(selectedInquiryView);
+                                setSelectedInquiryView(null);
+                              }}
+                              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>Reject</span>
+                            </button>
+                          </>
+                        )
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -6344,10 +6735,12 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Resource Category *</label>
                             <select
-                              value={editingInquiry.category || 'Health & Wellness'}
+                              required
+                              value={editingInquiry.category || ''}
                               onChange={(e) => setEditingInquiry(prev => ({ ...prev, category: e.target.value }))}
                               className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-semibold"
                             >
+                              <option value="">-- Select Resource Category --</option>
                               <option value="Health & Wellness">Health & Wellness</option>
                               <option value="Mental Health & Counseling">Mental Health & Counseling</option>
                               <option value="Youth & Family Support">Youth & Family Support</option>
@@ -6408,6 +6801,8 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                             >
                               <option value="unread">Pending Review</option>
                               <option value="in_progress">Under Review</option>
+                              <option value="approved">Approved</option>
+                              <option value="rejected">Rejected</option>
                               <option value="resolved">Verified / Listed</option>
                               <option value="archived">Declined / Archived</option>
                             </select>
@@ -6736,10 +7131,12 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Resource Category *</label>
                             <select
-                              value={newInquiryForm.category || 'Health & Wellness'}
+                              required
+                              value={newInquiryForm.category || ''}
                               onChange={(e) => setNewInquiryForm(prev => ({ ...prev, category: e.target.value }))}
                               className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-semibold"
                             >
+                              <option value="">-- Select Resource Category --</option>
                               <option value="Health & Wellness">Health & Wellness</option>
                               <option value="Mental Health & Counseling">Mental Health & Counseling</option>
                               <option value="Youth & Family Support">Youth & Family Support</option>
@@ -6820,7 +7217,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-6 py-1">
+                        <div className="flex flex-wrap items-center gap-6 py-1">
                           <label className="flex items-center gap-2 cursor-pointer">
                             <input
                               type="checkbox"
@@ -6838,6 +7235,15 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                               className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 cursor-pointer"
                             />
                             <span className="font-semibold text-slate-700">Sliding Scale / Free Services</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={newInquiryForm.publishToDirectory !== false}
+                              onChange={(e) => setNewInquiryForm(prev => ({ ...prev, publishToDirectory: e.target.checked }))}
+                              className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                            />
+                            <span className="font-bold text-emerald-800">Publish directly to public /resources page</span>
                           </label>
                         </div>
 
@@ -7227,6 +7633,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                       key={v.id}
                       voicemail={v}
                       apiBaseUrl={API_BASE_URL}
+                      authToken={token}
                       onStatusChange={handleVoicemailStatusChange}
                       onNotesChange={handleVoicemailNotesChange}
                       onDelete={handleDeleteVoicemail}
@@ -7856,7 +8263,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                       Undo Recent Site Changes ({undoHistory.length}/5 Available)
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Each tap reverts 1 change at a time (up to the 5 most recent published changes). Confirmation is required before reverting.
+                      Restore the latest change or any saved checkpoint below (up to the 10 most recent snapshots).
                     </p>
                   </div>
                 </div>
@@ -7867,6 +8274,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                     onClick={() => {
                       setUndoFeedback(null);
                       setUndoConfirmOpen(true);
+                      fetchAuditLogs();
                     }}
                     disabled={undoHistory.length === 0 || undoLoading}
                     className={`px-5 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
@@ -7925,8 +8333,26 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                         <span className="font-semibold text-slate-700">{item.actorEmail}</span>
                         <span>·</span>
                         <span>v{item.prevVersion} → v{item.newVersion}</span>
+                        {Number(item.payloadBytes || 0) > 0 && (
+                          <>
+                            <span>·</span>
+                            <span className="font-semibold text-slate-600">
+                              {(Number(item.payloadBytes) / 1024).toFixed(1)} KB
+                            </span>
+                          </>
+                        )}
                         <span>·</span>
                         <span>{item.createdAt ? new Date(item.createdAt).toLocaleString() : 'Just now'}</span>
+                        {user?.role !== 'read_only' && (
+                          <button
+                            type="button"
+                            disabled={undoLoading}
+                            onClick={() => handleConfirmUndo(item.id)}
+                            className="ml-1 px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold text-[10px] transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            Restore
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -8029,7 +8455,9 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           return (
                             <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                               <td className="py-2.5 pr-4 whitespace-nowrap text-slate-500 font-mono text-[11px]">
-                                {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
+                                {log.created_at
+                                  ? new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(log.created_at).trim()) ? `${String(log.created_at).trim().replace(' ', 'T')}Z` : log.created_at).toLocaleString()
+                                  : '—'}
                               </td>
                               <td className="py-2.5 pr-4 font-bold text-slate-800 whitespace-nowrap">
                                 {log.user_email || 'system'}
@@ -9173,6 +9601,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
           </div>
         )}
 
+        </Suspense>
       </main>
 
       {/* Disable 2FA Modal */}
@@ -9295,24 +9724,61 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       {/* Undo Confirmation Modal */}
       {undoConfirmOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 border border-amber-200 shadow-2xl space-y-5">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 border border-amber-200 shadow-2xl space-y-5">
             <div className="text-center space-y-2">
               <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
                 <RotateCcw className="w-6 h-6" />
               </div>
               <h3 className="font-display text-xl font-black text-slate-950">
-                Confirm Undo Change
+                Restore Previous Site Snapshot
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Are you sure you want to undo the most recent published change? This will immediately restore the previous live state ({undoHistory.length}/5 undo steps available).
+                Revert the most recent published change or pick a saved snapshot below ({undoHistory.length}/5 undo steps available).
               </p>
               {undoHistory[0] && (
                 <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-left text-xs text-slate-800 space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-amber-800 block">Change to Revert:</span>
+                  <span className="text-[10px] uppercase font-bold text-amber-800 block">Most Recent Change to Revert:</span>
                   <span className="font-extrabold block">{undoHistory[0].actionLabel}</span>
                   <span className="text-[11px] text-slate-600 block">
                     By {undoHistory[0].actorEmail} · v{undoHistory[0].prevVersion} → v{undoHistory[0].newVersion}
+                    {Number(undoHistory[0].payloadBytes || 0) > 0
+                      ? ` · ${(Number(undoHistory[0].payloadBytes) / 1024).toFixed(1)} KB`
+                      : ''}
                   </span>
+                </div>
+              )}
+              {undoHistory.length > 1 && (
+                <div className="max-h-48 overflow-y-auto space-y-1.5 text-left pt-1 pr-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">
+                    All Saved Snapshots:
+                  </span>
+                  {undoHistory.map((entry, idx) => (
+                    <div
+                      key={entry.id}
+                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-[11px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">
+                          #{idx + 1} · {entry.actionLabel}
+                        </div>
+                        <div className="text-slate-500 truncate">
+                          v{entry.prevVersion} → v{entry.newVersion}
+                          {Number(entry.payloadBytes || 0) > 0
+                            ? ` · ${(Number(entry.payloadBytes) / 1024).toFixed(1)} KB`
+                            : ''}
+                          {entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleString()}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={undoLoading}
+                        onClick={() => handleConfirmUndo(entry.id)}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold text-[10px] shrink-0 cursor-pointer disabled:opacity-50"
+                      >
+                        Restore
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -9329,7 +9795,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
               <button
                 type="button"
                 disabled={undoLoading || undoHistory.length === 0}
-                onClick={handleConfirmUndo}
+                onClick={() => handleConfirmUndo(null)}
                 className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {undoLoading ? (

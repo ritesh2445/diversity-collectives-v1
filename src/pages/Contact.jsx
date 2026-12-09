@@ -244,33 +244,7 @@ export default function Contact() {
                 {schema?.description || 'Messages are reviewed daily by our Community Resource Center team during weekday operating hours.'}
               </p>
 
-              {formStatus === 'success' ? (
-                <div className="p-8 bg-emerald-50 border-2 border-emerald-300 rounded-3xl text-center space-y-4 shadow-sm animate-in fade-in">
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mx-auto shadow-md">
-                    <CheckCircle2 className="w-8 h-8" />
-                  </div>
-                  <h3 className="font-display text-2xl font-black text-emerald-950">
-                    Thank You, {formData.name || 'Friend'}!
-                  </h3>
-                  <p className="text-sm text-emerald-900 max-w-md mx-auto font-medium leading-relaxed">
-                    {statusMessage}
-                  </p>
-                  <button
-                    onClick={() => {
-                      setFormStatus('idle');
-                      setFormData({
-                        ...buildInitialValues(schema.fields, { topic: 'General Inquiry' }),
-                        consent: false,
-                        turnstileToken: ''
-                      });
-                    }}
-                    className="btn-primary py-2.5 px-6 text-xs font-bold mt-2 shadow-md cursor-pointer"
-                  >
-                    Send Another Note
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-6">
+              <form onSubmit={handleSubmit} className="space-y-6">
                   
                   {formStatus === 'error' && (
                     <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2">
@@ -313,6 +287,46 @@ export default function Contact() {
                     onExpire={() => setFormData(prev => ({ ...prev, turnstileToken: '' }))}
                   />
 
+                  {/* Inline Success Message near Submit Button (prevents scroll jump) */}
+                  {formStatus === 'success' && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="p-5 sm:p-6 bg-emerald-50 border-2 border-emerald-300 rounded-2xl space-y-3 shadow-sm"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                          <CheckCircle2 className="w-5 h-5" />
+                        </div>
+                        <div className="space-y-1">
+                          <h3 className="font-display text-lg font-black text-emerald-950">
+                            Thank You, {formData.name || 'Friend'}!
+                          </h3>
+                          <p className="text-xs sm:text-sm text-emerald-900 font-medium leading-relaxed">
+                            {statusMessage}
+                          </p>
+                        </div>
+                      </div>
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormStatus('idle');
+                            setStatusMessage('');
+                            setFormData({
+                              ...buildInitialValues(schema.fields, { topic: 'General Inquiry' }),
+                              consent: false,
+                              turnstileToken: ''
+                            });
+                          }}
+                          className="btn-primary py-2 px-5 text-xs font-bold shadow-sm cursor-pointer"
+                        >
+                          Send Another Note
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="pt-2">
                     <button
                       type="submit"
@@ -325,7 +339,6 @@ export default function Contact() {
                   </div>
 
                 </form>
-              )}
             </CardSpotlight>
           </div>
 

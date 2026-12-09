@@ -454,6 +454,129 @@ function groupSanityResources(resources = []) {
   return Array.from(groups.entries()).map(([category, items]) => ({ category, items }));
 }
 
+function normalizeResourceUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('#') ||
+    /^(https?:|mailto:|tel:)/i.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
+function slugifyResourceKey(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
+
+/**
+ * Normalizes community resources into the canonical grouped directory shape
+ * `[{ category, items: [...] }]`, healing any legacy flat resource items and
+ * filtering out deleted entries.
+ */
+export function normalizeResourcesDirectory(rawResources = null, defaultResources = null, deletedIds = []) {
+  const seed = Array.isArray(defaultResources) && defaultResources.length > 0 ? defaultResources : (resourcesDirectory || []);
+  const source = Array.isArray(rawResources) ? rawResources : seed;
+  const deletedSet = new Set(
+    Array.isArray(deletedIds) ? deletedIds.map((d) => String(d).trim().toLowerCase()).filter(Boolean) : []
+  );
+
+  const isDeleted = (item) => {
+    if (!item || typeof item !== 'object') return true;
+    const id = item.id ? String(item.id).trim().toLowerCase() : '';
+    const name = item.name ? String(item.name).trim().toLowerCase() : '';
+    const nameSlug = slugifyResourceKey(name);
+    return (
+      (id && deletedSet.has(id)) ||
+      (name && deletedSet.has(name)) ||
+      (nameSlug && (deletedSet.has(nameSlug) || deletedSet.has(`res-${nameSlug}`)))
+    );
+  };
+
+  const groupsMap = new Map();
+  const seenKeys = new Set();
+
+  const addItemToCategory = (rawItem, categoryName, { prepend = false } = {}) => {
+    if (!rawItem || typeof rawItem !== 'object') return;
+    const name = String(rawItem.name || rawItem.title || '').trim();
+    if (!name || isDeleted({ ...rawItem, name })) return;
+
+    const cat = String(categoryName || rawItem.category || 'Community Resources').trim() || 'Community Resources';
+    const nameSlug = slugifyResourceKey(name);
+    const id = rawItem.id ? String(rawItem.id).trim() : (nameSlug ? `res-${nameSlug}` : `res-${Date.now()}`);
+    const dedupeKey = `${cat.toLowerCase()}::${id.toLowerCase()}`;
+    const nameDedupeKey = `${cat.toLowerCase()}::${name.toLowerCase()}`;
+    if (seenKeys.has(dedupeKey) || seenKeys.has(nameDedupeKey)) return;
+    seenKeys.add(dedupeKey);
+    seenKeys.add(nameDedupeKey);
+
+    const notes =
+      rawItem.notes !== undefined && rawItem.notes !== null && String(rawItem.notes).trim() !== ''
+        ? String(rawItem.notes)
+        : (rawItem.description ? String(rawItem.description) : '');
+    const description =
+      rawItem.description !== undefined && rawItem.description !== null && String(rawItem.description).trim() !== ''
+        ? String(rawItem.description)
+        : notes;
+    const url = normalizeResourceUrl(rawItem.url || rawItem.website || '');
+
+    const normalizedItem = {
+      ...rawItem,
+      id,
+      name,
+      category: cat,
+      phone: rawItem.phone !== undefined ? (String(rawItem.phone || '').trim() || null) : null,
+      url,
+      website: url,
+      notes,
+      description,
+      address: rawItem.address || '',
+      city: rawItem.city || '',
+      spanishAvailable: Boolean(rawItem.spanishAvailable),
+      isFreeOrSlidingScale: rawItem.isFreeOrSlidingScale !== false,
+      verified: rawItem.verified !== false,
+      urgent: Boolean(rawItem.urgent),
+      voicemailOnly: Boolean(rawItem.voicemailOnly)
+    };
+
+    if (!groupsMap.has(cat)) {
+      groupsMap.set(cat, []);
+    }
+    const list = groupsMap.get(cat);
+    if (prepend) list.unshift(normalizedItem);
+    else list.push(normalizedItem);
+  };
+
+  const legacyFlatItems = [];
+  for (const entry of source) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (Array.isArray(entry.items)) {
+      const cat = String(entry.category || 'Community Resources').trim() || 'Community Resources';
+      for (const item of entry.items) {
+        addItemToCategory(item, cat);
+      }
+    } else if (entry.name || entry.title) {
+      legacyFlatItems.push(entry);
+    }
+  }
+
+  for (let i = legacyFlatItems.length - 1; i >= 0; i--) {
+    const flatItem = legacyFlatItems[i];
+    addItemToCategory(flatItem, flatItem.category, { prepend: true });
+  }
+
+  return Array.from(groupsMap.entries())
+    .filter(([, items]) => items.length > 0)
+    .map(([category, items]) => ({ category, items }));
+}
+
 export const DEFAULT_TRAINING_PAGE_CONTENT = {
   // Hero section
   heroEyebrow: "P.R.I.D.E. EDUCATION & ACCREDITATION",
@@ -971,8 +1094,17 @@ class CmsStoreEngine {
         this.notify();
       });
 
-      // 1. Fetch live published site state from Cloudflare Worker backend on startup
-      fetchAndApplyLiveSiteState().catch(() => {});
+      // 1. Fetch live published site state from Cloudflare Worker backend on startup.
+      // Only hydrate from Sanity AFTER live backend fetch settles and reports no published state.
+      fetchAndApplyLiveSiteState()
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            if (!hasPublishedSiteState()) {
+              this.syncFromSanity().catch(() => {});
+            }
+          }, 350);
+        });
 
       // 2. Poll server state on tab focus / visibility
       window.addEventListener('focus', () => {
@@ -983,13 +1115,6 @@ class CmsStoreEngine {
           fetchAndApplyLiveSiteState().catch(() => {});
         }
       });
-
-      // 3. Hydrate from Sanity Edge APICDN only when Admin has NOT published custom live state
-      setTimeout(() => {
-        if (!hasPublishedSiteState()) {
-          this.syncFromSanity().catch(() => {});
-        }
-      }, 350);
     }
   }
 
@@ -1301,8 +1426,10 @@ class CmsStoreEngine {
             }
 
             if (ss.hero) {
-              const heroImg = ss.hero.spotlightImage
-                ? optimizeSanityImageUrl(ss.hero.spotlightImage, { width: 1400, quality: 88 })
+              const rawHeroImg = ss.hero.spotlightImage || '';
+              const isFakeSanityPlaceholder = rawHeroImg.includes('ed0c2b37e815c37ac76709667f68329a0ffbe600');
+              const heroImg = rawHeroImg && !isFakeSanityPlaceholder
+                ? optimizeSanityImageUrl(rawHeroImg, { width: 1400, quality: 88 })
                 : null;
               if (heroImg) preloadUrls.unshift(heroImg);
 
@@ -1523,9 +1650,11 @@ class CmsStoreEngine {
         deletedCommunityGroups: parsed.deletedCommunityGroups || [],
         news: mergeNewsWithDefaults(parsed.news, INITIAL_CMS_DATA.news, parsed.deletedNews || []),
         deletedNews: parsed.deletedNews || [],
-        resources: (Array.isArray(parsed.resources)
-          ? parsed.resources.filter(r => !(parsed.deletedResources || []).includes(r?.id))
-          : INITIAL_CMS_DATA.resources),
+        resources: normalizeResourcesDirectory(
+          Array.isArray(parsed.resources) ? parsed.resources : null,
+          INITIAL_CMS_DATA.resources,
+          parsed.deletedResources || []
+        ),
         deletedResources: parsed.deletedResources || [],
         staff: mergeStaffWithDefaults(parsed.staff, INITIAL_CMS_DATA.staff, parsed.deletedStaff || []),
         deletedStaff: parsed.deletedStaff || [],
@@ -1546,6 +1675,15 @@ class CmsStoreEngine {
           ...(parsed.sponsorshipPageContent || {})
         },
         deletedSponsorshipDocuments: parsed.deletedSponsorshipDocuments || [],
+        specialEngagements: Array.isArray(parsed.specialEngagements)
+          ? parsed.specialEngagements.filter(se => {
+              const del = new Set((parsed.deletedSpecialEngagements || []).map(k => String(k || '').toLowerCase().trim()));
+              const id = String(se?.id || '').toLowerCase().trim();
+              const slug = String(se?.slug || '').toLowerCase().trim();
+              return (!id || !del.has(id)) && (!slug || !del.has(slug));
+            })
+          : undefined,
+        deletedSpecialEngagements: parsed.deletedSpecialEngagements || [],
         mediaSuggestions: parsed.mediaSuggestions || []
       };
     } catch {
@@ -1567,6 +1705,13 @@ class CmsStoreEngine {
     );
     const mergedGallery = cachedApiAdditions.length > 0 ? [...cachedApiAdditions, ...filteredGallery] : filteredGallery;
 
+    const mergedDeletedResources = Array.from(new Set([...(this.data?.deletedResources || []), ...(data.deletedResources || [])]));
+    const normalizedResources = normalizeResourcesDirectory(
+      data.resources !== undefined ? data.resources : this.data?.resources,
+      INITIAL_CMS_DATA.resources,
+      mergedDeletedResources
+    );
+
     const cleanData = {
       ...data,
       programs: mergeProgramsWithDefaults(data.programs || this.data?.programs, INITIAL_CMS_DATA.programs, data.deletedPrograms || this.data?.deletedPrograms || []),
@@ -1578,8 +1723,10 @@ class CmsStoreEngine {
       deletedPodcasts: Array.from(new Set([...(this.data?.deletedPodcasts || []), ...(data.deletedPodcasts || [])])),
       news: mergeNewsWithDefaults(data.news !== undefined ? data.news : this.data?.news, INITIAL_CMS_DATA.news, data.deletedNews || this.data?.deletedNews || []),
       deletedNews: Array.from(new Set([...(this.data?.deletedNews || []), ...(data.deletedNews || [])])),
-      deletedResources: Array.from(new Set([...(this.data?.deletedResources || []), ...(data.deletedResources || [])])),
+      resources: normalizedResources,
+      deletedResources: mergedDeletedResources,
       deletedCommunityGroups: Array.from(new Set([...(this.data?.deletedCommunityGroups || []), ...(data.deletedCommunityGroups || [])])),
+      deletedSpecialEngagements: Array.from(new Set([...(this.data?.deletedSpecialEngagements || []), ...(data.deletedSpecialEngagements || [])])),
       gallery: mergedGallery,
       deletedGallery: mergedDeletedGallery,
       sponsorshipPageContent: {
@@ -2191,38 +2338,174 @@ class CmsStoreEngine {
   // Community Resources Directory CRUD
   // --------------------------------------------------------------------------
   getResources() {
-    return this.data.resources;
+    return normalizeResourcesDirectory(
+      this.data.resources,
+      INITIAL_CMS_DATA.resources,
+      this.data.deletedResources || []
+    );
   }
 
   saveResource(resource) {
-    const existing = [...this.data.resources];
-    const index = existing.findIndex(r => r.id === resource.id);
-    if (index >= 0) {
-      existing[index] = { ...existing[index], ...resource };
-    } else {
-      const newRes = {
-        ...resource,
-        id: resource.id || `res-${Date.now()}`
-      };
-      existing.unshift(newRes);
+    if (!resource || typeof resource !== 'object') return this.getResources();
+    const cleanName = String(resource.name || resource.title || '').trim();
+    if (!cleanName) return this.getResources();
+
+    const groups = this.getResources().map((g) => ({
+      category: g.category,
+      items: [...(g.items || [])]
+    }));
+
+    const targetCategory = String(resource.category || 'Community Resources').trim() || 'Community Resources';
+    const origId = resource.originalId ? String(resource.originalId).trim() : '';
+    const origName = resource.originalName ? String(resource.originalName).trim().toLowerCase() : '';
+    const incomingId = resource.id ? String(resource.id).trim() : '';
+    const nameSlug = slugifyResourceKey(cleanName);
+    const resolvedId = incomingId || origId || (nameSlug ? `res-${nameSlug}` : `res-${Date.now()}`);
+
+    const url = normalizeResourceUrl(resource.website || resource.url || '');
+    const notes =
+      resource.notes !== undefined && resource.notes !== null && String(resource.notes).trim() !== ''
+        ? String(resource.notes)
+        : (resource.description ? String(resource.description) : '');
+    const description =
+      resource.description !== undefined && resource.description !== null && String(resource.description).trim() !== ''
+        ? String(resource.description)
+        : notes;
+
+    let existingItem = null;
+    let existingIndex = -1;
+    let existingGroupIndex = -1;
+
+    for (let gi = 0; gi < groups.length; gi++) {
+      const items = groups[gi].items;
+      const idx = items.findIndex((item) => {
+        const itemId = item.id ? String(item.id).trim() : '';
+        const itemName = item.name ? String(item.name).trim().toLowerCase() : '';
+        if (incomingId && itemId === incomingId) return true;
+        if (origId && itemId === origId) return true;
+        if (origName && itemName === origName) return true;
+        return false;
+      });
+      if (idx >= 0) {
+        existingGroupIndex = gi;
+        existingIndex = idx;
+        existingItem = items[idx];
+        break;
+      }
     }
-    this.saveData({ ...this.data, resources: existing });
-    return existing;
+
+    const updatedItem = {
+      ...(existingItem || {}),
+      ...resource,
+      id: resolvedId,
+      name: cleanName,
+      category: targetCategory,
+      phone: resource.phone !== undefined ? (String(resource.phone || '').trim() || null) : (existingItem?.phone ?? null),
+      url,
+      website: url,
+      notes,
+      description,
+      address: resource.address !== undefined ? String(resource.address || '') : (existingItem?.address || ''),
+      city: resource.city !== undefined ? String(resource.city || '') : (existingItem?.city || ''),
+      spanishAvailable: resource.spanishAvailable !== undefined ? Boolean(resource.spanishAvailable) : Boolean(existingItem?.spanishAvailable),
+      isFreeOrSlidingScale: resource.isFreeOrSlidingScale !== undefined ? Boolean(resource.isFreeOrSlidingScale) : (existingItem?.isFreeOrSlidingScale !== false),
+      verified: resource.verified !== undefined ? Boolean(resource.verified) : (existingItem?.verified !== false),
+      urgent: resource.urgent !== undefined ? Boolean(resource.urgent) : Boolean(existingItem?.urgent),
+      voicemailOnly: resource.voicemailOnly !== undefined ? Boolean(resource.voicemailOnly) : Boolean(existingItem?.voicemailOnly)
+    };
+    delete updatedItem.originalId;
+    delete updatedItem.originalName;
+    delete updatedItem.originalCategory;
+
+    if (existingGroupIndex >= 0) {
+      const oldGroup = groups[existingGroupIndex];
+      if (oldGroup.category.toLowerCase() === targetCategory.toLowerCase()) {
+        oldGroup.items[existingIndex] = updatedItem;
+      } else {
+        oldGroup.items.splice(existingIndex, 1);
+        const destGroup = groups.find((g) => g.category.toLowerCase() === targetCategory.toLowerCase());
+        if (destGroup) {
+          destGroup.items.unshift(updatedItem);
+        } else {
+          groups.push({ category: targetCategory, items: [updatedItem] });
+        }
+      }
+    } else {
+      const destGroup = groups.find((g) => g.category.toLowerCase() === targetCategory.toLowerCase());
+      if (destGroup) {
+        destGroup.items.unshift(updatedItem);
+      } else {
+        groups.push({ category: targetCategory, items: [updatedItem] });
+      }
+    }
+
+    const cleanIdLower = resolvedId.toLowerCase();
+    const cleanNameLower = cleanName.toLowerCase();
+    const cleanSlugLower = nameSlug ? `res-${nameSlug}` : '';
+    const nextDeleted = (this.data.deletedResources || []).filter((d) => {
+      const dl = String(d || '').trim().toLowerCase();
+      return dl !== cleanIdLower && dl !== cleanNameLower && (!cleanSlugLower || dl !== cleanSlugLower) && dl !== nameSlug;
+    });
+
+    const normalized = normalizeResourcesDirectory(
+      groups.filter((g) => g.items.length > 0),
+      INITIAL_CMS_DATA.resources,
+      nextDeleted
+    );
+    this.saveData({ ...this.data, resources: normalized, deletedResources: nextDeleted });
+    return normalized;
   }
 
   saveResources(resources) {
-    if (!Array.isArray(resources)) return this.data.resources;
-    this.saveData({ ...this.data, resources });
-    return resources;
+    if (!Array.isArray(resources)) return this.getResources();
+    const normalized = normalizeResourcesDirectory(
+      resources,
+      INITIAL_CMS_DATA.resources,
+      this.data.deletedResources || []
+    );
+    this.saveData({ ...this.data, resources: normalized });
+    return normalized;
   }
 
-  deleteResource(resourceId) {
-    if (!resourceId) return this.data.resources;
-    const target = String(resourceId).trim().toLowerCase();
-    const deletedList = Array.from(new Set([...(this.data.deletedResources || []), target]));
-    const existing = (this.data.resources || []).filter(r => String(r.id || '').toLowerCase() !== target);
-    this.saveData({ ...this.data, resources: existing, deletedResources: deletedList });
-    return existing;
+  deleteResource(resourceIdOrName) {
+    if (!resourceIdOrName) return this.getResources();
+    const target = String(resourceIdOrName).trim().toLowerCase();
+    const targetSlug = slugifyResourceKey(target);
+    const groups = this.getResources();
+    const toDelete = new Set([target]);
+
+    const nextGroups = groups
+      .map((g) => ({
+        category: g.category,
+        items: (g.items || []).filter((item) => {
+          const itemId = item.id ? String(item.id).trim().toLowerCase() : '';
+          const itemName = item.name ? String(item.name).trim().toLowerCase() : '';
+          const itemSlug = slugifyResourceKey(itemName);
+          const matched =
+            (itemId && itemId === target) ||
+            (itemName && itemName === target) ||
+            (targetSlug && itemSlug && (itemSlug === targetSlug || `res-${itemSlug}` === target));
+          if (matched) {
+            if (itemId) toDelete.add(itemId);
+            if (itemName) toDelete.add(itemName);
+            if (itemSlug) {
+              toDelete.add(itemSlug);
+              toDelete.add(`res-${itemSlug}`);
+            }
+          }
+          return !matched;
+        })
+      }))
+      .filter((g) => g.items.length > 0);
+
+    const deletedList = Array.from(
+      new Set([
+        ...(this.data.deletedResources || []).map((d) => String(d).trim().toLowerCase()),
+        ...toDelete
+      ])
+    );
+    this.saveData({ ...this.data, resources: nextGroups, deletedResources: deletedList });
+    return nextGroups;
   }
 
   // --------------------------------------------------------------------------
@@ -2759,6 +3042,13 @@ class CmsStoreEngine {
       const slug = g.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
       const id = g.id || `cg-${slug}`;
       const image = g.image || (Array.isArray(g.images) && g.images[0]) || defaultMatch?.image || '/images/community-gathering.jpg';
+      const hasExplicitExternal = Object.prototype.hasOwnProperty.call(g, 'externalLink');
+      const resolvedExternalLink = g.showExternalLink === false
+        ? ''
+        : (hasExplicitExternal ? (g.externalLink || '') : (defaultMatch?.externalLink || ''));
+      const resolvedShowExternal = g.showExternalLink !== undefined
+        ? Boolean(g.showExternalLink && resolvedExternalLink)
+        : Boolean(resolvedExternalLink);
       return {
         ...defaultMatch,
         ...g,
@@ -2766,7 +3056,10 @@ class CmsStoreEngine {
         slug,
         name,
         image,
-        images: Array.isArray(g.images) && g.images.length > 0 ? g.images : [image]
+        images: Array.isArray(g.images) && g.images.length > 0 ? g.images : [image],
+        externalLink: resolvedExternalLink,
+        externalLinkLabel: g.externalLinkLabel || defaultMatch?.externalLinkLabel || 'Info',
+        showExternalLink: resolvedShowExternal
       };
     });
   }
@@ -2779,13 +3072,17 @@ class CmsStoreEngine {
       name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const id = group.id || `cg-${slug}`;
     const image = group.image || (Array.isArray(group.images) && group.images[0]) || '/images/community-gathering.jpg';
+    const cleanExternalLink = group.showExternalLink === false ? '' : String(group.externalLink || '').trim();
     const payload = {
       ...group,
       id,
       slug,
       name,
       image,
-      images: Array.isArray(group.images) && group.images.length > 0 ? group.images : [image]
+      images: Array.isArray(group.images) && group.images.length > 0 ? group.images : [image],
+      externalLink: cleanExternalLink,
+      externalLinkLabel: String(group.externalLinkLabel || 'Info').trim() || 'Info',
+      showExternalLink: group.showExternalLink !== undefined ? Boolean(group.showExternalLink && cleanExternalLink) : Boolean(cleanExternalLink)
     };
 
     const index = existing.findIndex(
@@ -2827,7 +3124,7 @@ class CmsStoreEngine {
         .map((k) => String(k || '').toLowerCase().trim())
         .filter(Boolean)
     );
-    const saved = Array.isArray(this.data.specialEngagements) && this.data.specialEngagements.length > 0
+    const saved = Array.isArray(this.data.specialEngagements)
       ? this.data.specialEngagements
       : (specialEngagements || []);
     return saved
@@ -2844,6 +3141,11 @@ class CmsStoreEngine {
         const slug = item.slug || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
         const id = item.id || seedMatch?.id || slug;
         const image = item.image || (Array.isArray(item.images) && item.images[0]) || seedMatch?.image || '/images/youth-umbrella.jpg';
+        const defaultLink = `/special-engagements/${slug}`;
+        const rawLink = (item.link || '').trim();
+        const resolvedLink = !rawLink || rawLink === '/programs' || rawLink === '/community'
+          ? (seedMatch?.link && !['/programs', '/community'].includes(seedMatch.link) ? seedMatch.link : defaultLink)
+          : rawLink;
         return {
           ...(seedMatch || {}),
           ...item,
@@ -2853,7 +3155,7 @@ class CmsStoreEngine {
           image,
           images: Array.isArray(item.images) && item.images.length > 0 ? item.images : [image],
           ctaText: item.ctaText || 'Learn More',
-          link: item.link || seedMatch?.link || '/programs'
+          link: resolvedLink
         };
       });
   }
@@ -2865,6 +3167,7 @@ class CmsStoreEngine {
     const slug = (item.slug || '').trim() || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const id = item.id || item.originalId || slug;
     const image = item.image || (Array.isArray(item.images) && item.images[0]) || '/images/youth-umbrella.jpg';
+    const rawLink = (item.link || '').trim();
     const payload = {
       ...item,
       id,
@@ -2873,7 +3176,7 @@ class CmsStoreEngine {
       image,
       images: Array.isArray(item.images) && item.images.length > 0 ? item.images : [image],
       ctaText: item.ctaText || 'Learn More',
-      link: item.link || '/programs'
+      link: !rawLink || rawLink === '/programs' || rawLink === '/community' ? `/special-engagements/${slug}` : rawLink
     };
 
     const index = existing.findIndex(
@@ -2889,8 +3192,13 @@ class CmsStoreEngine {
       existing.unshift(payload);
     }
 
+    const restoreTargets = new Set(
+      [id, slug, item.originalId, item.originalSlug]
+        .filter(Boolean)
+        .map((k) => String(k).toLowerCase().trim())
+    );
     const deleted = (this.data.deletedSpecialEngagements || []).filter(
-      (k) => k !== id && k !== slug && k !== item.originalId && k !== item.originalSlug
+      (k) => !restoreTargets.has(String(k || '').toLowerCase().trim())
     );
     this.saveData({ ...this.data, specialEngagements: existing, deletedSpecialEngagements: deleted });
     return existing;

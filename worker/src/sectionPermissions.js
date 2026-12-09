@@ -33,6 +33,8 @@ export const SECTION_LABELS = Object.fromEntries(ADMIN_SECTIONS.map((s) => [s.id
 export const CMS_KEY_TO_SECTION = {
   programs: 'programs',
   deletedPrograms: 'programs',
+  specialEngagements: 'programs',
+  deletedSpecialEngagements: 'programs',
   communityGroups: 'community',
   deletedCommunityGroups: 'community',
   events: 'events',

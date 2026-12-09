@@ -1,8 +1,21 @@
-import { describe, it } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { directoryService } from '../src/services/directoryService.js';
 
+const originalFetch = globalThis.fetch;
+
 describe('Yelp-Style Business Directory Features, Auto-Ratings & AirDrop Hype Engine', () => {
+  beforeEach(() => {
+    // Default to offline/unreachable API so unit tests 1-2 stay isolated from production
+    globalThis.fetch = async () => {
+      throw new Error('Network disabled in unit test');
+    };
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
   it('1. Calculates overall rating automatically without displaying public review text', async () => {
     const testBizId = 'biz-test-rating-1';
     const initialStats = directoryService.getBusinessStats({ id: testBizId });
@@ -80,5 +93,65 @@ describe('Yelp-Style Business Directory Features, Auto-Ratings & AirDrop Hype En
     const url = directoryService.getDirectionsUrl(biz);
     assert.ok(url.startsWith('https://www.google.com/maps/search/?api=1&query='));
     assert.match(url, /Valentine/i);
+  });
+
+  it('6. Displays server-provided ratings & hypes from other users and syncs live API responses', async () => {
+    const serverBiz = {
+      id: 'biz-shared-1',
+      slug: 'shared-cafe',
+      rating: 4.5,
+      ratingCount: 8,
+      hypes: 14,
+      isHyped: false
+    };
+
+    const stats = directoryService.getBusinessStats(serverBiz);
+    assert.equal(stats.rating, 4.5);
+    assert.equal(stats.ratingCount, 8);
+    assert.equal(stats.hypes, 14);
+    assert.equal(stats.isHyped, false);
+
+    globalThis.fetch = async (url) => {
+      if (String(url).endsWith('/rate')) {
+        return new Response(JSON.stringify({ success: true, rating: 4.6, ratingCount: 9 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      if (String(url).endsWith('/hype')) {
+        return new Response(JSON.stringify({ success: true, hypes: 15 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    const rateRes = await directoryService.rateBusiness('biz-shared-1', 5);
+    assert.equal(rateRes.rating, 4.6);
+    assert.equal(rateRes.ratingCount, 9);
+
+    const hypeRes = await directoryService.hypeBusiness('biz-shared-1');
+    assert.equal(hypeRes.success, true);
+    assert.equal(hypeRes.hypes, 15);
+  });
+
+  it('7. Trusts server isHyped=false over stale localStorage lock-in', async () => {
+    const bizId = 'biz-stale-lock-1';
+    // Simulate a previous failed offline attempt that left a stale localStorage flag
+    await directoryService.hypeBusiness(bizId);
+    const localStats = directoryService.getBusinessStats({ id: bizId });
+    assert.equal(localStats.isHyped, true);
+
+    // When server payload explicitly reports isHyped: false, it must override & clear stale lock
+    const serverStats = directoryService.getBusinessStats({
+      id: bizId,
+      hypes: 0,
+      isHyped: false,
+      rating: 0,
+      ratingCount: 0
+    });
+    assert.equal(serverStats.isHyped, false);
+    assert.equal(serverStats.hypes, 0);
   });
 });

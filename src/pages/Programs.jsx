@@ -271,7 +271,7 @@ export default function Programs() {
                   </div>
 
                   {/* Card Actions (Always Uniform Height Grid Pinned at Bottom) */}
-                  <div className="px-4 sm:px-6 pb-5 sm:pb-6 pt-0 mt-auto grid grid-cols-2 gap-2 sm:gap-2.5 w-full">
+                  <div className={`px-4 sm:px-6 pb-5 sm:pb-6 pt-0 mt-auto grid ${prog.slug === 'diversity-shines' || prog.contactEmail ? 'grid-cols-2' : 'grid-cols-1'} gap-2 sm:gap-2.5 w-full`}>
                     <Link
                       to={`/programs/${prog.slug}`}
                       className="btn-primary !py-2.5 !px-2.5 sm:!px-3.5 !text-[11px] sm:!text-xs font-bold shadow-md hover:shadow-lg inline-flex items-center justify-center !gap-1 sm:!gap-1.5 text-center whitespace-nowrap min-w-0 w-full"
@@ -287,15 +287,15 @@ export default function Programs() {
                         <Heart className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                         <span>Screening</span>
                       </Link>
-                    ) : (
-                      <Link
-                        to="/contact"
+                    ) : prog.contactEmail ? (
+                      <a
+                        href={`mailto:${prog.contactEmail}?subject=${encodeURIComponent(`Inquiry Regarding ${prog.title}`)}`}
                         className="btn-secondary !py-2.5 !px-2.5 sm:!px-3.5 !text-[11px] sm:!text-xs font-bold inline-flex items-center justify-center !gap-1 sm:!gap-1.5 text-center whitespace-nowrap min-w-0 w-full"
                       >
                         <Heart className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                         <span>Connect</span>
-                      </Link>
-                    )}
+                      </a>
+                    ) : null}
                   </div>
                 </CardSpotlight>
               );
@@ -412,15 +412,15 @@ export default function Programs() {
                             <Heart className="w-4 h-4 text-rose-500" />
                             <span>Book Confidential Screening</span>
                           </Link>
-                        ) : (
-                          <Link
-                            to="/contact"
+                        ) : prog.contactEmail ? (
+                          <a
+                            href={`mailto:${prog.contactEmail}?subject=${encodeURIComponent(`Inquiry Regarding ${prog.title}`)}`}
                             className="btn-secondary py-3.5 px-6 text-xs font-bold inline-flex items-center gap-2"
                           >
                             <Heart className="w-4 h-4 text-rose-500" />
                             <span>Get Connected</span>
-                          </Link>
-                        )}
+                          </a>
+                        ) : null}
                       </div>
                     </div>
                   </div>

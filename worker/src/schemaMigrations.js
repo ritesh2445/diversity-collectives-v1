@@ -24,6 +24,10 @@ export const SCHEMA_STATEMENTS = [
     cover_url TEXT,
     is_featured INTEGER DEFAULT 0,
     is_verified INTEGER DEFAULT 0,
+    rating_sum REAL DEFAULT 0,
+    rating_count INTEGER DEFAULT 0,
+    rating REAL DEFAULT 0,
+    hypes INTEGER DEFAULT 0,
     status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected', 'archived')),
     affirming_pledge_signed_at TEXT,
     owner_name TEXT,
@@ -83,6 +87,14 @@ export const SCHEMA_STATEMENTS = [
 
   `CREATE INDEX IF NOT EXISTS idx_business_corrections_status ON business_corrections (status, created_at DESC)`,
 
+  // 2B. Business Hypes (1 per IP per business)
+  `CREATE TABLE IF NOT EXISTS business_hypes (
+    business_id TEXT NOT NULL,
+    ip_hash TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now')),
+    PRIMARY KEY (business_id, ip_hash)
+  )`,
+
   // 3. Contact Submissions
   `CREATE TABLE IF NOT EXISTS contact_submissions (
     id TEXT PRIMARY KEY,
@@ -93,7 +105,7 @@ export const SCHEMA_STATEMENTS = [
     message TEXT NOT NULL,
     consent_given INTEGER NOT NULL CHECK(consent_given = 1),
     ip_hash TEXT,
-    status TEXT DEFAULT 'unread' CHECK(status IN ('unread', 'in_progress', 'resolved', 'archived')),
+    status TEXT DEFAULT 'unread',
     notes TEXT,
     created_at TEXT DEFAULT (datetime('now'))
   )`,
@@ -435,6 +447,14 @@ export const SCHEMA_STATEMENTS = [
 
   `CREATE INDEX IF NOT EXISTS idx_voicemails_status_date ON voicemails (status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_voicemails_created_at ON voicemails (created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS voicemail_parts (
+    part_key TEXT PRIMARY KEY,
+    voicemail_id TEXT NOT NULL,
+    part_idx INTEGER NOT NULL,
+    part_data TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_voicemail_parts_voicemail_id ON voicemail_parts (voicemail_id, part_idx)`,
 
   // 19. Podcasts & Media Content Suggestions
   `CREATE TABLE IF NOT EXISTS media_suggestions (
@@ -618,7 +638,11 @@ export async function runAllMigrations(db) {
     `ALTER TABLE donation_intents ADD COLUMN card_token TEXT`,
     `ALTER TABLE donation_intents ADD COLUMN completed_at TEXT`,
     `ALTER TABLE donation_appreciation_cards ADD COLUMN token_hash TEXT`,
-    `ALTER TABLE donation_appreciation_cards ADD COLUMN donor_email_hash TEXT`
+    `ALTER TABLE donation_appreciation_cards ADD COLUMN donor_email_hash TEXT`,
+    `ALTER TABLE businesses ADD COLUMN rating_sum REAL DEFAULT 0`,
+    `ALTER TABLE businesses ADD COLUMN rating_count INTEGER DEFAULT 0`,
+    `ALTER TABLE businesses ADD COLUMN rating REAL DEFAULT 0`,
+    `ALTER TABLE businesses ADD COLUMN hypes INTEGER DEFAULT 0`
   ];
   for (const sql of alterStatements) {
     try {
@@ -628,6 +652,9 @@ export async function runAllMigrations(db) {
       // Column already exists on migrated databases
     }
   }
+
+  // Migrate contact_submissions to drop restrictive status CHECK constraint (allows 'approved', 'rejected', etc.)
+  await ensureContactSubmissionsFlexibleStatus(db);
 
   // Backfill historical community joins from contact_submissions (consent strictly 0)
   try {
@@ -675,4 +702,58 @@ export async function runAllMigrations(db) {
   }
 
   return results;
+}
+
+export async function ensureContactSubmissionsFlexibleStatus(db) {
+  if (!db) return false;
+  try {
+    const schemaRes = await db.execute({
+      sql: `SELECT sql FROM sqlite_master WHERE type='table' AND name='contact_submissions' LIMIT 1`,
+      args: []
+    });
+    const tableSql = String(schemaRes?.rows?.[0]?.sql || schemaRes?.rows?.[0]?.[0] || '');
+    if (!/CHECK\s*\(\s*status\s+IN/i.test(tableSql)) {
+      return false;
+    }
+
+    const statements = [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS contact_submissions_v2 (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          email TEXT NOT NULL,
+          phone TEXT,
+          subject TEXT NOT NULL,
+          message TEXT NOT NULL,
+          consent_given INTEGER NOT NULL CHECK(consent_given = 1),
+          ip_hash TEXT,
+          status TEXT DEFAULT 'unread',
+          notes TEXT,
+          created_at TEXT DEFAULT (datetime('now'))
+        )`,
+        args: []
+      },
+      {
+        sql: `INSERT OR IGNORE INTO contact_submissions_v2 (id, name, email, phone, subject, message, consent_given, ip_hash, status, notes, created_at)
+              SELECT id, name, email, phone, subject, message, consent_given, ip_hash, status, notes, created_at FROM contact_submissions`,
+        args: []
+      },
+      { sql: `DROP TABLE contact_submissions`, args: [] },
+      { sql: `ALTER TABLE contact_submissions_v2 RENAME TO contact_submissions`, args: [] },
+      { sql: `CREATE INDEX IF NOT EXISTS idx_contact_submissions_status_date ON contact_submissions (status, created_at DESC)`, args: [] },
+      { sql: `CREATE INDEX IF NOT EXISTS idx_contact_submissions_created ON contact_submissions (created_at DESC)`, args: [] }
+    ];
+
+    if (typeof db.batch === 'function') {
+      await db.batch(statements, 'write');
+    } else {
+      for (const stmt of statements) {
+        await db.execute(stmt);
+      }
+    }
+    return true;
+  } catch (err) {
+    console.warn('[SchemaMigration] contact_submissions status migration notice:', err?.message || err);
+    return false;
+  }
 }

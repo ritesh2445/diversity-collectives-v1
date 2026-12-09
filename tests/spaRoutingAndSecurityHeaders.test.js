@@ -37,4 +37,22 @@ describe('SPA Routing Fallbacks & Security Headers Verification', () => {
       'src/App.jsx must register /admin/* route'
     );
   });
+
+  it('functions/_middleware.js redirects aidswalkventura domain directly to AIDS Walk Ventura event page', async () => {
+    const { onRequest } = await import('../functions/_middleware.js');
+    const sentinel = new Response('ok', { status: 200 });
+    const next = async () => sentinel;
+
+    for (const host of ['https://aidswalkventura.org/', 'https://www.aidswalkventura.org/', 'https://aidswalkventura.com/about']) {
+      const res = await onRequest({ request: new Request(host), next });
+      assert.equal(res.status, 302, `Expected 302 redirect for ${host}`);
+      assert.equal(
+        res.headers.get('location'),
+        'https://diversitycollective.org/events/mini-aids-walk-ventura-2026'
+      );
+    }
+
+    const normalRes = await onRequest({ request: new Request('https://diversitycollective.org/'), next });
+    assert.equal(normalRes, sentinel, 'Primary domain must not redirect');
+  });
 });

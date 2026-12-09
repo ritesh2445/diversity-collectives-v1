@@ -184,7 +184,7 @@ export default function DonationSettingsStudio({ currentUser }) {
       return;
     }
 
-    if (zeffyGemUrl && !validateZeffyGemUrl(zeffyGemUrl)) {
+    if (zeffyGemUrl && !validateZeffy(zeffyGemUrl)) {
       setCampaignUrlError('GEM Membership URL must be a valid Zeffy campaign URL (e.g. https://www.zeffy.com/donation-form/...)');
       return;
     }

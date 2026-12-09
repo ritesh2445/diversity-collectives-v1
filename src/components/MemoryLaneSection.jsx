@@ -229,9 +229,9 @@ export default function MemoryLaneSection({ className = '' }) {
         setShareToast('Link copied to clipboard!');
         setTimeout(() => setShareToast(''), 3000);
       }
-    } else if (platform === 'twitter') {
+    } else if (platform === 'linkedin') {
       if (await tryNativeImageFileShare({ title: photo.title, text, url: shareUrl, imageUrl: photoImg })) return;
-      window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener,noreferrer');
+      window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener,noreferrer');
     } else if (platform === 'facebook') {
       if (await tryNativeImageFileShare({ title: photo.title, text, url: shareUrl, imageUrl: photoImg })) return;
       window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener,noreferrer');
@@ -944,11 +944,11 @@ export default function MemoryLaneSection({ className = '' }) {
 
                       <button
                         type="button"
-                        onClick={() => handleSharePhoto(expandedMilestonePhoto, 'twitter')}
-                        className="py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
-                        title="Share on X (Twitter)"
+                        onClick={() => handleSharePhoto(expandedMilestonePhoto, 'linkedin')}
+                        className="py-1.5 px-2.5 rounded-lg bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
+                        title="Share on LinkedIn"
                       >
-                        <span>𝕏 Post</span>
+                        <span>LinkedIn</span>
                       </button>
 
                       <button

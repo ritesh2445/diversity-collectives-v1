@@ -3187,7 +3187,7 @@ export default function CmsStudio() {
                         <option value="Professional & Personal Growth">Professional & Personal Growth</option>
                         <option value="Family & Ally Support">Family & Ally Support</option>
                         <option value="Recovery & Wellness">Recovery & Wellness</option>
-                        <option value="Affirming Community Circle">Affirming Community Circle</option>
+                        <option value="Affirming Community Group">Affirming Community Group</option>
                       </select>
                     </div>
                     <div>

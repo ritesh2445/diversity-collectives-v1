@@ -119,14 +119,6 @@ export default function CardGradientStudio() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={handleReset}
-            className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 transition-colors border border-white/20 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 text-rose-300" />
-            <span>Reset Defaults</span>
-          </button>
-          <button
-            type="button"
             onClick={handleSave}
             className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
           >

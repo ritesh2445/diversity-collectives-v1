@@ -21,7 +21,7 @@ export function usePageMeta({ title, description, canonicalPath, ogImage }) {
     const canonicalUrl = `${origin}${canonicalPath || ''}`;
     const rawOgImage = String(ogImage || '').trim();
     const absImage = !rawOgImage
-      ? `${origin}/images/hero-community.jpg`
+      ? `${origin}/images/logo-square.png`
       : rawOgImage.startsWith('/')
         ? `${origin}${rawOgImage}`
         : rawOgImage;

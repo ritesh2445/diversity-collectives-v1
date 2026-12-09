@@ -260,10 +260,12 @@ export default function BoardMemberProfile() {
               />
 
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#5A1E65] via-rose-600 to-indigo-700 text-white text-xs font-extrabold uppercase tracking-wider shadow-xs">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>{member.role}</span>
-                </span>
+                {(member.title || member.role) && (
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#5A1E65] via-rose-600 to-indigo-700 text-white text-xs font-extrabold uppercase tracking-wider shadow-xs">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>{member.title || member.role}</span>
+                  </span>
+                )}
                 {member.tenure && (
                   <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/80 text-amber-950 text-xs font-bold">
                     <Award className="w-3.5 h-3.5 text-amber-600" />
@@ -304,7 +306,7 @@ export default function BoardMemberProfile() {
                 <span className="text-[10px] font-black uppercase tracking-widest text-[#5A1E65] block mb-1">
                   Governance Seat
                 </span>
-                <p className="text-sm sm:text-[15px] font-extrabold text-slate-950 leading-snug">{member.role}</p>
+                <p className="text-sm sm:text-[15px] font-extrabold text-slate-950 leading-snug">{member.title || member.role || '—'}</p>
               </div>
               <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-teal-50/90 via-white to-emerald-50/75 border border-teal-200/85 shadow-xs">
                 <span className="text-[10px] font-black uppercase tracking-widest text-teal-800 block mb-1">

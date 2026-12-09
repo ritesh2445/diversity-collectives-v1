@@ -138,6 +138,27 @@ function setStoredJson(key, val) {
   } catch (_) {}
 }
 
+function syncStoredBusinessMetrics(bizId, patch) {
+  try {
+    const storage = getStorage();
+    const raw = storage.getItem('dcvc_live_directory_businesses');
+    if (!raw) return;
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return;
+    let changed = false;
+    const updated = list.map((b) => {
+      if (b && (b.id === bizId || b.slug === bizId)) {
+        changed = true;
+        return { ...b, ...patch };
+      }
+      return b;
+    });
+    if (changed) {
+      storage.setItem('dcvc_live_directory_businesses', JSON.stringify(updated));
+    }
+  } catch (_) {}
+}
+
 export const directoryService = {
   /**
    * Returns live ratings, review count, hype count, and user interaction states
@@ -158,15 +179,29 @@ export const directoryService = {
     const storedHypes = getStoredJson(HYPES_KEY, {});
     const savedList = getStoredJson(SAVED_KEY, []);
 
-    const userRatingData = storedRatings[id];
-    const rating = userRatingData ? userRatingData.rating : seed.rating;
-    const ratingCount = userRatingData ? userRatingData.count : seed.ratingCount;
+    const hasServerRating = biz.ratingCount !== undefined || biz.rating_count !== undefined;
+    const serverRatingCount = hasServerRating ? Number(biz.ratingCount ?? biz.rating_count ?? 0) : null;
+    const serverRating = hasServerRating ? Number(biz.rating ?? 0) : null;
 
+    const userRatingData = storedRatings[id];
+    const rating = hasServerRating
+      ? serverRating
+      : (userRatingData ? userRatingData.rating : seed.rating);
+    const ratingCount = hasServerRating
+      ? serverRatingCount
+      : (userRatingData ? userRatingData.count : seed.ratingCount);
+
+    const hasServerHypes = biz.hypes !== undefined && biz.hypes !== null;
     const addedHypes = storedHypes[id] || 0;
-    const hypes = seed.hypes + addedHypes;
+    const hypes = hasServerHypes ? Number(biz.hypes) : (seed.hypes + addedHypes);
 
     const storage = getStorage();
-    const isHyped = Boolean(storage.getItem(`dcvc_hyped_${id}`));
+    const hypeKey = `dcvc_hyped_${id}`;
+    const hasServerHypedFlag = typeof biz.isHyped === 'boolean';
+    if (hasServerHypedFlag && !biz.isHyped && storage.getItem(hypeKey)) {
+      try { storage.removeItem(hypeKey); } catch (_) {}
+    }
+    const isHyped = hasServerHypedFlag ? biz.isHyped : Boolean(storage.getItem(hypeKey));
     const isSaved = Array.isArray(savedList) && savedList.includes(id);
 
     return {
@@ -184,8 +219,46 @@ export const directoryService = {
    */
   async rateBusiness(bizId, starRating) {
     const star = Math.max(1, Math.min(5, Number(starRating) || 5));
-    const current = this.getBusinessStats({ id: bizId });
 
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
+      const res = await fetch(`${getApiBase()}/api/directory/${encodeURIComponent(bizId)}/rate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: star }),
+        ...(controller ? { signal: controller.signal } : {})
+      }).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.rating !== undefined && data.ratingCount !== undefined) {
+          const rating = Number(Number(data.rating).toFixed(1));
+          const ratingCount = Number(data.ratingCount);
+          const storedRatings = getStoredJson(RATINGS_KEY, {});
+          storedRatings[bizId] = { rating, count: ratingCount };
+          setStoredJson(RATINGS_KEY, storedRatings);
+          syncStoredBusinessMetrics(bizId, { rating, ratingCount, rating_count: ratingCount });
+
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('dcvc-directory-updated', { detail: { bizId, rating, ratingCount } }));
+          }
+          return { rating, ratingCount };
+        }
+      }
+      if (typeof window !== 'undefined') {
+        throw new Error(`Rating request failed (${res.status})`);
+      }
+    } catch (err) {
+      if (typeof window !== 'undefined') {
+        throw err;
+      }
+    }
+
+    // Offline / unit-test fallback calculation (non-browser environments only)
+    const current = this.getBusinessStats({ id: bizId });
     const newCount = current.ratingCount + 1;
     const newRating = current.ratingCount === 0
       ? Number(star.toFixed(1))
@@ -197,19 +270,11 @@ export const directoryService = {
       count: newCount
     };
     setStoredJson(RATINGS_KEY, storedRatings);
+    syncStoredBusinessMetrics(bizId, { rating: newRating, ratingCount: newCount, rating_count: newCount });
 
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('dcvc-directory-updated', { detail: { bizId, rating: newRating } }));
+      window.dispatchEvent(new CustomEvent('dcvc-directory-updated', { detail: { bizId, rating: newRating, ratingCount: newCount } }));
     }
-
-    // Attempt cloud sync
-    try {
-      fetch(`${getApiBase()}/api/directory/${bizId}/rate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rating: star })
-      }).catch(() => {});
-    } catch (_) {}
 
     return { rating: newRating, ratingCount: newCount };
   },
@@ -220,31 +285,70 @@ export const directoryService = {
   async hypeBusiness(bizId) {
     const storage = getStorage();
     const hypeKey = `dcvc_hyped_${bizId}`;
+    const storedList = getStoredJson('dcvc_live_directory_businesses', []);
+    const storedBiz = Array.isArray(storedList)
+      ? storedList.find((b) => b && (b.id === bizId || b.slug === bizId))
+      : null;
+
     if (storage.getItem(hypeKey)) {
-      const current = this.getBusinessStats({ id: bizId });
+      const current = this.getBusinessStats(storedBiz || { id: bizId });
       return { success: false, alreadyHyped: true, hypes: current.hypes };
     }
 
-    // Record local hype
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
+      const res = await fetch(`${getApiBase()}/api/directory/${encodeURIComponent(bizId)}/hype`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        ...(controller ? { signal: controller.signal } : {})
+      }).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const hypes = Number(data?.hypes ?? 0);
+        storage.setItem(hypeKey, 'true');
+        syncStoredBusinessMetrics(bizId, { hypes, isHyped: true });
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('dcvc-directory-updated', { detail: { bizId, hypes, isHyped: true } }));
+          if (!data?.alreadyHyped) {
+            window.dispatchEvent(new CustomEvent('dcvc-business-hyped', { detail: { bizId } }));
+          }
+        }
+
+        if (data?.alreadyHyped) {
+          return { success: false, alreadyHyped: true, hypes };
+        }
+        return { success: true, alreadyHyped: false, hypes };
+      }
+
+      if (typeof window !== 'undefined') {
+        const current = this.getBusinessStats(storedBiz || { id: bizId });
+        return { success: false, alreadyHyped: false, hypes: current.hypes, error: `Hype request failed (${res.status})` };
+      }
+    } catch (err) {
+      if (typeof window !== 'undefined') {
+        const current = this.getBusinessStats(storedBiz || { id: bizId });
+        return { success: false, alreadyHyped: false, hypes: current.hypes, error: err?.message || 'Network error' };
+      }
+    }
+
+    // Offline / unit-test fallback hype (non-browser environments only)
     storage.setItem(hypeKey, 'true');
     const storedHypes = getStoredJson(HYPES_KEY, {});
     storedHypes[bizId] = (storedHypes[bizId] || 0) + 1;
     setStoredJson(HYPES_KEY, storedHypes);
 
     const current = this.getBusinessStats({ id: bizId });
+    syncStoredBusinessMetrics(bizId, { hypes: current.hypes, isHyped: true });
 
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('dcvc-directory-updated', { detail: { bizId, hypes: current.hypes } }));
+      window.dispatchEvent(new CustomEvent('dcvc-directory-updated', { detail: { bizId, hypes: current.hypes, isHyped: true } }));
       window.dispatchEvent(new CustomEvent('dcvc-business-hyped', { detail: { bizId } }));
     }
-
-    // Attempt cloud sync with IP check
-    try {
-      fetch(`${getApiBase()}/api/directory/${bizId}/hype`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      }).catch(() => {});
-    } catch (_) {}
 
     return { success: true, alreadyHyped: false, hypes: current.hypes };
   },

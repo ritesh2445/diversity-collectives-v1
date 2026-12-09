@@ -1044,7 +1044,7 @@ export function templateEventRsvpStaffNotification({
 /**
  * 17. Specialized Inquiry Acknowledgment (Appointments, Resource Submit, Community Circles)
  */
-export function templateInquiryAcknowledgment({ type = 'general', name = 'Community Friend', subject = 'Your Submission', date = '', slot = '' }) {
+export function templateInquiryAcknowledgment({ type = 'general', name = 'Community Friend', subject = 'Your Submission', date = '', slot = '', reference = '', email = '', frontendBaseUrl = 'https://diversitycollective.org' }) {
   if (type === 'appointment') {
     let resolvedDate = String(date || '').trim();
     let resolvedSlot = String(slot || '').trim();
@@ -1055,6 +1055,13 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
         if (!resolvedSlot) resolvedSlot = m[2];
       }
     }
+
+    const baseUrl = String(frontendBaseUrl || 'https://diversitycollective.org').replace(/\/+$/, '');
+    const cancelParams = new URLSearchParams();
+    if (reference) cancelParams.set('cancel', reference);
+    if (email) cancelParams.set('email', email);
+    if (resolvedDate) cancelParams.set('date', resolvedDate);
+    const cancelUrl = `${baseUrl}/appointments${cancelParams.toString() ? `?${cancelParams.toString()}` : ''}#cancel`;
 
     const heading = 'Confidential STI and HIV Screening Appointment Confirmation';
     const contentHtml = `
@@ -1068,14 +1075,20 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
         <p style="margin: 0 0 8px 0;"><strong>Service:</strong> Comprehensive STI and HIV Screenings (Free &amp; Confidential)</p>
         ${resolvedDate ? `<p style="margin: 0 0 8px 0;"><strong>Appointment Date:</strong> ${resolvedDate}</p>` : ''}
         ${resolvedSlot ? `<p style="margin: 0 0 8px 0;"><strong>Appointment Time:</strong> ${resolvedSlot}</p>` : ''}
+        ${reference ? `<p style="margin: 0 0 8px 0;"><strong>Confirmation ID:</strong> <code style="background:#e2e8f0;padding:2px 6px;border-radius:4px;font-size:12px;">${reference}</code></p>` : ''}
         <p style="margin: 0;"><strong>Location:</strong> ${DCVC_ADDRESS}</p>
       </div>
       <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px 18px; margin: 18px 0; font-size: 13px; color: #166534;">
         <strong>Privacy Notice:</strong> Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.
       </div>
       <p style="font-size: 14px; line-height: 1.6; color: #475569;">
-        Please arrive a few minutes before your scheduled time. If you need to reschedule, cancel, or have any questions, please call us at <strong>${DCVC_PHONE}</strong> or email <strong>${DCVC_EMAIL}</strong>.
+        Please arrive a few minutes before your scheduled time. Need to cancel or pick a different slot? You can cancel online anytime—no need to contact DCVC staff:
       </p>
+      <div style="margin: 16px 0 20px 0;">
+        <a href="${cancelUrl}" style="display: inline-block; padding: 11px 22px; background-color: #ffffff; color: #be123c; border: 1.5px solid #fda4af; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none;">
+          Cancel Appointment Online
+        </a>
+      </div>
       <p style="font-size: 14px; line-height: 1.6; color: #475569;">
         Warmly,<br/>
         <strong>Diversity Collective Ventura County</strong><br/>
@@ -1085,11 +1098,12 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
 
     const dateLine = resolvedDate ? `\nAppointment Date: ${resolvedDate}` : '';
     const timeLine = resolvedSlot ? `\nAppointment Time: ${resolvedSlot}` : '';
+    const refLine = reference ? `\nConfirmation ID: ${reference}` : '';
 
     return {
       subject: 'Confidential STI and HIV Screening Appointment Confirmation',
       html: baseEmailWrapper({ title: heading, headerSubtitle: 'Confirmed Appointment Details', contentHtml }),
-      text: `Hi ${name},\n\nYour confidential Comprehensive STI and HIV Screenings appointment has been successfully scheduled and confirmed.\n\nService: Comprehensive STI and HIV Screenings (Free & Confidential)${dateLine}${timeLine}\nLocation: ${DCVC_ADDRESS}\n\nPrivacy Notice: Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.\n\nPlease arrive a few minutes before your scheduled time. If you need to reschedule, cancel, or have any questions, call ${DCVC_PHONE} or email ${DCVC_EMAIL}.\n\nWarmly,\nDiversity Collective Ventura County\n${DCVC_ADDRESS}`
+      text: `Hi ${name},\n\nYour confidential Comprehensive STI and HIV Screenings appointment has been successfully scheduled and confirmed.\n\nService: Comprehensive STI and HIV Screenings (Free & Confidential)${dateLine}${timeLine}${refLine}\nLocation: ${DCVC_ADDRESS}\n\nPrivacy Notice: Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.\n\nPlease arrive a few minutes before your scheduled time. Need to cancel? You can cancel online anytime without contacting staff:\n${cancelUrl}\n\nWarmly,\nDiversity Collective Ventura County\n${DCVC_ADDRESS}`
     };
   }
 
@@ -1097,6 +1111,7 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
     resource: 'Ventura County Community Resource Submission',
     community_join: 'Community Circle Welcome & RSVP',
     group_proposal: 'New Community Circle Proposal',
+    safer_sex_kit: 'Safer Sex Kit Mail Order Request',
     general: 'Community Inquiry'
   };
   const heading = labels[type] || labels.general;
@@ -1145,6 +1160,37 @@ export function templateInquiryStaffNotification({ type = 'general', name, email
     subject: `[${tag}] ${subject || 'New Submission'} — from ${name || email}`,
     html: baseEmailWrapper({ title: `New ${tag} Submission`, headerSubtitle: 'DCVC Operations Queue', contentHtml }),
     text: `New ${tag} Submission\nName: ${name}\nEmail: ${email}\nPhone: ${phone || 'None'}\nSubject: ${subject}\nRef: ${reference}\n\n${message}`
+  };
+}
+
+/**
+ * 19. Self-Service Testing Appointment Cancellation Confirmation (to Client)
+ */
+export function templateAppointmentCancellationConfirmation({ name = 'Community Friend', date = '', slot = '', reference = '', frontendBaseUrl = 'https://diversitycollective.org' }) {
+  const baseUrl = String(frontendBaseUrl || 'https://diversitycollective.org').replace(/\/+$/, '');
+  const rebookUrl = `${baseUrl}/appointments`;
+  const heading = 'STI & HIV Screening Appointment Cancelled';
+  const contentHtml = `
+    <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #334155;">
+      Hi <strong>${name}</strong>,
+    </p>
+    <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+      Your confidential <strong>Comprehensive STI and HIV Screenings</strong> appointment has been cancelled as requested, and the time slot has been released.
+    </p>
+    <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin: 18px 0; font-size: 14px; color: #1e293b;">
+      ${date ? `<p style="margin: 0 0 8px 0;"><strong>Cancelled Date:</strong> ${date}</p>` : ''}
+      ${slot ? `<p style="margin: 0 0 8px 0;"><strong>Cancelled Time Slot:</strong> ${slot}</p>` : ''}
+      ${reference ? `<p style="margin: 0;"><strong>Confirmation ID:</strong> ${reference}</p>` : ''}
+    </div>
+    <p style="font-size: 14px; line-height: 1.6; color: #475569;">
+      If you would like to book a different date or time, you can schedule online anytime at <a href="${rebookUrl}" style="color: #5A1E65; font-weight: 700;">${rebookUrl}</a>.
+    </p>
+  `;
+
+  return {
+    subject: 'STI & HIV Screening Appointment Cancelled · Diversity SHINES',
+    html: baseEmailWrapper({ title: heading, headerSubtitle: 'Self-Service Cancellation Confirmed', contentHtml }),
+    text: `Hi ${name},\n\nYour confidential Comprehensive STI and HIV Screenings appointment${date ? ` on ${date}` : ''}${slot ? ` (${slot})` : ''} has been cancelled and the time slot has been released.\n\nIf you would like to book another slot, visit ${rebookUrl}.\n\nWarmly,\nDiversity Collective Ventura County`
   };
 }
 

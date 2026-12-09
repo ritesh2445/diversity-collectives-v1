@@ -43,7 +43,8 @@ export function buildLiveOrgInfo(settings) {
       ...(orgInfo.socials || {}),
       facebook: s.facebook || orgInfo.socials?.facebook || '',
       instagram: s.instagram || orgInfo.socials?.instagram || '',
-      youtube: s.youtube || orgInfo.socials?.youtube || ''
+      youtube: s.youtube || orgInfo.socials?.youtube || '',
+      linkedin: s.linkedin || orgInfo.socials?.linkedin || ''
     }
   };
 }

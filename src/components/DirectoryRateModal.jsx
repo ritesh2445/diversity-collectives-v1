@@ -8,6 +8,7 @@ export default function DirectoryRateModal({ business, isOpen, onClose, onRated 
   const [hoverRating, setHoverRating] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   if (!isOpen || !business) return null;
 
@@ -24,6 +25,7 @@ export default function DirectoryRateModal({ business, isOpen, onClose, onRated 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setSubmitError('');
 
     try {
       const result = await directoryService.rateBusiness(business.id || business.slug, rating);
@@ -46,6 +48,7 @@ export default function DirectoryRateModal({ business, isOpen, onClose, onRated 
       }, 1500);
     } catch (err) {
       console.error('Rate failed:', err);
+      setSubmitError('Unable to save your rating right now. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -131,6 +134,12 @@ export default function DirectoryRateModal({ business, isOpen, onClose, onRated 
                   Individual text comments are not displayed to protect community member privacy and prevent spam. Your rating instantly recalculates the public overall score.
                 </p>
               </div>
+
+              {submitError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {submitError}
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button

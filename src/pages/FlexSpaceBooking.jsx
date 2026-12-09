@@ -190,19 +190,6 @@ export default function FlexSpaceBooking() {
               </div>
             )}
 
-            {statusMsg && (
-              <div
-                className={`p-3.5 rounded-2xl border text-xs font-bold flex items-start gap-2.5 ${
-                  statusMsg.ok
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                    : 'bg-rose-50 border-rose-300 text-rose-900'
-                }`}
-              >
-                {statusMsg.ok ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}
-                <span>{statusMsg.text}</span>
-              </div>
-            )}
-
             <form onSubmit={handleSubmit} className="space-y-4">
               <fieldset
                 disabled={isManuallyClosed}
@@ -266,6 +253,21 @@ export default function FlexSpaceBooking() {
                   labelClassName="block text-xs font-bold text-slate-800"
                 />
               </fieldset>
+
+              {statusMsg && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`p-3.5 rounded-2xl border text-xs font-bold flex items-start gap-2.5 ${
+                    statusMsg.ok
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                      : 'bg-rose-50 border-rose-300 text-rose-900'
+                  }`}
+                >
+                  {statusMsg.ok ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}
+                  <span>{statusMsg.text}</span>
+                </div>
+              )}
 
               <button
                 type="submit"

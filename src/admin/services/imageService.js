@@ -1,3 +1,5 @@
+import { getStoredToken } from './adminClient.js';
+
 /**
  * Diversity Collective Ventura County — Admin Image & Media Service
  * Client-Side Image Optimization, GitHub Repository Storage & CDN Delivery.
@@ -285,12 +287,10 @@ export async function uploadAndStoreImage(file, category = 'media') {
       ? (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
       : '';
     if (envBase) apiBases.push(envBase);
-    apiBases.push('/api', 'https://dcvc-api.diversity-collective-vc.workers.dev/api');
+    apiBases.push('https://dcvc-api.diversity-collective-vc.workers.dev/api');
 
     const uniqueBases = [...new Set(apiBases)];
-    const token = typeof localStorage !== 'undefined'
-      ? (localStorage.getItem('dcvc_admin_token') || sessionStorage.getItem('dcvc_admin_token') || '')
-      : '';
+    const token = getStoredToken() || '';
 
     for (const base of uniqueBases) {
       try {

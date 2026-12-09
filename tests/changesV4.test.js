@@ -6,6 +6,8 @@ import { annualSignatureEvents, liveEvents } from '../src/data/dcvcData.js';
 import { annualSignatureEvents as adminAnnualSignatureEvents } from '../admin/src/data/dcvcData.js';
 import { cmsStore } from '../src/services/cmsStore.js';
 import { TIER_CONFIGS } from '../src/data/appreciationTiers.js';
+import { sanitizeSiteStatePatch } from '../worker/src/siteStateService.js';
+import { assertUserCanPublishSiteState } from '../worker/src/sectionPermissions.js';
 
 describe('DCVC Changes Version 4 Verification', () => {
   it('links AIDS Walk Ventura to its dedicated page and preserves removal of outdated mini-walk image', () => {
@@ -177,6 +179,36 @@ describe('DCVC Changes Version 4 Verification', () => {
         deletedSpecialEngagements: prevDeleted
       });
     }
+  });
+
+  it('persists specialEngagements and deletedSpecialEngagements through worker site-state sanitization and RBAC', () => {
+    const patch = {
+      cmsData: {
+        specialEngagements: [
+          {
+            id: 'amplify-arts',
+            slug: 'amplify-arts',
+            title: 'Amplify Arts Mobile Sync Test',
+            host: 'DCVC Youth Arts',
+            schedule: 'Fridays 5–8 PM',
+            audience: 'Ages 13–24',
+            description: 'Synced across desktop and mobile devices.',
+            image: '/images/youth-umbrella.jpg',
+            link: '/programs',
+            ctaText: 'Join Collective'
+          }
+        ],
+        deletedSpecialEngagements: ['old-collective']
+      }
+    };
+
+    const rbacRes = assertUserCanPublishSiteState({ role: 'editor', allowedSections: ['programs'] }, patch);
+    assert.equal(rbacRes.allowed, true, 'Editor with programs section access must be allowed to publish specialEngagements');
+
+    const sanitized = sanitizeSiteStatePatch(patch, {});
+    assert.ok(Array.isArray(sanitized.cmsData?.specialEngagements), 'Worker sanitizeCmsData must preserve specialEngagements');
+    assert.equal(sanitized.cmsData.specialEngagements[0].title, 'Amplify Arts Mobile Sync Test');
+    assert.deepEqual(sanitized.cmsData.deletedSpecialEngagements, ['old-collective']);
   });
 
   it('includes static OpenGraph image meta tags in index.html and normalizes relative ogImage paths', () => {

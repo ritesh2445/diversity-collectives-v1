@@ -62,6 +62,7 @@ const ProgramDetail = lazyWithRetry(() => import('./pages/ProgramDetail'));
 const Community = lazyWithRetry(() => import('./pages/Community'));
 const Events = lazyWithRetry(() => import('./pages/Events'));
 const EventDetail = lazyWithRetry(() => import('./pages/EventDetail'));
+const SpecialEngagementDetail = lazyWithRetry(() => import('./pages/SpecialEngagementDetail'));
 
 // Training Catalog & Booking
 const Training = lazyWithRetry(() => import('./pages/Training'));
@@ -107,7 +108,14 @@ function AppLayout() {
   const [siteStatus, setSiteStatus] = useState(null);
 
   useEffect(() => {
-    return initLiveSiteSync({ onThemeApply: applySiteThemeToDOM, intervalMs: 3000 });
+    if (typeof window === 'undefined') return;
+    if (/(^|\.)aidswalkventura\.[a-z0-9.-]+$/i.test(window.location.hostname || '')) {
+      window.location.replace('https://diversitycollective.org/events/mini-aids-walk-ventura-2026');
+    }
+  }, []);
+
+  useEffect(() => {
+    return initLiveSiteSync({ onThemeApply: applySiteThemeToDOM, intervalMs: 15000 });
   }, []);
 
   // Guarantee all scroll locks are cleared upon route transitions
@@ -279,6 +287,7 @@ function AppLayout() {
               {/* Events */}
               <Route path="/events" element={<Events />} />
               <Route path="/events/:slug" element={<EventDetail />} />
+              <Route path="/special-engagements/:slug" element={<SpecialEngagementDetail />} />
 
               {/* Training Catalog & Booking */}
               <Route path="/training" element={<Training />} />

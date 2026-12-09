@@ -207,6 +207,19 @@ export default function Footer() {
                 >
                   YouTube <ArrowUpRight className="w-2.5 h-2.5 text-amber-400" />
                 </a>
+                {(orgInfoData.socials?.linkedin || orgInfo.socials?.linkedin) && (
+                  <>
+                    <span className="text-slate-500">·</span>
+                    <a 
+                      href={orgInfoData.socials?.linkedin || orgInfo.socials.linkedin} 
+                      target="_blank" 
+                      rel="noopener noreferrer" 
+                      className="text-xs text-white/90 hover:text-amber-300 transition-colors flex items-center gap-1"
+                    >
+                      LinkedIn <ArrowUpRight className="w-2.5 h-2.5 text-amber-400" />
+                    </a>
+                  </>
+                )}
               </div>
             </div>
           </div>

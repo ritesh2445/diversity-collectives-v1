@@ -117,9 +117,9 @@ export default function Gallery() {
         setShareToast('Link copied to clipboard!');
         setTimeout(() => setShareToast(''), 3500);
       }
-    } else if (platform === 'twitter') {
+    } else if (platform === 'linkedin') {
       if (await tryNativeImageFileShare({ title, text, url: shareUrl, imageUrl: photoImg })) return;
-      const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`;
+      const url = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
     } else if (platform === 'facebook') {
       if (await tryNativeImageFileShare({ title, text, url: shareUrl, imageUrl: photoImg })) return;
@@ -591,14 +591,14 @@ export default function Gallery() {
                         <span>Copy Link</span>
                       </button>
 
-                      {/* X / Twitter */}
+                      {/* LinkedIn */}
                       <button
                         type="button"
-                        onClick={() => handleSharePhoto(expandedPhoto, 'twitter')}
-                        className="py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
-                        title="Share on X (Twitter)"
+                        onClick={() => handleSharePhoto(expandedPhoto, 'linkedin')}
+                        className="py-1.5 px-2.5 rounded-lg bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
+                        title="Share on LinkedIn"
                       >
-                        <span>𝕏 Post</span>
+                        <span>LinkedIn</span>
                       </button>
 
                       {/* Facebook */}
@@ -852,11 +852,11 @@ export default function Gallery() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSharePhoto(activeLightboxPhoto, 'twitter')}
-                  className="py-1.5 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer transition-colors"
-                  title="Share on X"
+                  onClick={() => handleSharePhoto(activeLightboxPhoto, 'linkedin')}
+                  className="py-1.5 px-2.5 rounded-lg bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold cursor-pointer transition-colors"
+                  title="Share on LinkedIn"
                 >
-                  𝕏
+                  LinkedIn
                 </button>
                 <button
                   type="button"

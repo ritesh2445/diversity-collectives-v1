@@ -28,6 +28,49 @@ import {
   DEFAULT_FORM_SCHEMAS
 } from '../../services/siteFeaturesStore';
 import { getUpcomingHivClinicDates, getTodayIso } from '../../utils/calendarBooking.js';
+import { getStoredToken } from '../services/adminClient.js';
+
+const ADMIN_API_BASE = (
+  import.meta.env?.VITE_API_URL ||
+  import.meta.env?.VITE_API_BASE_URL ||
+  'https://dcvc-api.diversity-collective-vc.workers.dev/api'
+).replace(/\/+$/, '');
+
+function parseServerAppointmentRow(row) {
+  const msg = String(row?.message || '');
+  const subj = String(row?.subject || '');
+  const dateMatch =
+    msg.match(/(?:Date|Appointment Date):\s*(\d{4}-\d{2}-\d{2})/i) ||
+    subj.match(/(\d{4}-\d{2}-\d{2})/);
+  const slotMatch =
+    msg.match(/(?:Slot|Time Slot):\s*([^\n\r]+)/i) ||
+    subj.match(/\(([^)]+)\)/);
+  const serviceMatch = msg.match(/Service:\s*([^\n\r]+)/i);
+  const notesMatch = msg.match(/(?:Confidential Note or Accommodations|Notes):\s*([^\n\r]+)/i);
+
+  const rawStatus = String(row?.status || '').toLowerCase();
+  const normalizedStatus =
+    rawStatus === 'archived' || rawStatus === 'cancelled'
+      ? 'cancelled'
+      : rawStatus === 'completed' || rawStatus === 'replied'
+        ? 'completed'
+        : 'confirmed';
+
+  return {
+    id: row.id,
+    isServer: true,
+    date: dateMatch ? dateMatch[1].trim() : '',
+    slot: slotMatch ? slotMatch[1].trim() : '',
+    name: row.name || 'Confidential Client',
+    email: row.email || '',
+    phone: row.phone || '',
+    contact: row.email || row.phone || 'Confidential',
+    service: serviceMatch ? serviceMatch[1].trim() : 'Comprehensive STI and HIV Screenings',
+    notes: notesMatch ? notesMatch[1].trim() : msg,
+    status: normalizedStatus,
+    createdAt: row.created_at || row.createdAt || ''
+  };
+}
 
 const FORM_OPTIONS = [
   { id: 'hiv_screening', label: 'HIV Screening (Limited Slots)' },
@@ -69,11 +112,41 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
   const [hivExtraDateInput, setHivExtraDateInput] = useState('');
   const [hivBlockedDateInput, setHivBlockedDateInput] = useState('');
   const [expandedBookingId, setExpandedBookingId] = useState(null);
+  const [serverHivBookings, setServerHivBookings] = useState([]);
+  const [loadingServerHiv, setLoadingServerHiv] = useState(false);
   const upcomingHivDates = useMemo(
     () => getUpcomingHivClinicDates(6, features?.hivScreening?.allowedDates, features?.hivScreening?.blockedDates),
     [features?.hivScreening?.allowedDates, features?.hivScreening?.blockedDates]
   );
   const [hivPreviewDate, setHivPreviewDate] = useState(() => upcomingHivDates[0] || getTodayIso());
+
+  const fetchServerHivBookings = async () => {
+    setLoadingServerHiv(true);
+    try {
+      const token = getStoredToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(`${ADMIN_API_BASE}/admin/inquiries?type=appointment`, {
+        credentials: 'include',
+        headers
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.inquiries)) {
+          setServerHivBookings(data.inquiries.map(parseServerAppointmentRow));
+        }
+      }
+    } catch {
+      // Safe fallback to local bookings if offline
+    } finally {
+      setLoadingServerHiv(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab === 'hiv') {
+      fetchServerHivBookings();
+    }
+  }, [subTab]);
 
   useEffect(() => {
     return subscribeToSiteFeatures((next) => setFeatures(next));
@@ -291,16 +364,6 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
                   );
                 })}
               </select>
-              {DEFAULT_FORM_SCHEMAS[selectedFormId] && (
-                <button
-                  type="button"
-                  onClick={handleResetSelectedForm}
-                  className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
-                  title="Restore this form back to default live site fields"
-                >
-                  Reset Defaults
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1057,12 +1120,30 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
       {/* 3. HIV SCREENING SLOT QUOTAS & FULL ADMIN CONTROL */}
       {subTab === 'hiv' && (() => {
         const hivCfg = features.hivScreening || {};
-        const hivBookings = Array.isArray(hivCfg.bookings) ? hivCfg.bookings : [];
+        const localHivBookings = Array.isArray(hivCfg.bookings) ? hivCfg.bookings : [];
+        const serverKeys = new Set(
+          serverHivBookings.map((b) => `${b.date}|${b.slot}|${String(b.email || b.phone || b.name || '').toLowerCase()}`)
+        );
+        const hivBookings = [
+          ...serverHivBookings,
+          ...localHivBookings.filter(
+            (lb) =>
+              !serverHivBookings.some((sb) => sb.id === lb.id) &&
+              !serverKeys.has(`${lb.date}|${lb.slot}|${String(lb.email || lb.phone || lb.contact || lb.name || '').toLowerCase()}`)
+          )
+        ];
         const hivSlots = Array.isArray(hivCfg.slots) ? hivCfg.slots : [];
         const closedSlotsSet = new Set(Array.isArray(hivCfg.closedSlots) ? hivCfg.closedSlots : []);
         const isGloballyClosed = hivCfg.bookingStatus === 'closed';
         const allowedDates = Array.isArray(hivCfg.allowedDates) ? hivCfg.allowedDates : [];
         const blockedDates = Array.isArray(hivCfg.blockedDates) ? hivCfg.blockedDates : [];
+
+        const previewDbCounts = {};
+        for (const b of serverHivBookings) {
+          if (b.date === hivPreviewDate && b.slot && b.status !== 'cancelled') {
+            previewDbCounts[b.slot] = (previewDbCounts[b.slot] || 0) + 1;
+          }
+        }
 
         const bookingDates = Array.from(new Set(hivBookings.map((b) => b.date).filter(Boolean))).sort();
         const filteredHivBookings = hivBookings.filter((b) => {
@@ -1085,7 +1166,7 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
           return matchesDate && matchesSlot && matchesStatus && matchesSearch;
         });
 
-        const previewAvailability = getSlotAvailability('hiv', hivPreviewDate, features);
+        const previewAvailability = getSlotAvailability('hiv', hivPreviewDate, features, previewDbCounts);
 
         const handleExportHivCsv = () => {
           const rowsToExport = filteredHivBookings;
@@ -1518,6 +1599,15 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={fetchServerHivBookings}
+                    disabled={loadingServerHiv}
+                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <span>{loadingServerHiv ? 'Refreshing...' : 'Refresh Live Slots'}</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={handleExportHivCsv}
                     disabled={filteredHivBookings.length === 0}
                     className="px-3.5 py-2 rounded-xl bg-[#5A1E65] hover:bg-purple-900 disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -1642,8 +1732,21 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
 
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
                                 if (!window.confirm(`Release screening slot for ${b.name || 'Confidential Client'} on ${b.date} (${b.slot})?`)) return;
+                                if (b.isServer) {
+                                  try {
+                                    const token = getStoredToken();
+                                    await fetch(`${ADMIN_API_BASE}/admin/inquiries/appointment/${encodeURIComponent(b.id)}`, {
+                                      method: 'DELETE',
+                                      credentials: 'include',
+                                      headers: token ? { Authorization: `Bearer ${token}` } : {}
+                                    });
+                                    setServerHivBookings((prev) => prev.filter((x) => x.id !== b.id));
+                                  } catch {
+                                    // Continue local cleanup
+                                  }
+                                }
                                 updateFeatures((p) => ({
                                   ...p,
                                   hivScreening: {
@@ -1688,8 +1791,28 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
                               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">Appointment Status</span>
                               <select
                                 value={bStatus}
-                                onChange={(e) => {
+                                onChange={async (e) => {
                                   const nextStatus = e.target.value;
+                                  if (b.isServer) {
+                                    try {
+                                      const token = getStoredToken();
+                                      const apiStatus = nextStatus === 'cancelled' ? 'archived' : nextStatus === 'completed' ? 'replied' : 'read';
+                                      await fetch(`${ADMIN_API_BASE}/admin/inquiries/appointment/${encodeURIComponent(b.id)}`, {
+                                        method: 'PATCH',
+                                        credentials: 'include',
+                                        headers: {
+                                          'Content-Type': 'application/json',
+                                          ...(token ? { Authorization: `Bearer ${token}` } : {})
+                                        },
+                                        body: JSON.stringify({ status: apiStatus })
+                                      });
+                                      setServerHivBookings((prev) =>
+                                        prev.map((x) => (x.id === b.id ? { ...x, status: nextStatus } : x))
+                                      );
+                                    } catch {
+                                      // Continue local update
+                                    }
+                                  }
                                   updateFeatures((p) => ({
                                     ...p,
                                     hivScreening: {

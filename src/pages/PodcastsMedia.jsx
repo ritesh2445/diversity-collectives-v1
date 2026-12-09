@@ -141,7 +141,12 @@ export default function PodcastsMedia() {
 
       // 2. Submit to backend API if available
       try {
-        await fetch('/api/media/suggestions', {
+        const apiBase = (
+          import.meta.env?.VITE_API_URL ||
+          import.meta.env?.VITE_API_BASE_URL ||
+          'https://dcvc-api.diversity-collective-vc.workers.dev/api'
+        ).replace(/\/+$/, '');
+        await fetch(`${apiBase}/media/suggestions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(suggestForm)

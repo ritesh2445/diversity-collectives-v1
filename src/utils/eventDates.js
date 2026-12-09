@@ -395,3 +395,62 @@ export function filterPastEvents(events, referenceDate = new Date()) {
     });
 }
 
+const HOLIDAY_PATTERN = /\b(holiday|holidays|center closure|office closed|closed for|thanksgiving|christmas|juneteenth|memorial day|labor day|independence day|new year|mlk|presidents['’]? day|veterans day)\b/i;
+const SPECIAL_ENGAGEMENT_PATTERN = /\b(special engagement|hosted collective|hosted partner|amplify arts|after hours)\b/i;
+
+export const CALENDAR_LISTING_META = {
+  event: {
+    type: 'event',
+    label: 'Calendar Event',
+    dotClass: 'bg-rose-500',
+    selectedDotClass: 'bg-amber-300',
+    badgeClass: 'bg-purple-100 text-[#5A1E65] border-purple-200',
+    cardClass: 'bg-purple-50/60 hover:bg-purple-100/80 border-purple-200/70 hover:border-[#5A1E65]'
+  },
+  special_engagement: {
+    type: 'special_engagement',
+    label: 'Special Engagement',
+    dotClass: 'bg-indigo-600',
+    selectedDotClass: 'bg-sky-300',
+    badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+    cardClass: 'bg-indigo-50/70 hover:bg-indigo-100/80 border-indigo-200/80 hover:border-indigo-500'
+  },
+  holiday: {
+    type: 'holiday',
+    label: 'Holiday / Closure',
+    dotClass: 'bg-amber-500',
+    selectedDotClass: 'bg-amber-200',
+    badgeClass: 'bg-amber-100 text-amber-950 border-amber-300',
+    cardClass: 'bg-amber-50/70 hover:bg-amber-100/80 border-amber-200/80 hover:border-amber-500'
+  }
+};
+
+/**
+ * Classifies a calendar entry as 'holiday', 'special_engagement', or 'event'
+ * so the calendar distinguishes holidays/closures, special engagements, and standard events.
+ */
+export function classifyCalendarListing(evt) {
+  if (!evt || typeof evt !== 'object') return CALENDAR_LISTING_META.event;
+
+  const explicit = String(evt.listingType || evt.calendarType || '').trim().toLowerCase();
+  if (explicit === 'holiday' || explicit === 'closure' || evt.isHoliday === true) {
+    return CALENDAR_LISTING_META.holiday;
+  }
+  if (explicit === 'special_engagement' || explicit === 'special-engagement' || evt.isSpecialEngagement === true) {
+    return CALENDAR_LISTING_META.special_engagement;
+  }
+  if (explicit === 'event' || explicit === 'calendar_event') {
+    return CALENDAR_LISTING_META.event;
+  }
+
+  const combinedText = `${evt.category || ''} ${evt.title || ''} ${evt.cancellationNotice || ''}`;
+  if (evt.isCancelled || HOLIDAY_PATTERN.test(combinedText)) {
+    return CALENDAR_LISTING_META.holiday;
+  }
+  if (SPECIAL_ENGAGEMENT_PATTERN.test(combinedText)) {
+    return CALENDAR_LISTING_META.special_engagement;
+  }
+  return CALENDAR_LISTING_META.event;
+}
+
+

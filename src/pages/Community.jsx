@@ -270,7 +270,7 @@ export default function Community() {
                   {/* Title & Tagline */}
                   <div>
                     <span className="text-[11px] font-black uppercase tracking-wider block mb-1 text-[#5A1E65]">
-                      AFFIRMING COMMUNITY CIRCLE
+                      AFFIRMING COMMUNITY GROUP
                     </span>
                     <h2 className="font-display text-2xl sm:text-3xl font-black text-slate-900 group-hover:text-[#5A1E65] transition-colors tracking-tight leading-tight line-clamp-2">
                       {group.name}
@@ -340,7 +340,7 @@ export default function Community() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {group.externalLink && (
+                      {group.externalLink && group.externalLink.trim() && group.showExternalLink !== false && (
                         <a
                           href={group.externalLink}
                           target="_blank"
@@ -349,17 +349,19 @@ export default function Community() {
                           title="Visit external group page"
                         >
                           <ExternalLink className="w-3.5 h-3.5 text-[#5A1E65]" />
-                          <span className="hidden sm:inline">Info</span>
+                          <span className="hidden sm:inline">{group.externalLinkLabel?.trim() || 'Info'}</span>
                         </a>
                       )}
-                      <a
-                        href={`mailto:${group.contact || 'info@diversitycollective.org'}?subject=Inquiry%20Regarding%20${encodeURIComponent(group.name)}`}
-                        className="py-2.5 px-3.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                        title="Direct contact with facilitators"
-                      >
-                        <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
-                        <span className="hidden sm:inline">Contact</span>
-                      </a>
+                      {group.contact && group.contact.trim() && group.contact.trim().toLowerCase() !== 'info@diversitycollective.org' && (
+                        <a
+                          href={`mailto:${group.contact}?subject=Inquiry%20Regarding%20${encodeURIComponent(group.name)}`}
+                          className="py-2.5 px-3.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                          title={`Email ${group.contact}`}
+                        >
+                          <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
+                          <span className="hidden sm:inline">Contact</span>
+                        </a>
+                      )}
                     </div>
                   </div>
 
@@ -507,11 +509,6 @@ export default function Community() {
                       <span className="font-bold text-slate-900">Meeting Location:</span>
                       <span className="font-semibold text-slate-700">{activeGroupModal.location}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-[#5A1E65] flex-shrink-0" />
-                      <span className="font-bold text-slate-900">Facilitated By:</span>
-                      <span className="font-semibold text-slate-700">{activeGroupModal.facilitator || 'DCVC Staff & Mentors'}</span>
-                    </div>
                   </div>
 
                   {activeGroupModal.guidelines && (
@@ -626,13 +623,15 @@ export default function Community() {
                 Open Drop-in Circle · No registration or RSVP required
               </span>
 
-              <a
-                href={`mailto:${activeGroupModal.contact}?subject=Inquiry%20Regarding%20${encodeURIComponent(activeGroupModal.name)}`}
-                className="btn-secondary py-2.5 px-4 text-xs font-bold inline-flex items-center gap-1.5 bg-white"
-              >
-                <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
-                <span>Email Facilitator</span>
-              </a>
+              {activeGroupModal.contact && activeGroupModal.contact.trim() && activeGroupModal.contact.trim().toLowerCase() !== 'info@diversitycollective.org' && (
+                <a
+                  href={`mailto:${activeGroupModal.contact}?subject=Inquiry%20Regarding%20${encodeURIComponent(activeGroupModal.name)}`}
+                  className="btn-secondary py-2.5 px-4 text-xs font-bold inline-flex items-center gap-1.5 bg-white"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
+                  <span>Email Facilitator</span>
+                </a>
+              )}
             </div>
 
           </div>

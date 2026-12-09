@@ -81,8 +81,8 @@ export const DEFAULT_PAGE_BLOCKS = [
       secondaryCtaText: 'Visit Center',
       secondaryCtaUrl: '/contact',
       emailAddress: 'info@diversitycollective.org',
-      photoUrl: '/images/volunteers.jpg',
-      spotlightImage: '/images/community-gathering.jpg',
+      photoUrl: '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp',
+      spotlightImage: '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp',
       locationBadge: '2471 Portola Road, Suite 100, Ventura',
       cardTitle: 'Community Resource Center',
       cardSubtitle: 'Physical safe harbor & clinical navigation'
@@ -273,7 +273,8 @@ export const DEFAULT_PAGE_BLOCKS = [
       headlineAccent: 'because of you."',
       description: 'Diversity Collective of Ventura County is solely dedicated to advocating for and caring for our local LGBTQ+ community. Your generosity ensures our doors remain open, safe, and free for all.',
       primaryCtaText: 'Make a Community Gift Online',
-      secondaryCtaText: 'Explore Volunteer Roles'
+      secondaryCtaText: 'Explore Volunteer Roles',
+      showSecondaryCta: true
     }
   }
 ];

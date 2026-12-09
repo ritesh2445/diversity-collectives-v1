@@ -1511,7 +1511,7 @@ export class LunaLearningEngine {
           `• **Schedule:** ${entity.schedule}\n` +
           `• **Location:** ${entity.location}\n` +
           (entity.features?.length ? `• **Highlights:** ${entity.features.join(', ')}\n\n` : '\n\n') +
-          `Learn more at [Community Events](/events).`,
+          `Learn more at [${entity.title}](${entity.url || `/special-engagements/${entity.slug || entity.id || 'amplify-arts'}`}).`,
         citations,
         mode: "client-unlimited"
       };

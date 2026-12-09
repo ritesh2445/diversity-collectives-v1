@@ -6,10 +6,11 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
-  Lock
+  Lock,
+  XCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { submitInquiry, fetchAppointmentAvailability } from '../services/api';
+import { submitInquiry, fetchAppointmentAvailability, cancelAppointment } from '../services/api';
 import TurnstileWidget from './TurnstileWidget';
 import DynamicSchemaFields from './DynamicSchemaFields';
 import {
@@ -43,6 +44,38 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
   const [turnstileToken, setTurnstileToken] = useState('');
   const [status, setStatus] = useState('idle');
   const [statusMsg, setStatusMsg] = useState('');
+  const [lastBookedInfo, setLastBookedInfo] = useState(null);
+
+  // Self-service cancellation state
+  const [panelMode, setPanelMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('cancel') || window.location.hash === '#cancel') return 'cancel';
+    }
+    return 'book';
+  });
+  const [cancelEmail, setCancelEmail] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('email') || '';
+    }
+    return '';
+  });
+  const [cancelReference, setCancelReference] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('cancel') || '';
+    }
+    return '';
+  });
+  const [cancelDate, setCancelDate] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('date') || '';
+    }
+    return '';
+  });
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelTurnstileToken, setCancelTurnstileToken] = useState('');
+  const [cancelStatus, setCancelStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'error'
+  const [cancelMsg, setCancelMsg] = useState('');
 
   const refreshAvailability = useCallback(async (dateToCheck, { silent = false } = {}) => {
     if (!dateToCheck) return;
@@ -204,6 +237,12 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
         notes: fieldValues.notes || ''
       });
       await refreshAvailability(selectedDate);
+      setLastBookedInfo({
+        reference: res.data?.reference || '',
+        email: emailVal,
+        date: selectedDate,
+        slot: selectedSlot
+      });
       setStatus('success');
       setStatusMsg(`Your confidential Comprehensive STI and HIV Screenings appointment for ${selectedDate} (${selectedSlot}) is confirmed.`);
       setSelectedSlot('');
@@ -215,7 +254,32 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
         setSelectedSlot('');
       }
       setStatus('error');
-      setStatusMsg(res.error || `Unable to confirm this appointment online. Please select another available time or call (805) 644-5428.`);
+      setStatusMsg(res.error || 'Unable to confirm this appointment online. Please select another available time.');
+    }
+  };
+
+  const handleCancelSubmit = async (e) => {
+    e.preventDefault();
+    setCancelStatus('loading');
+    setCancelMsg('');
+
+    const res = await cancelAppointment({
+      email: cancelEmail,
+      reference: cancelReference,
+      date: cancelDate,
+      reason: cancelReason,
+      turnstileToken: cancelTurnstileToken
+    });
+
+    if (res.success) {
+      setCancelStatus('success');
+      setCancelMsg(res.message || 'Your testing appointment has been cancelled and the time slot has been released.');
+      setCancelReason('');
+      setLastBookedInfo(null);
+      await refreshAvailability(res.date || cancelDate || selectedDate);
+    } else {
+      setCancelStatus('error');
+      setCancelMsg(res.error || 'Unable to cancel appointment. Please check your email and confirmation ID or date.');
     }
   };
 
@@ -242,8 +306,168 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
         </span>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center p-1 rounded-2xl bg-slate-100 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setPanelMode('book')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              panelMode === 'book'
+                ? 'bg-[#5A1E65] text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Book Screening Slot
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPanelMode('cancel');
+              setCancelStatus('idle');
+              setCancelMsg('');
+            }}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+              panelMode === 'cancel'
+                ? 'bg-rose-700 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <XCircle className="w-3.5 h-3.5" />
+            <span>Cancel Appointment</span>
+          </button>
+        </div>
+        <span className="text-[11px] text-slate-500 font-semibold">
+          Self-service booking &amp; cancellation — no need to contact staff
+        </span>
+      </div>
+
       <div className={`${compact ? 'p-5 sm:p-8' : 'p-6 sm:p-10'} rounded-3xl bg-white border-2 border-slate-200 shadow-xl`}>
-        {isBookingClosed ? (
+        {panelMode === 'cancel' ? (
+          <div id="cancel" className="space-y-6">
+            <div className="space-y-1.5 pb-4 border-b border-slate-100">
+              <span className="text-[11px] font-black uppercase tracking-wider text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200 inline-block">
+                Self-Service Cancellation
+              </span>
+              <h3 className="font-display text-2xl font-black text-slate-950 pt-1">
+                Cancel Your Testing Appointment
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                Enter the email address you used when booking along with your Confirmation ID (from your confirmation email) or your appointment date. Your slot will be released immediately without needing to contact DCVC staff.
+              </p>
+            </div>
+
+            {cancelStatus === 'success' ? (
+              <div role="status" aria-live="polite" className="p-6 rounded-2xl bg-emerald-50 border-2 border-emerald-200 space-y-4">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h4 className="font-display text-lg font-black text-emerald-950">Appointment Cancelled</h4>
+                    <p className="text-xs sm:text-sm text-emerald-900 font-medium">{cancelMsg}</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPanelMode('book');
+                      setCancelStatus('idle');
+                      setCancelMsg('');
+                    }}
+                    className="btn-primary py-2.5 px-5 text-xs font-bold cursor-pointer"
+                  >
+                    Book a Different Slot
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleCancelSubmit} className="space-y-4">
+                {cancelStatus === 'error' && cancelMsg && (
+                  <div role="alert" aria-live="assertive" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{cancelMsg}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="cancel-appt-email" className="block text-xs font-bold text-slate-900 mb-1.5">
+                    Email Address Used for Booking *
+                  </label>
+                  <input
+                    id="cancel-appt-email"
+                    type="email"
+                    required
+                    value={cancelEmail}
+                    onChange={(e) => setCancelEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 bg-white focus:ring-2 focus:ring-purple-600 outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="cancel-appt-ref" className="block text-xs font-bold text-slate-900 mb-1.5">
+                      Confirmation ID (from email)
+                    </label>
+                    <input
+                      id="cancel-appt-ref"
+                      type="text"
+                      value={cancelReference}
+                      onChange={(e) => setCancelReference(e.target.value)}
+                      placeholder="e.g. 550e8400-e29b-41d4..."
+                      className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 bg-white focus:ring-2 focus:ring-purple-600 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cancel-appt-date" className="block text-xs font-bold text-slate-900 mb-1.5">
+                      Or Appointment Date
+                    </label>
+                    <input
+                      id="cancel-appt-date"
+                      type="date"
+                      value={cancelDate}
+                      onChange={(e) => setCancelDate(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 bg-white focus:ring-2 focus:ring-purple-600 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="cancel-appt-reason" className="block text-xs font-bold text-slate-900 mb-1.5">
+                    Optional Note (Optional)
+                  </label>
+                  <input
+                    id="cancel-appt-reason"
+                    type="text"
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder="Optional reason or rescheduling note"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 bg-white focus:ring-2 focus:ring-purple-600 outline-none"
+                  />
+                </div>
+
+                <TurnstileWidget onVerify={setCancelTurnstileToken} />
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPanelMode('book')}
+                    className="btn-secondary py-2.5 px-5 text-xs font-bold cursor-pointer"
+                  >
+                    Back to Booking
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={cancelStatus === 'loading'}
+                    className="py-3 px-6 rounded-full bg-rose-700 hover:bg-rose-800 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <XCircle className="w-4 h-4" />
+                    <span>{cancelStatus === 'loading' ? 'Cancelling...' : 'Confirm Appointment Cancellation'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        ) : isBookingClosed ? (
           <div className="text-center py-10 space-y-4">
             <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto shadow-inner">
               <Lock className="w-8 h-8" />
@@ -258,29 +482,6 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
               <Link to="/programs" className="btn-primary py-2.5 px-6 text-xs font-bold inline-flex items-center gap-2">
                 Explore Other Programs
               </Link>
-            </div>
-          </div>
-        ) : status === 'success' ? (
-          <div className="text-center py-8 space-y-4">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-            <h3 className="font-display text-2xl font-black text-slate-900">Appointment Confirmed!</h3>
-            <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">{statusMsg}</p>
-            <div className="pt-4 flex flex-wrap justify-center gap-3">
-              <Link to="/programs" className="btn-primary py-2.5 px-6 text-xs font-bold">
-                Explore Free Programs
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  setStatus('idle');
-                  setStatusMsg('');
-                }}
-                className="py-2.5 px-5 rounded-full border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                Book Another Slot
-              </button>
             </div>
           </div>
         ) : (
@@ -347,9 +548,13 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
             <DynamicSchemaFields
               formId="hiv_screening"
               fields={activeFields.map((field) => {
-                if ((field.type === 'select' || field.type === 'checkbox_group') && (!Array.isArray(field.options) || field.options.length === 0)) {
+                if (field.id === 'voicemailConsent' || field.id === 'smsConsent' || field.id === 'emailConsent') {
+                  return { ...field, type: 'radio', required: true, options: ['Yes', 'No'] };
+                }
+                if ((field.type === 'select' || field.type === 'checkbox_group' || field.type === 'radio') && (!Array.isArray(field.options) || field.options.length === 0)) {
                   const fb = DEFAULT_FORM_SCHEMAS.hiv_screening?.fields?.find((f) => f.id === field.id);
-                  return { ...field, options: fb?.options || [] };
+                  const defaultFallback = field.type === 'radio' ? ['Yes', 'No'] : [];
+                  return { ...field, options: (Array.isArray(fb?.options) && fb.options.length > 0) ? fb.options : defaultFallback };
                 }
                 return field;
               })}
@@ -371,6 +576,73 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
             </label>
 
             <TurnstileWidget onVerify={setTurnstileToken} />
+
+            {/* Inline Error Message near Submit Button so validation/API errors are always visible */}
+            {status === 'error' && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{statusMsg}</span>
+              </div>
+            )}
+
+            {/* Inline Success Message near Submit Button (prevents scroll jump) */}
+            {status === 'success' && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="p-5 sm:p-6 rounded-2xl bg-emerald-50 border-2 border-emerald-300 space-y-3 shadow-sm"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="font-display text-lg font-black text-emerald-950">Appointment Confirmed!</h3>
+                    <p className="text-xs sm:text-sm text-emerald-900 font-medium leading-relaxed">{statusMsg}</p>
+                    {lastBookedInfo?.reference && (
+                      <p className="text-[11px] text-emerald-800 font-bold">
+                        Confirmation ID: <code className="bg-white/80 px-1.5 py-0.5 rounded border border-emerald-200">{lastBookedInfo.reference}</code>
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link to="/programs" className="btn-primary py-2 px-5 text-xs font-bold">
+                    Explore Free Programs
+                  </Link>
+                  {lastBookedInfo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCancelEmail(lastBookedInfo.email || '');
+                        setCancelReference(lastBookedInfo.reference || '');
+                        setCancelDate(lastBookedInfo.date || '');
+                        setCancelStatus('idle');
+                        setCancelMsg('');
+                        setPanelMode('cancel');
+                      }}
+                      className="py-2 px-4 rounded-full border border-rose-300 bg-white text-xs font-bold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                    >
+                      Cancel This Appointment
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus('idle');
+                      setStatusMsg('');
+                    }}
+                    className="py-2 px-4 rounded-full border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Book Another Slot
+                  </button>
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"

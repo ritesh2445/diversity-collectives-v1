@@ -451,11 +451,15 @@ export default function HeroShowcase({
   const mobilePillText = truncateByChars(`${statusHeadline} • 1–5 PM`, mobileMaxChars);
   const desktopFullText = `${statusHeadline} • ${statusSchedule} • ${statusTag}`;
   const desktopTruncated = truncateByChars(desktopFullText, desktopMaxChars);
-  const helplineText = liveOrg?.phone
-    ? `Helpline: ${liveOrg.phone} · ${liveOrg?.emergencyCrisisNotice ? (liveOrg.emergencyCrisisNotice.includes('988') ? '24/7 Crisis: Dial 988' : liveOrg.emergencyCrisisNotice) : '24/7 Crisis: Dial 988'}`
-    : (merged.helplineText || 'Helpline: (805) 644-5428 · 24/7 Crisis: Dial 988');
-  const auroraPhoto = merged.photoUrl || '/images/volunteers.jpg';
-  const spotlightPhoto = merged.spotlightImage || merged.photoUrl || '/images/community-gathering.jpg';
+  const hasCustomHelpline =
+    Boolean(merged.helplineText) && merged.helplineText !== DEFAULT_HERO_PROPS.helplineText;
+  const helplineText = hasCustomHelpline
+    ? merged.helplineText
+    : liveOrg?.phone
+      ? `Helpline: ${liveOrg.phone} · ${liveOrg?.emergencyCrisisNotice ? (liveOrg.emergencyCrisisNotice.includes('988') ? '24/7 Crisis: Dial 988' : liveOrg.emergencyCrisisNotice) : '24/7 Crisis: Dial 988'}`
+      : (merged.helplineText || 'Helpline: (805) 644-5428 · 24/7 Crisis: Dial 988');
+  const auroraPhoto = merged.photoUrl || '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp';
+  const spotlightPhoto = merged.spotlightImage || merged.photoUrl || '/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp';
   const primaryLink = merged.primaryCtaUrl || merged.primaryCtaLink || '/programs';
   const secondaryLink = merged.secondaryCtaUrl || merged.secondaryCtaLink || '/contact';
   const emailAddr = liveOrg?.email || merged.emailAddress || 'info@diversitycollective.org';
@@ -735,7 +739,7 @@ export default function HeroShowcase({
                 </div>
                 {renderAuroraHeadline({ compactSize: compact })}
                 <p className="text-[15.5px] sm:text-[17px] md:text-[1.16rem] text-slate-900 leading-[1.68] font-semibold tracking-[-0.01em] max-w-full sm:max-w-xl pt-1 antialiased break-words">
-                  {renderHighlightedHeroSubtext(merged.subtitle || merged.description)}
+                  {renderHighlightedHeroSubtext(merged.description || merged.subtitle)}
                 </p>
               </div>
               {renderStandardCtas({ horizontal: false })}
@@ -771,7 +775,7 @@ export default function HeroShowcase({
                 </span>
                 {renderAuroraHeadline({ compactSize: compact })}
                 <p className="text-[15.5px] sm:text-[17px] md:text-[1.15rem] text-slate-900 leading-[1.68] font-semibold tracking-[-0.01em] max-w-xl pt-1 antialiased">
-                  {renderHighlightedHeroSubtext(merged.subtitle || merged.description)}
+                  {renderHighlightedHeroSubtext(merged.description || merged.subtitle)}
                 </p>
               </div>
 
@@ -892,7 +896,7 @@ export default function HeroShowcase({
                 </span>
                 {renderAuroraHeadline({ compactSize: compact })}
                 <p className="text-base text-slate-700 font-semibold max-w-2xl">
-                  {renderHighlightedHeroSubtext(merged.subtitle || merged.description)}
+                  {renderHighlightedHeroSubtext(merged.description || merged.subtitle)}
                 </p>
                 {renderStandardCtas({ horizontal: true })}
               </div>
@@ -931,7 +935,7 @@ export default function HeroShowcase({
                 </span>
                 {renderAuroraHeadline({ compactSize: true })}
                 <p className="text-sm sm:text-base text-slate-700 font-medium">
-                  {renderHighlightedHeroSubtext(merged.subtitle || merged.description)}
+                  {renderHighlightedHeroSubtext(merged.description || merged.subtitle)}
                 </p>
               </div>
               {renderStandardCtas({ horizontal: true })}
@@ -970,7 +974,7 @@ export default function HeroShowcase({
               </span>
               {renderAuroraHeadline({ compactSize: compact })}
               <p className="text-base text-slate-700 font-semibold">
-                {renderHighlightedHeroSubtext(merged.subtitle || merged.description)}
+                {renderHighlightedHeroSubtext(merged.description || merged.subtitle)}
               </p>
               <div className="flex justify-center">
                 {renderStandardCtas({ horizontal: true })}
@@ -1005,7 +1009,7 @@ export default function HeroShowcase({
                 </span>
                 {renderAuroraHeadline({ compactSize: compact })}
                 <p className="text-base text-slate-800 font-medium border-l-4 border-[#5A1E65] pl-4">
-                  {renderHighlightedHeroSubtext(merged.subtitle || merged.description)}
+                  {renderHighlightedHeroSubtext(merged.description || merged.subtitle)}
                 </p>
               </div>
               {renderStandardCtas({ horizontal: true })}
@@ -1033,7 +1037,7 @@ export default function HeroShowcase({
               </span>
               {renderAuroraHeadline({ compactSize: compact, darkMode: true })}
               <p className="text-base text-purple-100 font-medium max-w-xl leading-relaxed">
-                {renderHighlightedHeroSubtext(merged.subtitle || merged.description, { dark: true })}
+                {renderHighlightedHeroSubtext(merged.description || merged.subtitle, { dark: true })}
               </p>
               {renderStandardCtas({ horizontal: true, darkMode: true })}
             </div>
@@ -1065,7 +1069,7 @@ export default function HeroShowcase({
               <div className={`${isMobile ? 'w-full' : 'lg:col-span-6'} space-y-4`}>
                 {renderAuroraHeadline({ compactSize: compact })}
                 <p className="font-serif text-lg text-slate-800 leading-relaxed">
-                  {renderHighlightedHeroSubtext(merged.subtitle || merged.description)}
+                  {renderHighlightedHeroSubtext(merged.description || merged.subtitle)}
                 </p>
                 {renderStandardCtas({ horizontal: true })}
               </div>
@@ -1089,7 +1093,7 @@ export default function HeroShowcase({
               </span>
               {renderAuroraHeadline({ compactSize: compact })}
               <p className="text-base text-slate-800 font-semibold">
-                {renderHighlightedHeroSubtext(merged.subtitle || merged.description)}
+                {renderHighlightedHeroSubtext(merged.description || merged.subtitle)}
               </p>
               {renderStandardCtas({ horizontal: true })}
             </div>
@@ -1126,7 +1130,7 @@ export default function HeroShowcase({
               </span>
               {renderAuroraHeadline({ compactSize: compact, darkMode: true })}
               <p className="text-base text-slate-300 leading-relaxed max-w-xl">
-                {renderHighlightedHeroSubtext(merged.subtitle || merged.description, { dark: true })}
+                {renderHighlightedHeroSubtext(merged.description || merged.subtitle, { dark: true })}
               </p>
               {renderStandardCtas({ horizontal: true, darkMode: true })}
             </div>

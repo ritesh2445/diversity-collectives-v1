@@ -8,9 +8,14 @@
  */
 
 const WORKER_SITE_STATE_URL = 'https://dcvc-api.diversity-collective-vc.workers.dev/api/site-state';
+const AIDS_WALK_REDIRECT_URL = 'https://diversitycollective.org/events/mini-aids-walk-ventura-2026';
 const DEFAULT_TITLE = 'Diversity Collective Ventura County | You Are Welcome Here';
 const DEFAULT_DESC = 'Diversity Collective Ventura County is a 501(c)(3) nonprofit providing advocacy, visibility, safety, and wellness for the LGBTQ+ community throughout Ventura County.';
-const DEFAULT_IMAGE_PATH = '/images/hero-community.jpg';
+const DEFAULT_IMAGE_PATH = '/images/logo-square.png';
+
+function isAidsWalkVenturaHost(hostname = '') {
+  return /(^|\.)aidswalkventura\.[a-z0-9.-]+$/i.test(String(hostname || '').trim());
+}
 
 function toFacebookSafeImageUrl(absUrl) {
   if (!absUrl) return absUrl;
@@ -170,7 +175,7 @@ function resolveRouteMeta(url, cmsData) {
 
 export async function onRequest(context) {
   const { request } = context;
-  if (request.method !== 'GET') return context.next();
+  if (request.method !== 'GET' && request.method !== 'HEAD') return context.next();
 
   const url = new URL(request.url);
   const path = url.pathname;
@@ -182,6 +187,12 @@ export async function onRequest(context) {
   ) {
     return context.next();
   }
+
+  if (isAidsWalkVenturaHost(url.hostname)) {
+    return Response.redirect(AIDS_WALK_REDIRECT_URL, 302);
+  }
+
+  if (request.method !== 'GET') return context.next();
 
   const isDynamicShareRoute =
     path.startsWith('/events/') ||

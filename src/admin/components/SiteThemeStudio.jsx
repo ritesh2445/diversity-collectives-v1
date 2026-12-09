@@ -142,21 +142,12 @@ export default function SiteThemeStudio({ onThemeSaved }) {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={handleReset}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Reset to default colors & fonts"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Defaults</span>
-          </button>
-
-          <button
-            type="button"
             onClick={handleSave}
-            className="px-5 py-2.5 rounded-xl bg-[#5A1E65] hover:bg-purple-900 text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer"
+            disabled={publishing}
+            className="px-5 py-2.5 rounded-xl bg-[#5A1E65] hover:bg-purple-900 text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            <span>Apply & Publish to Live Site</span>
+            <span>{publishing ? 'Publishing...' : 'Apply & Publish to Live Site'}</span>
           </button>
         </div>
       </div>
@@ -643,10 +634,11 @@ export default function SiteThemeStudio({ onThemeSaved }) {
             <button
               type="button"
               onClick={handleSave}
-              className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#5A1E65] to-purple-800 hover:from-purple-900 hover:to-purple-950 text-white font-extrabold text-xs shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+              disabled={publishing}
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#5A1E65] to-purple-800 hover:from-purple-900 hover:to-purple-950 text-white font-extrabold text-xs shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              <span>Save & Publish All Design Changes</span>
+              <span>{publishing ? 'Publishing...' : 'Save & Publish All Design Changes'}</span>
             </button>
           </div>
 

@@ -113,13 +113,17 @@ export default function Sponsorships() {
     });
   }, []);
 
-  const resolveDocUrl = (url) => {
+  const resolveDocUrl = (url, { download = false } = {}) => {
     if (!url) return '#';
+    let resolved = url;
     if (url.startsWith('/api/')) {
       const workerBase = getFallbackApiBase().replace(/\/api\/?$/, '');
-      return `${workerBase}${url}`;
+      resolved = `${workerBase}${url}`;
     }
-    return url;
+    if (download && resolved.includes('/api/documents/download/')) {
+      resolved += resolved.includes('?') ? '&download=1' : '?download=1';
+    }
+    return resolved;
   };
 
   // Category counts based on published documents
@@ -633,7 +637,7 @@ export default function Sponsorships() {
 
                       {/* Download Action */}
                       <a
-                        href={resolveDocUrl(doc.fileUrl)}
+                        href={resolveDocUrl(doc.fileUrl, { download: true })}
                         download={doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`}
                         className="py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 bg-[#5A1E65] text-white hover:bg-purple-900 shadow-sm transition-colors"
                         title={`Download ${doc.title}`}

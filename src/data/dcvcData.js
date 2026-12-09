@@ -140,14 +140,14 @@ export const programsList = [
     schedule: "Free Screenings: 1st Monday of every month, 3:00 PM – 7:00 PM (Appointments preferred · Some walk-ins available)",
     location: "Diversity Collective Community Resource Center, 2471 Portola Rd, Suite 100, Ventura",
     summary: "Free confidential HIV & STI testing (syphilis, chlamydia, gonorrhea) with certified counselors, PrEP/PEP navigation, free safer sex kits, and MPOX vaccination coordination.",
-    description: "Diversity SHINES is our Sexual Health Information Network and Educational Support program, providing free sexual health and wellbeing services with a whole-person, status-neutral approach. A status neutral approach to care means that regardless of STI status, people have access and support to stay healthy. We offer FREE confidential HIV and STI screenings every 1st Monday of the month from 3:00 PM – 7:00 PM performed by certified HIV counselors. Our STI screenings include syphilis, chlamydia, and gonorrhea. Appointments preferred; some walk-in appointments are available.",
+    description: "Diversity SHINES is our Sexual Health Information Network and Educational Support program, providing free sexual health and wellbeing services with a whole-person, status-neutral approach. A status neutral approach to care means that regardless of STI status, people have access and support to stay healthy. We offer FREE confidential HIV and STI screenings every 1st Monday of the month from 3:00 PM – 7:00 PM performed by certified HIV counselors. Our STI screenings include syphilis, chlamydia, and gonorrhea. Appointments preferred; some walk-in appointments are available. Services are offered in English only.",
     amenities: [
       "Free confidential HIV screenings performed by certified HIV counselors",
       "Confidential STI screenings: syphilis, chlamydia, and gonorrhea",
       "PrEP (Pre-Exposure Prophylaxis) & PEP (Post-Exposure) navigation & linkage",
       "Free 'SHINE With Me' safer sex kits (pick up at the CRC or mailed to your door)",
       "Free MPOX (Jynneos) vaccine coordination with Ventura County Public Health",
-      "Bilingual English/Spanish certified counselors & confidential results"
+      "Certified counselors & confidential results (services offered in English only)"
     ],
     contactEmail: "shines@diversitycollective.org",
     contactPhone: "(805) 644-5428",
@@ -197,7 +197,7 @@ export const programsList = [
       "Free drop-in meeting with no dues or fees required",
       "Literature and recovery chips available"
     ],
-    contactEmail: "info@diversitycollective.org",
+    contactEmail: "",
     contactPhone: "(805) 644-5428",
     ctaText: "Explore Meeting Details",
     ctaLink: "/programs/narcotics-anonymous"
@@ -221,7 +221,7 @@ export const programsList = [
       "Leadership roles and Toastmasters pathways curriculum",
       "Hybrid and in-person meeting options"
     ],
-    contactEmail: "info@diversitycollective.org",
+    contactEmail: "",
     contactPhone: "(805) 644-5428",
     ctaText: "Explore Toastmasters",
     ctaLink: "/programs/diversity-toastmasters"
@@ -245,7 +245,7 @@ export const programsList = [
       "Safe, welcoming discussions for newly out individuals and loved ones",
       "Advocacy for inclusive policies across Ventura County"
     ],
-    contactEmail: "info@diversitycollective.org",
+    contactEmail: "",
     contactPhone: "(805) 644-5428",
     ctaText: "Explore PFLAG Ventura",
     ctaLink: "/programs/pflag-ventura"
@@ -269,7 +269,7 @@ export const programsList = [
       "Guest workshops on financial literacy and life skills",
       "Facilitated by DCVC adult programs volunteers"
     ],
-    contactEmail: "info@diversitycollective.org",
+    contactEmail: "",
     contactPhone: "(805) 644-5428",
     ctaText: "Explore Queer Adulting",
     ctaLink: "/programs/queer-adulting"
@@ -293,7 +293,7 @@ export const programsList = [
       "Warm tea, refreshments, and joyful fellowship",
       "Connection to senior healthcare and community resources"
     ],
-    contactEmail: "info@diversitycollective.org",
+    contactEmail: "",
     contactPhone: "(805) 644-5428",
     ctaText: "Explore Silver Collective",
     ctaLink: "/programs/silver-collective"
@@ -354,7 +354,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Adult Peer Support",
     description: "An all-inclusive LGBTQAI+ meeting for adults 18+ to socialize, discuss career, relationships, identity, life milestones, and navigate adulting together.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/events",
     image: "/images/community-gathering.jpg"
   },
@@ -376,7 +376,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Seniors / 55+",
     description: "Creating welcoming spaces for LGBTQ+ adults 55+ to connect, reminisce, learn, and feel celebrated. Dedicated to visibility and care for older LGBTQ+ adults.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/events",
     image: "/images/community-gathering.jpg"
   },
@@ -387,7 +387,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Professional & Personal Growth",
     description: "LGBTQ+ friendly club to practice public speaking, presentation skills, and leadership development. A safe space to practice telling our true stories without judgment.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/events",
     image: "/images/crc-building.jpg"
   },
@@ -398,7 +398,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Family & Ally Support",
     description: "The nation's largest organization dedicated to supporting, educating, and advocating for LGBTQ+ people and their families. Monthly meetings in Ventura.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     externalLink: "https://pflag.org/chapter/ventura/",
     image: "/images/crc-building.jpg"
   },
@@ -409,7 +409,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Recovery & Wellness",
     description: "LGBTQ+ welcoming recovery meeting providing fellowship, mutual support, and hope for individuals on the journey of recovery.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/events",
     image: "/images/community-gathering.jpg"
   },
@@ -420,7 +420,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Adult Peer Support",
     description: "A weekly social, fellowship, and personal growth peer support group for gay, bisexual, trans, and queer men and allies in Ventura County.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/community",
     image: "/images/community-gathering.jpg"
   }
@@ -438,7 +438,7 @@ export const specialEngagements = [
     category: "Special Engagement · Hosted Youth Arts",
     image: "/images/youth-umbrella.jpg",
     description: "Collaborative creative arts, music, and mental wellness programming hosted at the Diversity Collective Community Resource Center—giving middle and high school youth an affirming space for self-expression, healing, and artistic community.",
-    link: "/programs"
+    link: "/special-engagements/amplify-arts"
   },
   {
     id: "transverse-hosted",
@@ -451,7 +451,7 @@ export const specialEngagements = [
     category: "Special Engagement · Hosted Support",
     image: "/images/community-gathering.jpg",
     description: "Peer-led transgender and gender non-conforming community gatherings hosted inside the DCVC Community Resource Center.",
-    link: "/community"
+    link: "/special-engagements/transverse-peer-hosting"
   }
 ];
 
@@ -1395,9 +1395,9 @@ export const boardMembers = [
     slug: "luis-andrade",
     name: "Luis Andrade",
     pronouns: "he/him/his",
-    role: "Board Member / Vice President",
+    role: "Board Member",
     email: "luis@diversitycollective.org",
-    tenure: "Board Vice President · Risk & Engagement",
+    tenure: "Board Member · Risk & Engagement",
     city: "Oxnard / Ventura, CA",
     committee: "Corporate Partnerships, Risk & Bilingual Outreach",
     quote: "Strong financial stewardship and genuine community partnerships make sure our doors stay open for every family across all ten Ventura County cities.",
@@ -1816,7 +1816,7 @@ export const newsArticles = [
     body: [
       "A status-neutral approach to sexual wellness means that regardless of HIV or STI status, community members receive immediate, compassionate, stigma-free care to stay healthy and thrive.",
       "Through generous support from Ventura County Public Health, Diversity SHINES is expanding its free monthly screening clinics beyond our Ventura flagship center to rotating community hubs across the county.",
-      "Screenings take less than 20 minutes, require no health insurance, and results are shared in strict confidence by bilingual counselors."
+      "Screenings take less than 20 minutes, require no health insurance, and results are shared in strict confidence by certified counselors (services offered in English only)."
     ]
   },
   {

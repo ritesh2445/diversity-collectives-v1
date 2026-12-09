@@ -74,12 +74,13 @@ export default function DirectoryProfile() {
   const [selectedPhoto, setSelectedPhoto] = useState(null);
 
   useEffect(() => {
-    if (!business) {
-      let isMounted = true;
-      const apiBase = typeof window !== 'undefined' && window.location.origin.includes('localhost')
-        ? 'http://localhost:8787'
-        : 'https://dcvc-api.diversity-collective-vc.workers.dev';
-      fetch(`${apiBase}/api/directory/${slug}`)
+    let isMounted = true;
+    const apiBase = typeof window !== 'undefined' && window.location.origin.includes('localhost')
+      ? 'http://localhost:8787'
+      : 'https://dcvc-api.diversity-collective-vc.workers.dev';
+
+    const fetchProfile = () => {
+      fetch(`${apiBase}/api/directory/${encodeURIComponent(slug)}`)
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           if (isMounted && data?.business) {
@@ -92,13 +93,45 @@ export default function DirectoryProfile() {
         .finally(() => {
           if (isMounted) setLoading(false);
         });
-      return () => { isMounted = false; };
-    }
-  }, [slug, business]);
+    };
+
+    fetchProfile();
+
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        fetchProfile();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchProfile();
+      }
+    }, 15000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [slug]);
 
   useEffect(() => {
-    const handleSync = () => {
-      if (business) {
+    const handleSync = (e) => {
+      if (!business) return;
+      const detail = e?.detail;
+      if (detail?.bizId && (detail.bizId === business.id || detail.bizId === business.slug)) {
+        const updatedBiz = {
+          ...business,
+          ...(detail.rating !== undefined ? { rating: detail.rating } : {}),
+          ...(detail.ratingCount !== undefined ? { ratingCount: detail.ratingCount, rating_count: detail.ratingCount } : {}),
+          ...(detail.hypes !== undefined ? { hypes: detail.hypes } : {}),
+          ...(detail.isHyped !== undefined ? { isHyped: detail.isHyped } : {})
+        };
+        setBusiness(updatedBiz);
+        setStats(directoryService.getBusinessStats(updatedBiz));
+        setOpenStatus(directoryService.getOpenStatus(updatedBiz));
+      } else {
         setStats(directoryService.getBusinessStats(business));
         setOpenStatus(directoryService.getOpenStatus(business));
       }
@@ -170,12 +203,14 @@ export default function DirectoryProfile() {
 
   const handleTriggerHype = async () => {
     if (stats.isHyped) return;
-    setHypeRandomSeed(Math.floor(Math.random() * 1000) + 1);
-    setHypeWaveActive(true);
-    await directoryService.hypeBusiness(business.id || business.slug);
-    setTimeout(() => {
-      setHypeWaveActive(false);
-    }, 2200);
+    const res = await directoryService.hypeBusiness(business.id || business.slug);
+    if (res?.success) {
+      setHypeRandomSeed(Math.floor(Math.random() * 1000) + 1);
+      setHypeWaveActive(true);
+      setTimeout(() => {
+        setHypeWaveActive(false);
+      }, 2200);
+    }
   };
 
   const handleToggleFavorite = () => {

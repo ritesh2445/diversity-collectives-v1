@@ -3,8 +3,8 @@
  * Validation, Client-Side Size Formatting, GitHub Storage & Local Fallback.
  */
 
-import { getGitHubStorageConfig } from './imageService.js';
 import { getApiBase, getFallbackApiBase } from '../../services/liveSync.js';
+import { getStoredToken } from './adminClient.js';
 
 export const MAX_PDF_SIZE_BYTES = 15 * 1024 * 1024; // 15 Megabytes
 
@@ -123,128 +123,120 @@ export async function uploadAndStorePdf(file, options = {}) {
   }
 
   const dataUrl = await readPdfAsDataUrl(file);
+  const cleanBase64 = String(dataUrl).replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+  const token = getStoredToken() || null;
 
-  // 1. Try server-side upload via Cloudflare Worker backend
-  try {
-    const token = typeof sessionStorage !== 'undefined'
-      ? (sessionStorage.getItem('dcvc_admin_token') || localStorage.getItem('dcvc_admin_token'))
-      : (typeof localStorage !== 'undefined' ? localStorage.getItem('dcvc_admin_token') : null);
-
-    const uploadPayload = {
-      title: validation.fileName,
-      fileName: validation.fileName,
-      fileData: dataUrl
-    };
-
-    let res = null;
+  const postUpload = async (baseUrl, payload) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 90000);
     try {
-      res = await fetch(`${getApiBase()}/admin/documents/upload`, {
+      return await fetch(`${baseUrl}/admin/documents/upload`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         credentials: 'include',
-        body: JSON.stringify(uploadPayload)
+        signal: controller.signal,
+        body: JSON.stringify(payload)
       });
-    } catch (netErr) {
-      // Try fallback worker URL
+    } finally {
+      clearTimeout(timer);
     }
+  };
 
+  const postWithFallback = async (payload) => {
+    let res = null;
+    let lastError = null;
+    try {
+      res = await postUpload(getApiBase(), payload);
+    } catch (netErr) {
+      lastError = netErr;
+    }
     if (!res || !res.ok) {
       const fallbackUrl = getFallbackApiBase();
       if (getApiBase() !== fallbackUrl) {
         try {
-          res = await fetch(`${fallbackUrl}/admin/documents/upload`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { Authorization: `Bearer ${token}` } : {})
-            },
-            credentials: 'include',
-            body: JSON.stringify(uploadPayload)
-          });
-        } catch (e) {}
-      }
-    }
-
-    if (res && res.ok) {
-      const data = await res.json().catch(() => ({}));
-      if (data && data.url) {
-        return {
-          url: data.url,
-          fileName: data.fileName || validation.fileName,
-          fileSize: validation.sizeFormatted,
-          sizeBytes: validation.sizeBytes,
-          provider: 'server_cdn'
-        };
-      }
-    }
-  } catch (srvErr) {
-    console.warn('[PdfService] Backend upload notice:', srvErr.message);
-  }
-
-  const config = getGitHubStorageConfig();
-
-  // 2. If a GitHub token is configured in browser, commit file directly to GitHub repo
-  if (config.token && config.owner && config.repo) {
-    try {
-      const base64Content = dataUrl.split(',')[1];
-      const targetPath = `public/documents/sponsorships/${validation.fileName}`;
-      const url = `https://api.github.com/repos/${config.owner}/${config.repo}/contents/${targetPath}`;
-
-      const res = await fetch(url, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${config.token}`,
-          'Accept': 'application/vnd.github+json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          message: `feat(sponsorships): upload ${validation.fileName} via DCVC Management Portal`,
-          content: base64Content,
-          branch: config.branch || 'main'
-        })
-      });
-
-      if (res.ok) {
-        let publicUrl = `/documents/sponsorships/${validation.fileName}`;
-        if (config.cdnProvider === 'jsdelivr') {
-          publicUrl = `https://cdn.jsdelivr.net/gh/${config.owner}/${config.repo}@${config.branch}/${targetPath}`;
-        } else if (config.cdnProvider === 'github_raw') {
-          publicUrl = `https://raw.githubusercontent.com/${config.owner}/${config.repo}/${config.branch}/${targetPath}`;
+          res = await postUpload(fallbackUrl, payload);
+        } catch (e) {
+          if (!lastError) lastError = e;
         }
-        return {
-          url: publicUrl,
-          fileName: validation.fileName,
-          fileSize: validation.sizeFormatted,
-          sizeBytes: validation.sizeBytes,
-          provider: 'github_cdn'
-        };
       }
-    } catch (err) {
-      console.warn('[PdfService] GitHub repository commit notice:', err.message);
     }
-  }
-
-  // 3. Safe Local / Object URL Fallback (Never stores multi-MB base64 in localStorage to avoid QuotaExceededError)
-  let safeFallbackUrl = `/documents/sponsorships/${validation.fileName}`;
-  const actualFile = (file && typeof file === 'object' && !file.type && (file.file || file.blob))
-    ? (file.file || file.blob)
-    : file;
-  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && actualFile instanceof Blob) {
-    try {
-      safeFallbackUrl = URL.createObjectURL(actualFile);
-    } catch (_) {}
-  } else if (dataUrl.length < 150000) {
-    safeFallbackUrl = dataUrl;
-  }
-
-  return {
-    url: safeFallbackUrl,
-    fileName: validation.fileName,
-    fileSize: validation.sizeFormatted,
-    sizeBytes: validation.sizeBytes,
-    provider: 'local_document'
+    if (!res || !res.ok) {
+      const errBody = res ? await res.json().catch(() => ({})) : {};
+      const msg =
+        errBody?.error ||
+        (lastError?.name === 'AbortError'
+          ? 'PDF upload timed out. Please try again.'
+          : lastError?.message) ||
+        (res ? `Upload failed (HTTP ${res.status}). Please sign in again and retry.` : 'Unable to reach upload server.');
+      throw new Error(msg);
+    }
+    return res.json().catch(() => ({}));
   };
+
+  // For PDFs > ~900 KB, upload in 400 KB base64 chunks so Worker/Turso never hit body/memory/timeout limits
+  const CHUNK_SIZE = 400000;
+  let resultData = null;
+  if (cleanBase64.length > CHUNK_SIZE * 3) {
+    const totalChunks = Math.ceil(cleanBase64.length / CHUNK_SIZE);
+    // Chunk 0 deletes old chunks & creates table first
+    const firstChunk = cleanBase64.slice(0, CHUNK_SIZE);
+    await postWithFallback({
+      title: validation.fileName,
+      fileName: validation.fileName,
+      chunkIndex: 0,
+      totalChunks,
+      chunkData: firstChunk,
+      totalSizeBytes: validation.sizeBytes
+    });
+
+    // Upload middle chunks (1 .. totalChunks - 2) in parallel waves of 3
+    for (let idx = 1; idx < totalChunks - 1; idx += 3) {
+      const wave = [];
+      for (let w = idx; w < Math.min(idx + 3, totalChunks - 1); w++) {
+        wave.push(
+          postWithFallback({
+            title: validation.fileName,
+            fileName: validation.fileName,
+            chunkIndex: w,
+            totalChunks,
+            chunkData: cleanBase64.slice(w * CHUNK_SIZE, (w + 1) * CHUNK_SIZE),
+            totalSizeBytes: validation.sizeBytes
+          })
+        );
+      }
+      await Promise.all(wave);
+    }
+
+    // Final chunk writes metadata row and returns serving URL
+    const lastIdx = totalChunks - 1;
+    resultData = await postWithFallback({
+      title: validation.fileName,
+      fileName: validation.fileName,
+      chunkIndex: lastIdx,
+      totalChunks,
+      chunkData: cleanBase64.slice(lastIdx * CHUNK_SIZE),
+      totalSizeBytes: validation.sizeBytes
+    });
+  } else {
+    resultData = await postWithFallback({
+      title: validation.fileName,
+      fileName: validation.fileName,
+      fileData: dataUrl
+    });
+  }
+
+  if (resultData && resultData.url) {
+    return {
+      url: resultData.url,
+      fileName: resultData.fileName || validation.fileName,
+      fileSize: validation.sizeFormatted,
+      sizeBytes: validation.sizeBytes,
+      provider: 'turso_worker'
+    };
+  }
+
+  throw new Error('Upload succeeded but server did not return a document URL.');
 }

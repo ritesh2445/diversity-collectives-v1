@@ -37,8 +37,9 @@ import {
 import {
   DEFAULT_PAGE_BLOCKS,
   getSavedPageLayout,
-  savePageLayout,
-  resetPageLayoutAndHero
+  resetPageLayoutAndHero,
+  upgradeOrNormalizePageLayout,
+  getStoredUser
 } from '../services/adminClient.js';
 import {
   getActiveHeroTheme,
@@ -47,10 +48,10 @@ import {
   HERO_THEMES,
   resolveHeroTheme
 } from '../../services/heroThemeStore';
-import { SYNC_EVENTS, applySiteThemeToDOM, publishAdminSitePatch } from '../../services/liveSync';
+import { SYNC_EVENTS, applySiteThemeToDOM, broadcastPatch, publishAdminSitePatch } from '../../services/liveSync';
 import { loadSiteTheme, THEME_STORAGE_KEY } from './SiteThemeStudio.jsx';
 import { cmsStore } from '../../services/cmsStore';
-import { saveCmsSettings } from '../services/cmsClient.js';
+import { getSiteFeatures } from '../../services/siteFeaturesStore.js';
 import HeroShowcase from '../../components/HeroShowcase';
 import DevicePreviewFrame, { VIEWPORT_WIDTHS } from './DevicePreviewFrame';
 import { uploadAndStoreImage } from '../services/imageService';
@@ -152,6 +153,10 @@ const CORE_HERO_THEMES = DISPLAYABLE_HERO_THEMES.filter((t) => t.category !== 'f
 const FESTIVAL_HERO_THEMES = DISPLAYABLE_HERO_THEMES.filter((t) => t.category === 'festival');
 
 const QUICK_HERO_PHOTOS = [
+  {
+    label: 'Grand Re-opening Banner',
+    url: 'https://cdn.jsdelivr.net/gh/ritesh2445/diversity-collectives-v1@main/public/images/hero/elp-diversitycollective-main-copy-mwwj7zuw.webp'
+  },
   { label: 'Volunteers (Live Flagship)', url: '/images/volunteers.jpg' },
   { label: 'Community Gathering', url: '/images/community-gathering.jpg' },
   { label: 'CRC Portola Center', url: '/images/crc-building.jpg' },
@@ -325,9 +330,36 @@ export default function DesignEditor({ onPublishSuccess }) {
       setActiveHeroTheme(targetTheme);
       try { localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(siteThemeState)); } catch {}
       applySiteThemeToDOM(siteThemeState);
-      await publishAdminSitePatch({ siteTheme: siteThemeState }).catch(() => {});
-      saveCmsSettings(cmsSettings);
-      const res = await savePageLayout(blocks, targetTheme);
+
+      const currentUser = getStoredUser();
+      const canSaveSettings = !currentUser || !currentUser.role || currentUser.role === 'admin' ||
+        (Array.isArray(currentUser?.allowedSections) && currentUser.allowedSections.includes('settings') && currentUser?.role !== 'read_only');
+
+      if (canSaveSettings && cmsSettings && typeof cmsSettings === 'object') {
+        const currentData = cmsStore.getData();
+        const nextSettings = { ...(currentData.settings || {}), ...cmsSettings };
+        cmsStore.saveData({ ...currentData, settings: nextSettings }, { broadcast: false });
+        broadcastPatch({ cmsData: { settings: nextSettings } });
+      }
+
+      const normalizedBlocks = upgradeOrNormalizePageLayout(blocks);
+      try {
+        localStorage.setItem('dcvc_admin_custom_layout', JSON.stringify(normalizedBlocks));
+        localStorage.setItem('dcvc_active_hero_theme', targetTheme);
+      } catch {}
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('dcvc_layout_updated'));
+      }
+
+      const combinedPatch = {
+        heroTheme: targetTheme,
+        layoutBlocks: normalizedBlocks,
+        siteTheme: siteThemeState,
+        siteFeatures: getSiteFeatures(),
+        ...(canSaveSettings ? { cmsData: { settings: cmsStore.getSettings() } } : {})
+      };
+
+      const res = await publishAdminSitePatch(combinedPatch);
       setPublishedHeroTheme(targetTheme);
       setHasUnsavedChanges(false);
 
@@ -343,6 +375,11 @@ export default function DesignEditor({ onPublishSuccess }) {
         });
       }
       if (onPublishSuccess) onPublishSuccess(res);
+    } catch (err) {
+      setSaveToast({
+        type: 'warn',
+        text: `Publish encountered an error: ${err?.message || 'Unable to reach server'}`
+      });
     } finally {
       setIsPublishing(false);
       setTimeout(() => setSaveToast(null), 5000);
@@ -446,16 +483,6 @@ export default function DesignEditor({ onPublishSuccess }) {
           >
             <Maximize2 className="w-3.5 h-3.5" />
             <span>Full-Screen Preview</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleResetToLive}
-            disabled={isPublishing}
-            className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Defaults</span>
           </button>
 
           <a
@@ -600,12 +627,31 @@ export default function DesignEditor({ onPublishSuccess }) {
                 setHasUnsavedChanges(true);
               };
               const publishPageCopy = async () => {
-                saveCmsSettings(cmsSettings);
-                setHasUnsavedChanges(false);
-                setSaveToast({ type: 'success', text: `Published ${activePg.label} live!` });
-                setTimeout(() => setSaveToast(null), 3500);
-                if (iframeRef.current?.contentWindow) {
-                  iframeRef.current.contentWindow.location.reload();
+                setIsPublishing(true);
+                try {
+                  const currentData = cmsStore.getData();
+                  const nextSettings = { ...(currentData.settings || {}), ...(cmsSettings || {}) };
+                  cmsStore.saveData({ ...currentData, settings: nextSettings }, { broadcast: false });
+                  broadcastPatch({ cmsData: { settings: nextSettings } });
+                  const syncRes = await publishAdminSitePatch({ cmsData: { settings: nextSettings } });
+                  setHasUnsavedChanges(false);
+                  setSaveToast({
+                    type: syncRes?.syncedToServer ? 'success' : 'warn',
+                    text: syncRes?.syncedToServer
+                      ? `Published ${activePg.label} live (v${syncRes.version})!`
+                      : `Saved ${activePg.label} locally, cloud sync reported: ${syncRes?.error || 'not synced'}`
+                  });
+                  if (iframeRef.current?.contentWindow) {
+                    iframeRef.current.contentWindow.location.reload();
+                  }
+                } catch (err) {
+                  setSaveToast({
+                    type: 'warn',
+                    text: `Publish encountered an error: ${err?.message || 'Unable to reach server'}`
+                  });
+                } finally {
+                  setIsPublishing(false);
+                  setTimeout(() => setSaveToast(null), 4000);
                 }
               };
               return (
@@ -1084,8 +1130,18 @@ export default function DesignEditor({ onPublishSuccess }) {
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Hero Description</label>
                   <textarea
                     rows={3}
-                    value={selectedBlock.props?.description || ''}
-                    onChange={(e) => updateSelectedBlockProps('description', e.target.value)}
+                    value={selectedBlock.props?.description ?? selectedBlock.props?.subtitle ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setBlocks((prev) =>
+                        prev.map((b) =>
+                          b.id === selectedBlock.id
+                            ? { ...b, props: { ...(b.props || {}), description: val, subtitle: val } }
+                            : b
+                        )
+                      );
+                      setHasUnsavedChanges(true);
+                    }}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white outline-none"
                   />
                 </div>
@@ -1150,7 +1206,17 @@ export default function DesignEditor({ onPublishSuccess }) {
                   <input
                     type="text"
                     value={selectedBlock.props?.photoUrl || ''}
-                    onChange={(e) => updateSelectedBlockProps('photoUrl', e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setBlocks((prev) =>
+                        prev.map((b) =>
+                          b.id === selectedBlock.id
+                            ? { ...b, props: { ...(b.props || {}), photoUrl: val, spotlightImage: val } }
+                            : b
+                        )
+                      );
+                      setHasUnsavedChanges(true);
+                    }}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white outline-none"
                   />
                   <label className="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-xl border-2 border-dashed border-purple-300 bg-purple-50/70 hover:bg-purple-100/70 text-[11px] font-extrabold text-[#5A1E65] cursor-pointer transition-colors">
@@ -1455,6 +1521,38 @@ export default function DesignEditor({ onPublishSuccess }) {
                       onChange={(e) => updateSelectedBlockProps('primaryCtaText', e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white outline-none"
                     />
+                  </div>
+                )}
+                {selectedBlock?.type === 'final_cta' && (
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <label className="flex items-center justify-between gap-3 cursor-pointer">
+                      <div>
+                        <span className="text-xs font-bold text-slate-900 block">
+                          Show “Explore Volunteer Roles” Button
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Toggle off to hide the secondary volunteer button in the Final CTA section.
+                        </span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={selectedBlock.props?.showSecondaryCta !== false}
+                        onChange={(e) => updateSelectedBlockProps('showSecondaryCta', e.target.checked)}
+                        className="w-4 h-4 accent-[#5A1E65] cursor-pointer shrink-0"
+                      />
+                    </label>
+                    {selectedBlock.props?.showSecondaryCta !== false && (
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Secondary Button Text</label>
+                        <input
+                          type="text"
+                          value={selectedBlock.props?.secondaryCtaText || ''}
+                          onChange={(e) => updateSelectedBlockProps('secondaryCtaText', e.target.value)}
+                          placeholder="Explore Volunteer Roles"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white outline-none"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
                 {selectedBlock?.type === 'hiv_screening' && (

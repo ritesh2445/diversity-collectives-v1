@@ -105,6 +105,7 @@ import {
   fetchCommunityGroupBroadcasts
 } from '../services/adminClient.js';
 import { parseEventDate, normalizeCmsEvent } from '../../utils/eventDates.js';
+import { orgInfo } from '../../data/dcvcData.js';
 import { SYNC_EVENTS } from '../../services/liveSync.js';
 import { cmsStore } from '../../services/cmsStore.js';
 import {
@@ -148,6 +149,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
   const [qrPngDataUrl, setQrPngDataUrl] = useState('');
   const [qrSvgString, setQrSvgString] = useState('');
   const [qrCopied, setQrCopied] = useState(false);
+  const [savedSettingsSection, setSavedSettingsSection] = useState(null);
 
   // Community Group Dedicated Sub-Managers State
   const [activeCommunityGroupManager, setActiveCommunityGroupManager] = useState(null); // { group, mode: 'announcements' | 'stories' | 'members' | 'broadcast' }
@@ -183,6 +185,34 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
   const specialEngagementsList = useMemo(() => {
     return cmsStore.getSpecialEngagements();
   }, [cmsData]);
+
+  const resourceGroupsList = useMemo(() => {
+    return cmsStore.getResources();
+  }, [cmsData]);
+
+  const flatResourcesList = useMemo(() => {
+    return resourceGroupsList.flatMap((group) =>
+      (group.items || []).map((item) => ({
+        ...item,
+        category: group.category || item.category || 'Community Resources',
+        description: item.description || item.notes || '',
+        website: item.website || item.url || ''
+      }))
+    );
+  }, [resourceGroupsList]);
+
+  const resourceCategoryOptions = useMemo(() => {
+    const base = [
+      'Crisis & Immediate Helplines',
+      'Health & Sexual Wellness',
+      'Youth & Family Support',
+      'Senior & Community Resources',
+      'Legal & Advocacy',
+      'Housing & Food Assistance'
+    ];
+    const fromLive = resourceGroupsList.map((g) => g.category).filter(Boolean);
+    return Array.from(new Set([...fromLive, ...base]));
+  }, [resourceGroupsList]);
 
   const openQrModal = async (sig) => {
     const publicUrl = getCanonicalPublicEventUrl(sig);
@@ -619,7 +649,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         images: ['/images/youth-umbrella.jpg'],
         description: '',
         ctaText: 'Learn More',
-        link: '/programs',
+        link: '',
         ...overrides
       });
     } else if (type === 'news') {
@@ -648,13 +678,15 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     } else if (type === 'resource') {
       setFormData({
         name: '',
-        category: 'Health & Clinical',
+        category: resourceCategoryOptions[1] || 'Health & Sexual Wellness',
+        customCategory: '',
         description: '',
-        phone: '(805) 644-5428',
-        address: '2471 Portola Road, Suite 100, Ventura, CA',
-        website: 'https://diversitycollective.org',
+        phone: '',
+        address: '',
+        website: '',
         verified: true,
-        urgent: false
+        urgent: false,
+        voicemailOnly: false
       });
     } else if (type === 'staff') {
       const cat = overrides.category || 'staff';
@@ -757,6 +789,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         contact: 'info@diversitycollective.org',
         link: '/community',
         externalLink: '',
+        externalLinkLabel: 'Info',
+        showExternalLink: false,
         active: true
       });
     }
@@ -773,12 +807,15 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       const seImages = Array.isArray(item.images) && item.images.length > 0
         ? item.images
         : (item.image ? [item.image] : ['/images/youth-umbrella.jpg']);
+      const seSlug = item.slug || item.id || '';
+      const defaultSeLink = seSlug ? `/special-engagements/${seSlug}` : '';
+      const seLink = item.link && !['/programs', '/community'].includes(item.link) ? item.link : defaultSeLink;
       setFormData({
         ...item,
         images: seImages,
         image: item.image || seImages[0],
         ctaText: item.ctaText || 'Learn More',
-        link: item.link || '/programs',
+        link: seLink,
         originalId: item.id || item.slug,
         originalSlug: item.slug
       });
@@ -806,6 +843,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         contact: item.contact || item.contactEmail || 'info@diversitycollective.org',
         link: item.link || '/community',
         externalLink: item.externalLink || '',
+        externalLinkLabel: item.externalLinkLabel || 'Info',
+        showExternalLink: item.showExternalLink !== false && Boolean(item.externalLink && item.externalLink.trim()),
         active: item.active !== false,
         originalId: item.id || item.slug,
         originalSlug: item.slug
@@ -881,8 +920,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         originalName: item.name || '',
         originalSlug: item.slug || '',
         pronouns: item.pronouns || '',
-        title: item.title || item.role || (item.category === 'board' ? 'Board Member' : 'Staff Member'),
-        role: item.role || item.title || (item.category === 'board' ? 'Board Member' : 'Staff Member'),
+        title: item.title || item.role || '',
+        role: item.title || item.role || '',
         category: item.category || 'staff',
         photo: portrait,
         image: portrait
@@ -892,6 +931,25 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         ...item,
         materials: Array.isArray(item.materials) ? item.materials : [],
         learningObjectives: Array.isArray(item.learningObjectives) ? item.learningObjectives : []
+      });
+    } else if (type === 'resource') {
+      setFormData({
+        ...item,
+        name: item.name || '',
+        category: item.category || 'Health & Sexual Wellness',
+        customCategory: '',
+        description: item.description || item.notes || '',
+        notes: item.notes || item.description || '',
+        phone: item.phone || '',
+        address: item.address || '',
+        website: item.website || item.url || '',
+        url: item.url || item.website || '',
+        verified: item.verified !== false,
+        urgent: Boolean(item.urgent),
+        voicemailOnly: Boolean(item.voicemailOnly),
+        originalId: item.id || '',
+        originalName: item.name || '',
+        originalCategory: item.category || ''
       });
     } else {
       setFormData({ ...item });
@@ -1014,8 +1072,20 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       }
       return;
     } else if (modalType === 'resource') {
-      saveCmsResource(formData);
-      showToast(`Resource "${formData.name}" saved.`);
+      const resolvedCategory = formData.category === '__custom__'
+        ? (formData.customCategory || '').trim() || 'Community Resources'
+        : (formData.category || 'Community Resources').trim();
+      const desc = (formData.description || formData.notes || '').trim();
+      const site = (formData.website || formData.url || '').trim();
+      saveCmsResource({
+        ...formData,
+        category: resolvedCategory,
+        description: desc,
+        notes: desc,
+        website: site,
+        url: site
+      });
+      showToast(`Resource "${formData.name}" saved & published live to /resources.`);
     } else if (modalType === 'staff') {
       const effectivePhoto = formData.photo || formData.image || '';
       const cleanBio = (formData.bio || '').trim();
@@ -1030,8 +1100,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         pronouns: (formData.pronouns || '').trim(),
         photo: effectivePhoto,
         image: effectivePhoto,
-        title: formData.title || formData.role || (formData.category === 'board' ? 'Board Member' : 'Team Member'),
-        role: formData.role || formData.title || (formData.category === 'board' ? 'Board Member' : 'Team Member')
+        title: (formData.title ?? formData.role ?? '').trim(),
+        role: (formData.title ?? formData.role ?? '').trim()
       });
       showToast(`${formData.category === 'board' ? 'Board Member' : 'Staff Member'} "${formData.name}" saved & synced.`);
     } else if (modalType === 'gallery') {
@@ -1493,26 +1563,39 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     }
   };
 
-  const handleSaveSettingsForm = (e) => {
-    e.preventDefault();
+  const saveSettingsSection = (sectionKey, { validateHours = false, successMessage = 'Site settings saved!' } = {}) => {
     if (!isAuthorizedAdmin) {
       showToast('Unauthorized: Only administrators with the Admin role can update operating hours and site settings.', 'error');
       return;
     }
-    const rawHours = cmsData.settings?.hours?.trim();
-    if (!rawHours || rawHours.length < 4) {
-      setHoursValidationError('Operating hours cannot be blank. Please enter operating hours or specify closed days.');
-      showToast('Validation failed: Please specify valid operating hours.', 'error');
-      return;
+    if (validateHours) {
+      const rawHours = cmsData.settings?.hours?.trim();
+      if (!rawHours || rawHours.length < 4) {
+        setHoursValidationError('Operating hours cannot be blank. Please enter operating hours or specify closed days.');
+        showToast('Validation failed: Please specify valid operating hours.', 'error');
+        return;
+      }
+      setHoursValidationError('');
     }
-    setHoursValidationError('');
     try {
-      saveCmsSettings(cmsData.settings);
+      saveCmsSettings(cmsData.settings || {});
       refreshData();
-      showToast('Site-Wide Settings & CRC Operating Hours updated live.');
+      setSavedSettingsSection(sectionKey);
+      setTimeout(() => {
+        setSavedSettingsSection((prev) => (prev === sectionKey ? null : prev));
+      }, 3000);
+      showToast(successMessage);
     } catch (err) {
       showToast(err.message || 'Failed to update settings.', 'error');
     }
+  };
+
+  const handleSaveSettingsForm = (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    saveSettingsSection('all', {
+      validateHours: true,
+      successMessage: 'Site-Wide Settings & CRC Operating Hours updated live.'
+    });
   };
 
   // Cancellation Modal Trigger
@@ -1542,7 +1625,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     { id: 'sponsorshipDocs', label: 'Sponsorship Documents', count: cmsData.sponsorshipDocuments?.length ?? 0, icon: FileText },
     { id: 'podcasts', label: 'Podcasts & Media', count: cmsData.podcasts?.length ?? 0, icon: Mic },
     { id: 'news', label: 'News & Articles', count: cmsData.news?.length ?? 0, icon: FileText },
-    { id: 'resources', label: 'Community Resources', count: cmsData.resources?.length ?? 0, icon: BookOpen },
+    { id: 'resources', label: 'Community Resources', count: flatResourcesList.length, icon: BookOpen },
     { id: 'cardThemes', label: 'Card Gradients & Themes', count: null, icon: Palette },
     { id: 'board', label: 'Board of Directors', count: boardList.length, icon: Award },
     { id: 'staff', label: 'Operational Staff', count: operationalStaffList.length, icon: Users },
@@ -1622,16 +1705,6 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                 <span className="text-purple-100">Import JSON</span>
                 <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
               </label>
-
-              <button
-                type="button"
-                onClick={() => setShowResetModal(true)}
-                className="px-4 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-200 text-xs font-bold flex items-center gap-1.5 transition-colors border border-rose-800"
-                title="Restore all collections to original factory seed"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Reset Defaults</span>
-              </button>
             </>
           )}
         </div>
@@ -1865,6 +1938,43 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                         <span className="truncate">{group.location}</span>
                       </div>
                     </div>
+
+                    {group.externalLink && group.externalLink.trim() && group.showExternalLink !== false && (
+                      <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-amber-900 block">
+                            Info Button: {group.externalLinkLabel || 'Info'}
+                          </span>
+                          <span className="text-[11px] text-amber-800 truncate block">{group.externalLink}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal('community', group)}
+                            className="px-2 py-1 rounded-lg bg-white hover:bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold cursor-pointer"
+                            title="Edit Info Button"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              saveCmsCommunityGroup({
+                                ...group,
+                                externalLink: '',
+                                showExternalLink: false
+                              });
+                              refreshData();
+                              showToast(`Removed "${group.externalLinkLabel || 'Info'}" button from "${group.name}".`);
+                            }}
+                            className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold cursor-pointer"
+                            title="Remove Info Button"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Community Group Sub-Actions */}
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
@@ -3542,7 +3652,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="font-display text-xl font-bold text-slate-950">
-                Community Resources & Support Lifelines ({cmsData.resources?.length || 0})
+                Community Resources & Support Lifelines ({flatResourcesList.length})
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 Curate verified crisis hotlines, family support groups, and clinical partner directories.
@@ -3559,13 +3669,13 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
           </div>
 
           <div className="space-y-3">
-            {cmsData.resources?.map((res) => (
+            {flatResourcesList.map((res) => (
               <div
-                key={res.id}
+                key={res.id || `${res.category}-${res.name}`}
                 className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-purple-300 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
               >
                 <div className="space-y-1.5 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 font-black text-[10px] uppercase">
                       {res.category}
                     </span>
@@ -3586,18 +3696,28 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   </h4>
 
                   <p className="text-xs text-slate-600 max-w-3xl leading-relaxed">
-                    {res.description}
+                    {res.description || res.notes}
                   </p>
 
                   <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-500 pt-1">
-                    <span className="flex items-center gap-1 text-purple-700">
-                      <Phone className="w-3.5 h-3.5" />
-                      <span>{res.phone}</span>
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{res.address}</span>
-                    </span>
+                    {res.phone && (
+                      <span className="flex items-center gap-1 text-purple-700">
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>{res.phone}</span>
+                      </span>
+                    )}
+                    {res.address && (
+                      <span className="flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{res.address}</span>
+                      </span>
+                    )}
+                    {(res.website || res.url) && (
+                      <span className="flex items-center gap-1 text-slate-600 truncate max-w-sm">
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">{res.website || res.url}</span>
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -3612,7 +3732,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteItem('resource', res.id)}
+                    onClick={() => handleDeleteItem('resource', res.id || res.name)}
                     className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
                     title="Delete Resource"
                   >
@@ -3722,7 +3842,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       )}
                     </div>
                     <p className="text-xs font-bold text-purple-700 mt-0.5">
-                      {member.role || member.title}
+                      {member.title || member.role}
                     </p>
                     <p className="text-[11px] text-slate-600 mt-2 line-clamp-3 leading-relaxed">
                       {member.bio}
@@ -4937,7 +5057,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
           SUB-TAB 7: SITE-WIDE SETTINGS & CRISIS ALERT BAR
           ====================================================================== */}
       {activeSubTab === 'settings' && (
-        <form onSubmit={handleSaveSettingsForm} className="space-y-6">
+        <div className="space-y-6">
           {/* Universal All-Pages Section Copy Editor */}
           <div className="p-6 rounded-3xl bg-white border-2 border-purple-200 shadow-sm space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
@@ -4951,14 +5071,15 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  saveCmsSettings(cmsData.settings);
-                  showToast('All page headers & copy published live!');
-                }}
-                className="px-5 py-2.5 rounded-xl bg-[#5A1E65] hover:bg-purple-900 text-white text-xs font-black inline-flex items-center gap-2 shadow-md cursor-pointer shrink-0"
+                onClick={() => saveSettingsSection('pageCopy', { successMessage: 'All page headers & copy published live!' })}
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-black inline-flex items-center gap-2 shadow-md cursor-pointer shrink-0 transition-all ${
+                  savedSettingsSection === 'pageCopy'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#5A1E65] hover:bg-purple-900'
+                }`}
               >
                 <Check className="w-4 h-4" />
-                <span>Publish Page Copy</span>
+                <span>{savedSettingsSection === 'pageCopy' ? 'Saved!' : 'Publish Page Copy'}</span>
               </button>
             </div>
 
@@ -5340,6 +5461,149 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                 />
               </div>
             </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => saveSettingsSection('orgInfo', { validateHours: true, successMessage: 'Organization Info & Operating Hours saved!' })}
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-black inline-flex items-center gap-2 shadow-sm cursor-pointer transition-all ${
+                  savedSettingsSection === 'orgInfo'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#5A1E65] hover:bg-[#43144A]'
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                <span>{savedSettingsSection === 'orgInfo' ? 'Saved!' : 'Save Organization & Hours'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Footer & Social Media Links */}
+          <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+            <div>
+              <h3 className="font-display text-lg font-bold text-slate-950 flex items-center gap-2">
+                <span>Footer &amp; Social Media Links</span>
+                <span className="text-[10px] bg-purple-100 text-[#5A1E65] px-2 py-0.5 rounded-full font-bold">
+                  Site Footer
+                </span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Edit social profile URLs (Instagram, Facebook, YouTube, LinkedIn) and nonprofit registration numbers displayed in the website footer.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  Instagram URL
+                </label>
+                <input
+                  type="url"
+                  value={cmsData.settings?.instagram ?? orgInfo.socials?.instagram ?? ''}
+                  onChange={(e) => setCmsData({
+                    ...cmsData,
+                    settings: { ...cmsData.settings, instagram: e.target.value }
+                  })}
+                  placeholder="https://www.instagram.com/diversitycollectivevc"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#5A1E65] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  Facebook URL
+                </label>
+                <input
+                  type="url"
+                  value={cmsData.settings?.facebook ?? orgInfo.socials?.facebook ?? ''}
+                  onChange={(e) => setCmsData({
+                    ...cmsData,
+                    settings: { ...cmsData.settings, facebook: e.target.value }
+                  })}
+                  placeholder="https://www.facebook.com/diversitycollectivevc"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#5A1E65] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  YouTube URL
+                </label>
+                <input
+                  type="url"
+                  value={cmsData.settings?.youtube ?? orgInfo.socials?.youtube ?? ''}
+                  onChange={(e) => setCmsData({
+                    ...cmsData,
+                    settings: { ...cmsData.settings, youtube: e.target.value }
+                  })}
+                  placeholder="https://www.youtube.com/@diversitycollectiveventuracounty"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#5A1E65] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  LinkedIn URL (Optional)
+                </label>
+                <input
+                  type="url"
+                  value={cmsData.settings?.linkedin ?? orgInfo.socials?.linkedin ?? ''}
+                  onChange={(e) => setCmsData({
+                    ...cmsData,
+                    settings: { ...cmsData.settings, linkedin: e.target.value }
+                  })}
+                  placeholder="https://www.linkedin.com/company/diversity-collective-ventura-county"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#5A1E65] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  Federal EIN (Footer Disclosure)
+                </label>
+                <input
+                  type="text"
+                  value={cmsData.settings?.ein ?? orgInfo.ein ?? ''}
+                  onChange={(e) => setCmsData({
+                    ...cmsData,
+                    settings: { ...cmsData.settings, ein: e.target.value }
+                  })}
+                  placeholder="46-4356817"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#5A1E65] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  CA Corp Number (Footer Disclosure)
+                </label>
+                <input
+                  type="text"
+                  value={cmsData.settings?.caCorpNumber ?? orgInfo.caCorpNumber ?? ''}
+                  onChange={(e) => setCmsData({
+                    ...cmsData,
+                    settings: { ...cmsData.settings, caCorpNumber: e.target.value }
+                  })}
+                  placeholder="C3633981"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#5A1E65] outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => saveSettingsSection('footerSocials', { successMessage: 'Footer & Social Media Links saved!' })}
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-black inline-flex items-center gap-2 shadow-sm cursor-pointer transition-all ${
+                  savedSettingsSection === 'footerSocials'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#5A1E65] hover:bg-[#43144A]'
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                <span>{savedSettingsSection === 'footerSocials' ? 'Saved!' : 'Save Footer & Social Links'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Banner Alert Ticker Settings */}
@@ -5402,6 +5666,21 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                 />
               </div>
             </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => saveSettingsSection('bannerAlert', { successMessage: 'Emergency Hotline & Announcement Ticker saved!' })}
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-black inline-flex items-center gap-2 shadow-sm cursor-pointer transition-all ${
+                  savedSettingsSection === 'bannerAlert'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#5A1E65] hover:bg-[#43144A]'
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                <span>{savedSettingsSection === 'bannerAlert' ? 'Saved!' : 'Save Banner & Hotline'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Zeffy Integration & Donation Portal Settings */}
@@ -5445,17 +5724,38 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                 </p>
               </div>
             </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => saveSettingsSection('zeffy', { successMessage: 'Zeffy Donation settings saved!' })}
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-black inline-flex items-center gap-2 shadow-sm cursor-pointer transition-all ${
+                  savedSettingsSection === 'zeffy'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#5A1E65] hover:bg-[#43144A]'
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                <span>{savedSettingsSection === 'zeffy' ? 'Saved!' : 'Save Zeffy Settings'}</span>
+              </button>
+            </div>
           </div>
 
           <div className="flex justify-end">
             <button
-              type="submit"
-              className="px-6 py-3 rounded-xl bg-[#5A1E65] hover:bg-[#43144A] text-white font-extrabold text-xs shadow-md transition-all cursor-pointer"
+              type="button"
+              onClick={handleSaveSettingsForm}
+              className={`px-6 py-3 rounded-xl text-white font-extrabold text-xs shadow-md transition-all cursor-pointer inline-flex items-center gap-2 ${
+                savedSettingsSection === 'all'
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : 'bg-[#5A1E65] hover:bg-[#43144A]'
+              }`}
             >
-              Save All Site Settings
+              <Check className="w-4 h-4" />
+              <span>{savedSettingsSection === 'all' ? 'Saved!' : 'Save All Site Settings'}</span>
             </button>
           </div>
-        </form>
+        </div>
       )}
 
       {/* ======================================================================
@@ -5608,7 +5908,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                         type="text"
                         value={formData.link || ''}
                         onChange={(e) => setFormData({ ...formData, link: e.target.value })}
-                        placeholder="e.g. /programs or /community"
+                        placeholder="e.g. /special-engagements/amplify-arts"
                         className="w-full px-3 py-2 border rounded-xl text-xs"
                       />
                     </div>
@@ -5666,7 +5966,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                         <option value="Professional & Personal Growth">Professional & Personal Growth</option>
                         <option value="Family & Ally Support">Family & Ally Support</option>
                         <option value="Recovery & Wellness">Recovery & Wellness</option>
-                        <option value="Affirming Community Circle">Affirming Community Circle</option>
+                        <option value="Affirming Community Group">Affirming Community Group</option>
                       </select>
                     </div>
                     <div>
@@ -5716,14 +6016,81 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">External Registration / Resource Link (Optional)</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Facilitator / Host Info</label>
                       <input
-                        type="url"
-                        value={formData.externalLink || ''}
-                        onChange={(e) => setFormData({ ...formData, externalLink: e.target.value })}
-                        placeholder="https://..."
+                        type="text"
+                        value={formData.facilitator || ''}
+                        onChange={(e) => setFormData({ ...formData, facilitator: e.target.value })}
+                        placeholder="e.g. Jordan River & DCVC Mentors"
                         className="w-full px-3 py-2 border rounded-xl text-xs"
                       />
+                    </div>
+                  </div>
+
+                  {/* Info / External Link Button Controls */}
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={formData.showExternalLink !== false && Boolean(formData.externalLink)}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              showExternalLink: e.target.checked
+                            })
+                          }
+                          className="rounded border-slate-300 text-[#5A1E65] focus:ring-[#5A1E65]"
+                        />
+                        <span>Show Info / External Link Button</span>
+                      </label>
+
+                      {(formData.externalLink || formData.showExternalLink) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              externalLink: '',
+                              externalLinkLabel: 'Info',
+                              showExternalLink: false
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold cursor-pointer"
+                        >
+                          Remove Info Button
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Info Button Label</label>
+                        <input
+                          type="text"
+                          value={formData.externalLinkLabel || ''}
+                          onChange={(e) => setFormData({ ...formData, externalLinkLabel: e.target.value })}
+                          placeholder="e.g. Info"
+                          className="w-full px-3 py-2 border rounded-xl text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Info Button URL (Google Form / External Page)</label>
+                        <input
+                          type="url"
+                          value={formData.externalLink || ''}
+                          onChange={(e) => {
+                            const nextUrl = e.target.value;
+                            setFormData({
+                              ...formData,
+                              externalLink: nextUrl,
+                              showExternalLink: Boolean(nextUrl.trim())
+                            });
+                          }}
+                          placeholder="https://..."
+                          className="w-full px-3 py-2 border rounded-xl text-xs bg-white"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -5757,29 +6124,6 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       placeholder="Comprehensive overview of this peer circle, who it serves, and meeting format..."
                       className="w-full px-3 py-2 border rounded-xl text-xs"
                     />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Facilitator / Host Info</label>
-                      <input
-                        type="text"
-                        value={formData.facilitator || ''}
-                        onChange={(e) => setFormData({ ...formData, facilitator: e.target.value })}
-                        placeholder="e.g. Jordan River & DCVC Mentors"
-                        className="w-full px-3 py-2 border rounded-xl text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">External Registration / Resource Link (Optional)</label>
-                      <input
-                        type="url"
-                        value={formData.externalLink || ''}
-                        onChange={(e) => setFormData({ ...formData, externalLink: e.target.value })}
-                        placeholder="https://..."
-                        className="w-full px-3 py-2 border rounded-xl text-xs"
-                      />
-                    </div>
                   </div>
 
                   <div>
@@ -6483,22 +6827,47 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
-                      <input
-                        type="text"
+                      <select
                         required
-                        value={formData.category || ''}
-                        onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                        className="w-full px-3 py-2 border rounded-xl text-xs"
-                      />
+                        value={
+                          formData.category === '__custom__' || (formData.category && !resourceCategoryOptions.includes(formData.category))
+                            ? '__custom__'
+                            : (formData.category || resourceCategoryOptions[0])
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '__custom__') {
+                            setFormData({ ...formData, category: '__custom__', customCategory: formData.customCategory || '' });
+                          } else {
+                            setFormData({ ...formData, category: val, customCategory: '' });
+                          }
+                        }}
+                        className="w-full px-3 py-2 border rounded-xl text-xs bg-white"
+                      >
+                        {resourceCategoryOptions.map((cat) => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                        <option value="__custom__">+ Create New Category...</option>
+                      </select>
+                      {(formData.category === '__custom__' || (formData.category && !resourceCategoryOptions.includes(formData.category))) && (
+                        <input
+                          type="text"
+                          required
+                          placeholder="Enter new category name..."
+                          value={formData.category === '__custom__' ? (formData.customCategory || '') : formData.category}
+                          onChange={(e) => setFormData({ ...formData, category: '__custom__', customCategory: e.target.value })}
+                          className="w-full px-3 py-2 border rounded-xl text-xs mt-2"
+                        />
+                      )}
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Phone</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Phone (Optional for Online Portals)</label>
                       <input
                         type="text"
-                        required
+                        placeholder="(805) 644-5428"
                         value={formData.phone || ''}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                         className="w-full px-3 py-2 border rounded-xl text-xs"
@@ -6587,9 +6956,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       <label className="block text-xs font-bold text-slate-700 mb-1">Role / Title</label>
                       <input
                         type="text"
-                        required
-                        value={formData.title || ''}
-                        onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                        value={formData.title ?? formData.role ?? ''}
+                        onChange={(e) => setFormData({ ...formData, title: e.target.value, role: e.target.value })}
                         className="w-full px-3 py-2 border rounded-xl text-xs"
                       />
                     </div>

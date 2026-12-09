@@ -201,7 +201,7 @@ export const DEFAULT_FORM_SCHEMAS = {
     submitLabel: 'Submit Resource',
     fields: [
       { id: 'organizationName', label: 'Organization or Provider Name', type: 'text', required: true, grid: 'half', placeholder: 'e.g. Ventura Coast Wellness Center' },
-      { id: 'category', label: 'Primary Category', type: 'select', required: true, grid: 'half', defaultValue: 'Healthcare & Mental Health', options: [
+      { id: 'category', label: 'Primary Category', type: 'select', required: true, grid: 'half', options: [
         'Healthcare & Mental Health',
         'Youth & Family Services',
         'Legal Aid & Advocacy',
@@ -399,9 +399,15 @@ function mergeFeatures(raw) {
             fields: formId === 'hiv_screening'
               ? mergedFields
                   .filter((f) => f && f.id !== 'service' && f.id !== 'preferredLanguage')
-                  .map((f) => (f.id === 'name' && /Name or Preferred Alias/i.test(f.label || ''))
-                    ? { ...f, label: 'Preferred Name (Confidential)' }
-                    : f)
+                  .map((f) => {
+                    if (f.id === 'name' && /Name or Preferred Alias/i.test(f.label || '')) {
+                      return { ...f, label: 'Preferred Name (Confidential)' };
+                    }
+                    if (f.id === 'voicemailConsent' || f.id === 'smsConsent' || f.id === 'emailConsent') {
+                      return { ...f, type: 'radio', required: true, options: ['Yes', 'No'] };
+                    }
+                    return f;
+                  })
               : mergedFields
           };
         }

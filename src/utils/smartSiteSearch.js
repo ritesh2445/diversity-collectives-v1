@@ -520,14 +520,14 @@ export function buildLiveSiteIndex(customSnapshot = null) {
 
   // 13. Special Engagements
   for (const se of specialEngagements || []) {
-    const slug = se.id || normalizeText(se.title).replace(/\s+/g, '-');
+    const slug = se.slug || se.id || normalizeText(se.title).replace(/\s+/g, '-');
     items.push({
       id: `special-${slug}`,
       type: 'Special Engagement',
       title: se.title,
       subtitle: `${se.schedule || ''} · ${se.location || ''}`,
       snippet: `${se.description || ''} Highlights: ${se.features?.join(', ') || ''}`.trim(),
-      url: '/events',
+      url: se.link && !['/programs', '/community'].includes(se.link) ? se.link : `/special-engagements/${slug}`,
       keywords: [se.title, se.subtitle, se.schedule, se.location, ...(se.features || []), 'special engagement', 'arts', 'youth', 'after hours', 'amplify'].filter(Boolean)
     });
   }

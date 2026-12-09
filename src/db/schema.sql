@@ -101,13 +101,15 @@ CREATE TABLE IF NOT EXISTS contact_submissions (
     message TEXT NOT NULL,
     consent_given INTEGER NOT NULL CHECK(consent_given = 1),
     ip_hash TEXT,
-    status TEXT DEFAULT 'unread' CHECK(status IN ('unread', 'in_progress', 'resolved', 'archived')),
+    status TEXT DEFAULT 'unread',
     notes TEXT,
     created_at TEXT DEFAULT (datetime('now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_contact_submissions_status_date 
     ON contact_submissions (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_contact_submissions_created 
+    ON contact_submissions (created_at DESC);
 
 -- 4. Volunteer Applications
 CREATE TABLE IF NOT EXISTS volunteer_applications (
@@ -127,6 +129,8 @@ CREATE TABLE IF NOT EXISTS volunteer_applications (
 
 CREATE INDEX IF NOT EXISTS idx_volunteer_applications_status_date 
     ON volunteer_applications (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_volunteer_applications_created 
+    ON volunteer_applications (created_at DESC);
 
 -- 5. Training / Educational Workshop Bookings (P.R.I.D.E.)
 CREATE TABLE IF NOT EXISTS training_bookings (
@@ -149,6 +153,8 @@ CREATE TABLE IF NOT EXISTS training_bookings (
 
 CREATE INDEX IF NOT EXISTS idx_training_bookings_status_date 
     ON training_bookings (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_training_bookings_created 
+    ON training_bookings (created_at DESC);
 
 -- 6. Accessibility Barrier Reports
 CREATE TABLE IF NOT EXISTS accessibility_feedback (
@@ -166,6 +172,8 @@ CREATE TABLE IF NOT EXISTS accessibility_feedback (
 
 CREATE INDEX IF NOT EXISTS idx_a11y_feedback_status_date 
     ON accessibility_feedback (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_a11y_feedback_created 
+    ON accessibility_feedback (created_at DESC);
 
 -- 7. Newsletter Subscriptions (Clean opt-in with audit trail)
 CREATE TABLE IF NOT EXISTS newsletter_subscribers (

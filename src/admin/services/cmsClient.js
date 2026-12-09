@@ -142,15 +142,31 @@ export async function deleteAllCmsArticles() {
   }
 }
 
-export function saveCmsResource(resource) {
+export function saveCmsResource(resource, { publish = true } = {}) {
   const list = cmsStore.saveResource(resource);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
+  if (publish) {
+    const data = cmsStore.getData();
+    publishAdminSitePatch({
+      cmsData: {
+        resources: list,
+        deletedResources: data?.deletedResources || []
+      }
+    }).catch(() => {});
+  }
   return list;
 }
 
-export function deleteCmsResource(id) {
+export function deleteCmsResource(id, { publish = true } = {}) {
   const list = cmsStore.deleteResource(id);
-  publishAdminSitePatch({ cmsData: cmsStore.getData() }).catch(() => {});
+  if (publish) {
+    const data = cmsStore.getData();
+    publishAdminSitePatch({
+      cmsData: {
+        resources: list,
+        deletedResources: data?.deletedResources || []
+      }
+    }).catch(() => {});
+  }
   return list;
 }
 

@@ -20,7 +20,10 @@ import {
   Lock,
   Gift,
   Star,
-  Activity
+  Activity,
+  X,
+  Send,
+  AlertCircle
 } from 'lucide-react';
 import { 
   orgInfo, 
@@ -52,6 +55,7 @@ import MobileCarousel from '../components/MobileCarousel.jsx';
 import { DEFAULT_PAGE_BLOCKS, upgradeOrNormalizePageLayout } from '../data/siteDefaults';
 import { parseEventDate, getLocalizedMonthAbbr, isUpcomingEvent } from '../utils/eventDates';
 import { translationService } from '../services/translationService';
+import { submitContact } from '../services/api';
 
 export default function Home() {
   usePageMeta({
@@ -61,6 +65,62 @@ export default function Home() {
   });
 
   const [currentLang, setCurrentLang] = useState(() => translationService.getLanguage?.() || 'en');
+  const [storyModalOpen, setStoryModalOpen] = useState(false);
+  const [storyForm, setStoryForm] = useState({ name: '', email: '', city: '', story: '', consent: false });
+  const [storyStatus, setStoryStatus] = useState('idle');
+  const [storyStatusMsg, setStoryStatusMsg] = useState('');
+
+  const handleStorySubmit = async (e) => {
+    e.preventDefault();
+    if (!storyForm.name.trim()) {
+      setStoryStatus('error');
+      setStoryStatusMsg('Please enter your name or preferred alias.');
+      return;
+    }
+    if (!storyForm.email.trim() || !storyForm.email.includes('@')) {
+      setStoryStatus('error');
+      setStoryStatusMsg('Please enter a valid email address.');
+      return;
+    }
+    if (!storyForm.story.trim() || storyForm.story.trim().length < 10) {
+      setStoryStatus('error');
+      setStoryStatusMsg('Please share at least a few words (10+ characters) for your story.');
+      return;
+    }
+    if (!storyForm.consent) {
+      setStoryStatus('error');
+      setStoryStatusMsg('Please confirm permission for DCVC to review your story submission.');
+      return;
+    }
+
+    setStoryStatus('loading');
+    const composedMessage = [
+      storyForm.city.trim() ? `City / Area: ${storyForm.city.trim()}` : '',
+      `Community Story:\n${storyForm.story.trim()}`
+    ].filter(Boolean).join('\n\n');
+
+    const res = await submitContact({
+      name: storyForm.name.trim(),
+      email: storyForm.email.trim(),
+      topic: 'Community Story Submission',
+      subject: 'Community Story Submission',
+      message: composedMessage
+    });
+
+    if (res.success) {
+      setStoryStatus('success');
+      setStoryStatusMsg(res.message || 'Thank you! Your story has been received by our DCVC team.');
+      setStoryForm({ name: '', email: '', city: '', story: '', consent: false });
+      try {
+        confetti({ particleCount: 55, spread: 65, origin: { y: 0.6 }, disableForReducedMotion: true });
+      } catch {
+        // Safe fallback
+      }
+    } else {
+      setStoryStatus('error');
+      setStoryStatusMsg(res.message || 'Unable to submit your story right now. Please try again or email info@diversitycollective.org.');
+    }
+  };
 
   useEffect(() => {
     return translationService.subscribe((lang) => setCurrentLang(lang));
@@ -72,6 +132,7 @@ export default function Home() {
   const [customDonation, setCustomDonation] = useState('');
   const [selectedEventCategory, setSelectedEventCategory] = useState('all');
   const [cmsPrograms, setCmsPrograms] = useState(() => cmsStore.getPrograms() || programsList);
+  const [cmsSpecialEngagements, setCmsSpecialEngagements] = useState(() => cmsStore.getSpecialEngagements() || specialEngagements);
   const [cmsEvents, setCmsEvents] = useState(() => cmsStore.getEvents() || liveEvents);
   const [cmsSponsors, setCmsSponsors] = useState(() => cmsStore.getSponsors() || sponsorsList);
   const [cmsSettings, setCmsSettings] = useState(() => cmsStore.getSettings() || orgInfo);
@@ -80,6 +141,7 @@ export default function Home() {
   useEffect(() => {
     const unsubscribe = cmsStore.subscribe((data) => {
       setCmsPrograms(cmsStore.getPrograms());
+      setCmsSpecialEngagements(cmsStore.getSpecialEngagements());
       setCmsEvents(cmsStore.getEvents());
       setCmsSponsors(cmsStore.getSponsors());
       setCmsSettings(cmsStore.getSettings());
@@ -370,6 +432,7 @@ export default function Home() {
     );
     const heroImg = matchedProg?.heroImage || fallbackImg;
     const images = matchedProg?.images?.length ? matchedProg.images : [heroImg];
+    const hasActiveExternalLink = item.showExternalLink !== false && Boolean(item.externalLink && item.externalLink.trim());
     return {
       slug: item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
       title: item.name,
@@ -381,8 +444,9 @@ export default function Home() {
       heroImage: heroImg,
       images,
       programGroup: bucket,
-      ctaLink: item.externalLink || item.link || '/community',
-      isExternal: Boolean(item.externalLink)
+      ctaLink: hasActiveExternalLink ? item.externalLink : (item.link || '/community'),
+      isExternal: hasActiveExternalLink,
+      externalLabel: item.externalLinkLabel?.trim() || 'Visit Program Resource'
     };
   };
   const findGroup = (needle, fallbackImg, bucket) => {
@@ -773,7 +837,7 @@ export default function Home() {
                         rel="noopener noreferrer"
                         className="btn-primary py-2.5 px-4 text-xs font-bold shadow-md hover:shadow-lg inline-flex items-center justify-center gap-1.5 text-center group"
                       >
-                        <span>Visit Program Resource</span>
+                        <span>{program.externalLabel || 'Visit Program Resource'}</span>
                         <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </a>
                     ) : (
@@ -970,7 +1034,7 @@ export default function Home() {
           </div>
 
           <MobileCarousel cols={2} autoScrollMs={5000} className="items-stretch" cardClassName="h-full flex flex-col">
-            {cmsStore.getSpecialEngagements().map((eng) => (
+            {cmsSpecialEngagements.map((eng) => (
               <CardSpotlight
                 key={eng.id}
                 className="card-vibrant-indigo overflow-hidden h-full w-full flex flex-col shadow-md hover:shadow-xl"
@@ -981,7 +1045,7 @@ export default function Home() {
                 glare={true}
               >
                 <div className="flex flex-col flex-1">
-                  <div className="w-full h-56 sm:h-64 shrink-0 overflow-hidden bg-slate-100 relative">
+                  <div className="w-full aspect-[16/9] shrink-0 overflow-hidden bg-slate-100 relative">
                     <img
                       src={eng.image || (Array.isArray(eng.images) && eng.images[0]) || '/images/youth-umbrella.jpg'}
                       alt={eng.title}
@@ -1001,7 +1065,10 @@ export default function Home() {
                   </div>
                 </div>
                 <div className="px-6 sm:px-7 pb-6 sm:pb-7 pt-2 mt-auto">
-                  <Link to={eng.link || '/programs'} className="btn-secondary w-full justify-center text-xs font-bold">
+                  <Link
+                    to={eng.link && !['/programs', '/community'].includes(eng.link) ? eng.link : `/special-engagements/${eng.slug || eng.id}`}
+                    className="btn-secondary w-full justify-center text-xs font-bold"
+                  >
                     <span>{eng.ctaText || 'Learn More'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
@@ -1745,13 +1812,18 @@ export default function Home() {
               </p>
 
               <div className="pt-2">
-                <a
-                  href="mailto:info@diversitycollective.org?subject=Community%20Story%20Submission"
-                  className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[#F4A261] hover:bg-[#F7B277] !text-slate-950 font-bold text-xs sm:text-sm shadow-sm hover:-translate-y-0.5 transition-all duration-200"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStoryStatus('idle');
+                    setStoryStatusMsg('');
+                    setStoryModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[#F4A261] hover:bg-[#F7B277] !text-slate-950 font-bold text-xs sm:text-sm shadow-sm hover:-translate-y-0.5 transition-all duration-200 cursor-pointer"
                 >
                   <span>Submit Your Story to DCVC</span>
                   <span aria-hidden="true">→</span>
-                </a>
+                </button>
               </div>
             </div>
           </div>
@@ -1808,12 +1880,14 @@ export default function Home() {
               <span className="truncate max-w-[280px] sm:max-w-none text-center">{finalCtaProps.primaryCtaText || 'Make a Community Gift Online'}</span>
               <ArrowRight className="w-4 h-4 flex-shrink-0" />
             </Link>
-            <Link
-              to="/volunteer"
-              className="w-full sm:w-auto py-3.5 sm:py-4 px-5 sm:px-8 rounded-2xl border-2 border-white/20 hover:border-white/50 bg-white/10 hover:bg-white/15 text-white text-xs sm:text-sm font-bold transition-all backdrop-blur-md interactive-card-3d flex items-center justify-center text-center max-w-full"
-            >
-              <span className="truncate max-w-[280px] sm:max-w-none text-center">{finalCtaProps.secondaryCtaText || 'Explore Volunteer Roles'}</span>
-            </Link>
+            {finalCtaProps.showSecondaryCta !== false && (
+              <Link
+                to="/volunteer"
+                className="w-full sm:w-auto py-3.5 sm:py-4 px-5 sm:px-8 rounded-2xl border-2 border-white/20 hover:border-white/50 bg-white/10 hover:bg-white/15 text-white text-xs sm:text-sm font-bold transition-all backdrop-blur-md interactive-card-3d flex items-center justify-center text-center max-w-full"
+              >
+                <span className="truncate max-w-[280px] sm:max-w-none text-center">{finalCtaProps.secondaryCtaText || 'Explore Volunteer Roles'}</span>
+              </Link>
+            )}
           </div>
 
           <p className="text-xs text-purple-200/80 pt-2 font-medium">
@@ -1822,6 +1896,157 @@ export default function Home() {
 
         </div>
       </section>
+
+      {storyModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="story-modal-title"
+          onClick={() => setStoryModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl bg-white border border-slate-200 shadow-2xl p-6 sm:p-8 relative max-h-[90vh] overflow-y-auto text-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setStoryModalOpen(false)}
+              aria-label="Close story submission modal"
+              className="absolute top-4 right-4 p-2 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="space-y-1.5 mb-5 pr-8">
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-100 text-[#5A1E65]">
+                Community Voices · Ventura County
+              </span>
+              <h3 id="story-modal-title" className="font-display text-2xl font-black text-slate-950">
+                Submit Your Story to DCVC
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Share an experience, reflection, or moment of belonging with our community. You may use your first name or a preferred alias.
+              </p>
+            </div>
+
+            {storyStatus === 'success' ? (
+              <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="font-bold text-sm text-emerald-950">Story Received!</h4>
+                    <p className="text-xs text-emerald-900 mt-1 leading-relaxed">{storyStatusMsg}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStoryModalOpen(false)}
+                  className="w-full py-2.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleStorySubmit} className="space-y-4">
+                {storyStatus === 'error' && (
+                  <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{storyStatusMsg}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label htmlFor="story-name" className="block text-xs font-bold text-slate-800 mb-1">
+                      Name or Preferred Alias <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="story-name"
+                      type="text"
+                      required
+                      value={storyForm.name}
+                      onChange={(e) => setStoryForm((p) => ({ ...p, name: e.target.value }))}
+                      placeholder="e.g., Alex R."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:ring-2 focus:ring-purple-600 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="story-email" className="block text-xs font-bold text-slate-800 mb-1">
+                      Email Address <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="story-email"
+                      type="email"
+                      required
+                      value={storyForm.email}
+                      onChange={(e) => setStoryForm((p) => ({ ...p, email: e.target.value }))}
+                      placeholder="you@example.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:ring-2 focus:ring-purple-600 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="story-city" className="block text-xs font-bold text-slate-800 mb-1">
+                    City in Ventura County (Optional)
+                  </label>
+                  <input
+                    id="story-city"
+                    type="text"
+                    value={storyForm.city}
+                    onChange={(e) => setStoryForm((p) => ({ ...p, city: e.target.value }))}
+                    placeholder="e.g., Ventura, Oxnard, Thousand Oaks"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:ring-2 focus:ring-purple-600 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="story-body" className="block text-xs font-bold text-slate-800 mb-1">
+                    Your Story or Reflection <span className="text-rose-600">*</span>
+                  </label>
+                  <textarea
+                    id="story-body"
+                    rows={4}
+                    required
+                    value={storyForm.story}
+                    onChange={(e) => setStoryForm((p) => ({ ...p, story: e.target.value }))}
+                    placeholder="Share your experience with DCVC or our Ventura County LGBTQ+ community..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:ring-2 focus:ring-purple-600 outline-none resize-y"
+                  />
+                </div>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={storyForm.consent}
+                    onChange={(e) => setStoryForm((p) => ({ ...p, consent: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 accent-[#5A1E65]"
+                  />
+                  <span className="text-[11px] text-slate-700 leading-relaxed">
+                    I give Diversity Collective Ventura County permission to review my submission and follow up via email if needed.
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={storyStatus === 'loading'}
+                  className="w-full py-3 rounded-full bg-[#5A1E65] hover:bg-purple-900 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {storyStatus === 'loading' ? (
+                    <span>Sending Story...</span>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>Submit Story</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -187,16 +187,6 @@ export default function WeeklyScheduleManager({ onToast }) {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleResetDefaults}
-            className="px-3.5 py-2 rounded-xl text-slate-600 hover:text-slate-900 border border-slate-200 hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Restore official default schedule"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-            <span>Reset Defaults</span>
-          </button>
-
-          <button
-            type="button"
             onClick={openCreateModal}
             className="btn-primary py-2 px-4 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
           >

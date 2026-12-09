@@ -49,7 +49,7 @@ export const communityDetailsData = {
     frequency: "1st & 3rd Wednesday of the Month, 7:00 PM – 9:00 PM",
     location: "DCVC Community Resource Center",
     facilitator: "DCVC Adult Programs Committee",
-    contact: "info@diversitycollective.org",
+    contact: "",
     overview: "Navigating career, finances, dating, chosen family, housing, and life transitions as an LGBTQ+ adult. An open, casual peer group for adults 18+ to connect authentically.",
     guidelines: [
       "Confidentiality and peer respect are sacred.",
@@ -85,7 +85,7 @@ export const communityDetailsData = {
     frequency: "2nd Thursday of the Month, 6:00 PM – 7:30 PM",
     location: "DCVC Community Resource Center",
     facilitator: "DCVC Senior Advocacy Working Group",
-    contact: "info@diversitycollective.org",
+    contact: "",
     overview: "Honoring and celebrating our LGBTQ+ trailblazers and elders ages 55 and older. Dedicated to combatting senior isolation, sharing historical memories, and promoting joyful, dignified aging.",
     guidelines: [
       "Honor lived history and intergenerational wisdom.",
@@ -103,7 +103,7 @@ export const communityDetailsData = {
     frequency: "1st & 3rd Tuesday of the Month, 6:30 PM – 8:00 PM",
     location: "DCVC Community Resource Center",
     facilitator: "Diversity Toastmasters Executive Board",
-    contact: "info@diversitycollective.org",
+    contact: "",
     overview: "An LGBTQ+ and affirming Toastmasters International club providing a supportive space to hone public speaking, communication, and executive leadership skills.",
     guidelines: [
       "Constructive, uplifting evaluations that build confidence.",
@@ -120,7 +120,7 @@ export const communityDetailsData = {
     frequency: "2nd Tuesday of the Month, 6:30 PM",
     location: "DCVC Community Resource Center",
     facilitator: "PFLAG Ventura Chapter Leadership",
-    contact: "info@diversitycollective.org",
+    contact: "",
     overview: "The nation's largest organization dedicated to supporting, educating, and advocating for LGBTQ+ people and their families. Monthly parent circles and ally education.",
     guidelines: [
       "Open to all parents, family members, educators, and allies.",
@@ -137,7 +137,7 @@ export const communityDetailsData = {
     frequency: "Every Monday, 7:00 PM – 8:30 PM",
     location: "DCVC Community Resource Center",
     facilitator: "NA Fellowship Trusted Servants",
-    contact: "info@diversitycollective.org",
+    contact: "",
     overview: "An LGBTQ+ welcoming 12-step recovery meeting providing fellowship, mutual strength, and hope for individuals recovering from substance use disorders.",
     guidelines: [
       "Anonymity is the spiritual foundation of all our traditions.",
@@ -171,12 +171,12 @@ export function getCommunityGroupData(groupNameOrSlug) {
   return {
     slug: key,
     name: groupNameOrSlug,
-    category: "Affirming Community Circle",
+    category: "Affirming Community Group",
     ages: "All Ages",
     frequency: "Monthly Gathering",
     location: "DCVC Community Resource Center, 2471 Portola Road, Ventura, CA",
     facilitator: "DCVC Community Program Leads",
-    contact: "info@diversitycollective.org",
+    contact: "",
     overview: "An affirming, volunteer-supported community gathering hosted at Diversity Collective Ventura County.",
     guidelines: [
       "Confidentiality and peer respect are strictly observed.",

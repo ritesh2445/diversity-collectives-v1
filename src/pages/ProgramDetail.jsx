@@ -12,7 +12,12 @@ import {
   ShieldCheck, 
   Heart,
   Share2,
-  Check
+  Check,
+  X,
+  Package,
+  Send,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import { programsList, orgInfo } from '../data/dcvcData';
 import { getCommunityGroupData } from '../data/communityData';
@@ -20,15 +25,107 @@ import { cmsStore } from '../services/cmsStore';
 import { useLiveOrgInfo } from '../hooks/useCmsLive';
 import { usePageMeta } from '../utils/seo';
 import { shareCardWithImage } from '../utils/shareWithImage';
+import { submitInquiry } from '../services/api';
 import SendVoicemailButton from '../components/SendVoicemailButton';
 import CardSpotlight from '../components/CardSpotlight';
 import AutoSlideImage from '../components/AutoSlideImage.jsx';
+import TurnstileWidget from '../components/TurnstileWidget';
+
+const SAFER_SEX_SUPPLY_OPTIONS = [
+  'External Condoms',
+  'Internal Condoms',
+  'Dental Dams',
+  'Water-Based Lubricant',
+  'Silicone-Based Lubricant',
+  'Sexual Health & PrEP/PEP Info Guides'
+];
 
 export default function ProgramDetail() {
   const liveOrg = useLiveOrgInfo();
   const { slug } = useParams();
   const [programs, setPrograms] = useState(() => cmsStore.getPrograms());
   const [copied, setCopied] = useState(false);
+
+  // Safer Sex Kit Mail-Order Form State
+  const [showKitModal, setShowKitModal] = useState(false);
+  const [kitForm, setKitForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    streetAddress: '',
+    city: '',
+    state: 'CA',
+    zip: '',
+    supplies: ['External Condoms', 'Water-Based Lubricant'],
+    discreetPackaging: 'Yes — Plain, unmarked envelope/package',
+    notes: ''
+  });
+  const [kitTurnstileToken, setKitTurnstileToken] = useState('');
+  const [kitStatus, setKitStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'error'
+  const [kitMessage, setKitMessage] = useState('');
+
+  const toggleKitSupply = (item) => {
+    setKitForm((prev) => {
+      const exists = prev.supplies.includes(item);
+      return {
+        ...prev,
+        supplies: exists ? prev.supplies.filter((s) => s !== item) : [...prev.supplies, item]
+      };
+    });
+  };
+
+  const handleKitSubmit = async (e) => {
+    e.preventDefault();
+    if (!kitForm.name.trim() || !kitForm.email.trim() || !kitForm.streetAddress.trim() || !kitForm.city.trim() || !kitForm.zip.trim()) {
+      setKitStatus('error');
+      setKitMessage('Please complete your name, email address, and full mailing address.');
+      return;
+    }
+
+    setKitStatus('loading');
+    setKitMessage('');
+
+    const formattedMessage = [
+      `Safer Sex Kit Mail Order Request ('SHINE With Me')`,
+      `Recipient Name: ${kitForm.name.trim()}`,
+      `Email: ${kitForm.email.trim()}`,
+      `Phone: ${kitForm.phone.trim() || 'Not provided'}`,
+      `Mailing Address: ${kitForm.streetAddress.trim()}, ${kitForm.city.trim()}, ${kitForm.state.trim() || 'CA'} ${kitForm.zip.trim()}`,
+      `Requested Supplies: ${kitForm.supplies.length > 0 ? kitForm.supplies.join(', ') : 'Standard Kit'}`,
+      `Packaging Preference: ${kitForm.discreetPackaging}`,
+      kitForm.notes.trim() ? `Additional Notes: ${kitForm.notes.trim()}` : ''
+    ].filter(Boolean).join('\n');
+
+    const res = await submitInquiry({
+      type: 'safer_sex_kit',
+      name: kitForm.name.trim(),
+      email: kitForm.email.trim(),
+      phone: kitForm.phone.trim(),
+      subject: `Safer Sex Kit Mail Order — ${kitForm.name.trim()}`,
+      message: formattedMessage,
+      turnstileToken: kitTurnstileToken
+    });
+
+    if (res.success) {
+      setKitStatus('success');
+      setKitMessage(res.message || 'Your safer sex kit order has been submitted to Diversity SHINES!');
+      setKitForm({
+        name: '',
+        email: '',
+        phone: '',
+        streetAddress: '',
+        city: '',
+        state: 'CA',
+        zip: '',
+        supplies: ['External Condoms', 'Water-Based Lubricant'],
+        discreetPackaging: 'Yes — Plain, unmarked envelope/package',
+        notes: ''
+      });
+    } else {
+      setKitStatus('error');
+      setKitMessage(res.message || 'Unable to submit your kit request. Please try again or email shines@diversitycollective.org.');
+    }
+  };
 
   useEffect(() => {
     const unsub = cmsStore.subscribe(() => {
@@ -60,7 +157,7 @@ export default function ProgramDetail() {
           "Open to all community members and allies",
           "Free drop-in participation hosted at the DCVC Community Resource Center"
         ],
-        contactEmail: comm.contact || "info@diversitycollective.org",
+        contactEmail: (comm.contact && comm.contact.toLowerCase() !== 'info@diversitycollective.org') ? comm.contact : "",
         contactPhone: "(805) 644-5428",
         ctaText: "Learn More",
         ctaLink: `/programs/${comm.slug}`
@@ -195,25 +292,29 @@ export default function ProgramDetail() {
                   </>
                 )}
               </div>
-              <div className="flex items-start gap-2.5">
-                <Mail className="w-4 h-4 text-[#5A1E65] mt-0.5 flex-shrink-0" />
-                <div>
-                  <span className="font-bold text-slate-900">Contact Email: </span>
-                  <a href={`mailto:${program.contactEmail}`} className="text-[#5A1E65] hover:underline font-bold">
-                    {program.contactEmail}
-                  </a>
+              {program.contactEmail && (
+                <div className="flex items-start gap-2.5">
+                  <Mail className="w-4 h-4 text-[#5A1E65] mt-0.5 flex-shrink-0" />
+                  <div>
+                    <span className="font-bold text-slate-900">Contact Email: </span>
+                    <a href={`mailto:${program.contactEmail}`} className="text-[#5A1E65] hover:underline font-bold">
+                      {program.contactEmail}
+                    </a>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             <div className="pt-2 flex flex-wrap items-center gap-4">
-              <a
-                href={`mailto:${program.contactEmail}`}
-                className="btn-primary py-3.5 px-7 text-sm font-bold inline-flex items-center gap-2 shadow-md hover:shadow-xl"
-              >
-                <Mail className="w-4 h-4" />
-                <span>Contact Program Lead</span>
-              </a>
+              {program.contactEmail && (
+                <a
+                  href={`mailto:${program.contactEmail}`}
+                  className="btn-primary py-3.5 px-7 text-sm font-bold inline-flex items-center gap-2 shadow-md hover:shadow-xl"
+                >
+                  <Mail className="w-4 h-4" />
+                  <span>Contact Program Lead</span>
+                </a>
+              )}
               <a
                 href={orgInfo.address.googleMapsUrl}
                 target="_blank"
@@ -299,7 +400,7 @@ export default function ProgramDetail() {
               Free Confidential HIV & STI Screenings
             </h3>
             <p className="text-sm md:text-base text-slate-700 leading-relaxed max-w-3xl font-medium">
-              We offer free confidential HIV and STI screenings every 1st Monday of the month from 3:00 PM – 7:00 PM performed by state-certified testing counselors. Our STI screenings include syphilis, chlamydia, and gonorrhea. We also provide PrEP & PEP navigation and free 'SHINE With Me' safer sex kits (mail order or pick up at the CRC).
+              We offer free confidential HIV and STI screenings every 1st Monday of the month from 3:00 PM – 7:00 PM performed by state-certified testing counselors. Our STI screenings include syphilis, chlamydia, and gonorrhea. We also provide PrEP & PEP navigation and free 'SHINE With Me' safer sex kits (mail order or pick up at the CRC). Services are offered in English only.
             </p>
             <div className="flex flex-wrap items-center gap-4 pt-2">
               <Link 
@@ -309,15 +410,18 @@ export default function ProgramDetail() {
                 <span>Book HIV/STI Screening Slot</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
-              <a 
-                href="https://wkf.ms/3PhSCAl"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-secondary py-3.5 px-6 text-xs sm:text-sm font-bold bg-white inline-flex items-center gap-2"
+              <button
+                type="button"
+                onClick={() => {
+                  setKitStatus('idle');
+                  setKitMessage('');
+                  setShowKitModal(true);
+                }}
+                className="btn-secondary py-3.5 px-6 text-xs sm:text-sm font-bold bg-white inline-flex items-center gap-2 cursor-pointer"
               >
+                <Package className="w-4 h-4 text-[#5A1E65]" />
                 <span>Order Free Safer Sex Kit by Mail</span>
-                <ArrowUpRight className="w-4 h-4" />
-              </a>
+              </button>
             </div>
           </div>
         </section>
@@ -354,6 +458,253 @@ export default function ProgramDetail() {
           ))}
         </div>
       </section>
+
+      {/* Safer Sex Kit Mail-Order Modal */}
+      {showKitModal && (
+        <div
+          className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-[99995] flex items-center justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="safer-sex-kit-modal-title"
+        >
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-purple-100 space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-rose-800 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                  Diversity SHINES · Free &amp; Confidential
+                </span>
+                <h3 id="safer-sex-kit-modal-title" className="font-display font-black text-2xl text-slate-950 tracking-tight mt-1.5">
+                  Order Free Safer Sex Kit by Mail
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 font-medium">
+                  Delivered discreetly at no cost. Orders are sent directly to our Diversity SHINES team at shines@diversitycollective.org.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowKitModal(false)}
+                aria-label="Close safer sex kit order form"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {kitStatus === 'success' ? (
+              <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3 text-center">
+                <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+                <h4 className="font-display font-black text-lg text-emerald-950">Order Request Received</h4>
+                <p className="text-xs sm:text-sm text-emerald-800 font-medium">{kitMessage}</p>
+                <button
+                  type="button"
+                  onClick={() => setShowKitModal(false)}
+                  className="btn-primary py-2.5 px-6 text-xs font-bold mt-2 cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleKitSubmit} className="space-y-4">
+                {kitStatus === 'error' && kitMessage && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{kitMessage}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label htmlFor="kit-name" className="block text-xs font-bold text-slate-800 mb-1">
+                      Full Name / Preferred Name *
+                    </label>
+                    <input
+                      id="kit-name"
+                      type="text"
+                      required
+                      value={kitForm.name}
+                      onChange={(e) => setKitForm({ ...kitForm, name: e.target.value })}
+                      placeholder="Your name"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="kit-email" className="block text-xs font-bold text-slate-800 mb-1">
+                      Email Address *
+                    </label>
+                    <input
+                      id="kit-email"
+                      type="email"
+                      required
+                      value={kitForm.email}
+                      onChange={(e) => setKitForm({ ...kitForm, email: e.target.value })}
+                      placeholder="you@example.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="kit-phone" className="block text-xs font-bold text-slate-800 mb-1">
+                    Phone Number (Optional)
+                  </label>
+                  <input
+                    id="kit-phone"
+                    type="tel"
+                    value={kitForm.phone}
+                    onChange={(e) => setKitForm({ ...kitForm, phone: e.target.value })}
+                    placeholder="(805) 555-0199"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="kit-street" className="block text-xs font-bold text-slate-800 mb-1">
+                    Mailing Street Address *
+                  </label>
+                  <input
+                    id="kit-street"
+                    type="text"
+                    required
+                    value={kitForm.streetAddress}
+                    onChange={(e) => setKitForm({ ...kitForm, streetAddress: e.target.value })}
+                    placeholder="Street address & apt/unit"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label htmlFor="kit-city" className="block text-xs font-bold text-slate-800 mb-1">
+                      City *
+                    </label>
+                    <input
+                      id="kit-city"
+                      type="text"
+                      required
+                      value={kitForm.city}
+                      onChange={(e) => setKitForm({ ...kitForm, city: e.target.value })}
+                      placeholder="Ventura"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="kit-state" className="block text-xs font-bold text-slate-800 mb-1">
+                      State *
+                    </label>
+                    <input
+                      id="kit-state"
+                      type="text"
+                      required
+                      value={kitForm.state}
+                      onChange={(e) => setKitForm({ ...kitForm, state: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="kit-zip" className="block text-xs font-bold text-slate-800 mb-1">
+                      ZIP Code *
+                    </label>
+                    <input
+                      id="kit-zip"
+                      type="text"
+                      required
+                      value={kitForm.zip}
+                      onChange={(e) => setKitForm({ ...kitForm, zip: e.target.value })}
+                      placeholder="93003"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-bold text-slate-800 mb-2">
+                    Select Supplies to Include
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {SAFER_SEX_SUPPLY_OPTIONS.map((item) => {
+                      const checked = kitForm.supplies.includes(item);
+                      return (
+                        <label
+                          key={item}
+                          className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                            checked ? 'bg-purple-50 border-purple-300 text-[#5A1E65]' : 'bg-slate-50 border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleKitSupply(item)}
+                            className="rounded text-[#5A1E65] focus:ring-[#5A1E65]"
+                          />
+                          <span>{item}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="kit-packaging" className="block text-xs font-bold text-slate-800 mb-1">
+                    Packaging Preference
+                  </label>
+                  <select
+                    id="kit-packaging"
+                    value={kitForm.discreetPackaging}
+                    onChange={(e) => setKitForm({ ...kitForm, discreetPackaging: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                  >
+                    <option value="Yes — Plain, unmarked envelope/package">Yes — Plain, unmarked envelope/package</option>
+                    <option value="Standard Diversity SHINES package">Standard Diversity SHINES package</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="kit-notes" className="block text-xs font-bold text-slate-800 mb-1">
+                    Special Instructions or Delivery Notes (Optional)
+                  </label>
+                  <textarea
+                    id="kit-notes"
+                    rows={2}
+                    value={kitForm.notes}
+                    onChange={(e) => setKitForm({ ...kitForm, notes: e.target.value })}
+                    placeholder="Any specific preferences or delivery instructions..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#5A1E65]"
+                  />
+                </div>
+
+                <TurnstileWidget onVerify={setKitTurnstileToken} />
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowKitModal(false)}
+                    className="btn-secondary py-2.5 px-5 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={kitStatus === 'loading'}
+                    className="btn-primary py-2.5 px-6 text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    {kitStatus === 'loading' ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Submitting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" />
+                        <span>Submit Kit Request</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
     </div>
   );

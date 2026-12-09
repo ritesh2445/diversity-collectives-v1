@@ -187,7 +187,7 @@ export default function DynamicSchemaFields({
                     </select>
                   ) : field.type === 'radio' ? (
                     <div role="radiogroup" aria-labelledby={inputId} className="grid grid-cols-2 gap-2.5 pt-0.5">
-                      {(field.options || ['Yes', 'No']).map((opt) => {
+                      {(Array.isArray(field.options) && field.options.length > 0 ? field.options : ['Yes', 'No']).map((opt) => {
                         const val = typeof opt === 'object' && opt !== null ? String(opt.value ?? opt.label ?? '') : String(opt || '');
                         const lbl = typeof opt === 'object' && opt !== null ? String(opt.label ?? opt.value ?? '') : String(opt || '');
                         const selected = rawVal === val;

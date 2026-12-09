@@ -50,7 +50,7 @@ export default function ResourceSubmit() {
   const [statusMsg, setStatusMsg] = useState('');
   const [formData, setFormData] = useState(() => ({
     ...buildInitialValues(schema.fields, {
-      category: 'Healthcare & Mental Health',
+      category: '',
       city: 'Ventura',
       spanishAvailable: false,
       freeOrSlidingScale: false
@@ -166,33 +166,7 @@ export default function ResourceSubmit() {
         {/* Form Card */}
         <div className="p-6 sm:p-10 rounded-3xl bg-white border-2 border-slate-200 shadow-xl">
           
-          {status === 'success' ? (
-            <div className="text-center py-8 space-y-4">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-              <h2 className="font-display text-2xl font-black text-slate-900">Resource Submitted Successfully!</h2>
-              <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-                {statusMsg}
-              </p>
-              <div className="pt-4 flex flex-wrap justify-center gap-3">
-                <Link to="/resources" className="btn-primary py-2.5 px-6 text-xs font-bold">
-                  View Community Resources
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatus('idle');
-                    setStatusMsg('');
-                  }}
-                  className="py-2.5 px-5 rounded-full border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  Submit Another Resource
-                </button>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-6">
               
               {status === 'error' && (
                 <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
@@ -231,6 +205,42 @@ export default function ResourceSubmit() {
                 action="resource_submission"
               />
 
+              {/* Inline Success Message near Submit Button (prevents scroll jump) */}
+              {status === 'success' && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="p-5 sm:p-6 rounded-2xl bg-emerald-50 border-2 border-emerald-300 space-y-3 shadow-sm"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="font-display text-lg font-black text-emerald-950">Resource Submitted Successfully!</h2>
+                      <p className="text-xs sm:text-sm text-emerald-900 font-medium leading-relaxed">
+                        {statusMsg}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link to="/resources" className="btn-primary py-2 px-5 text-xs font-bold">
+                      View Community Resources
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatus('idle');
+                        setStatusMsg('');
+                      }}
+                      className="py-2 px-4 rounded-full border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      Submit Another Resource
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Submit Button */}
               <button
                 type="submit"
@@ -251,7 +261,6 @@ export default function ResourceSubmit() {
               </button>
 
             </form>
-          )}
 
         </div>
 

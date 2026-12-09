@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Phone, 
@@ -19,7 +19,8 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 import { resourcesDirectory } from '../data/dcvcData';
-import { cmsStore } from '../services/cmsStore';
+import { cmsStore, normalizeResourcesDirectory } from '../services/cmsStore';
+import { fetchAndApplyLiveSiteState, getApiBase } from '../services/liveSync';
 import { useLiveOrgInfo } from '../hooks/useCmsLive';
 import { getResourceCardTheme, subscribeToCardThemes } from '../services/cardThemeStore.js';
 import CardSpotlight from '../components/CardSpotlight';
@@ -33,7 +34,26 @@ export default function Resources() {
   const [sortBy, setSortBy] = useState('default'); // 'default' | 'name-asc' | 'name-desc' | 'category'
   const [currentPage, setCurrentPage] = useState(1);
   const listPageSize = 15;
-  const [dirGroups, setDirGroups] = useState(() => cmsStore.getResources() || resourcesDirectory);
+  const listTopRef = useRef(null);
+
+  const handleListPageChange = (nextPage) => {
+    setCurrentPage(nextPage);
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => {
+        if (listTopRef.current) {
+          const rect = listTopRef.current.getBoundingClientRect();
+          const targetTop = Math.max(0, rect.top + window.scrollY - 110);
+          window.scrollTo({ top: targetTop, behavior: 'smooth' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+    }
+  };
+  const [dirGroups, setDirGroups] = useState(() => {
+    const res = cmsStore.getResources?.();
+    return Array.isArray(res) && res.length > 0 ? res : normalizeResourcesDirectory(resourcesDirectory);
+  });
   const [, setCardThemeVersion] = useState(0);
 
   useEffect(() => {
@@ -42,18 +62,100 @@ export default function Resources() {
     });
   }, []);
 
+  const [approvedDbResources, setApprovedDbResources] = useState([]);
+
   useEffect(() => {
+    fetchAndApplyLiveSiteState({ force: true }).catch(() => {});
+    fetch(`${getApiBase()}/resources/approved`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data.resources)) {
+          const parsed = data.resources
+            .map((inq) => {
+              const msg = String(inq?.message || '');
+              const pick = (label) => {
+                const m = msg.match(new RegExp(`^${label}:\\s*(.+)$`, 'im'));
+                return m ? m[1].trim() : '';
+              };
+              const subjMatch = String(inq?.subject || '').match(/Resource Submission:\s*(.+?)\s*\(([^)]+)\)\s*$/i);
+              const name = pick('Organization') || (subjMatch ? subjMatch[1].trim() : '') || inq?.name || '';
+              const category = pick('Category') || (subjMatch ? subjMatch[2].trim() : '') || '';
+              if (!name || !category) return null;
+              const city = pick('City') || '';
+              const rawAddress = pick('Address');
+              const address = rawAddress && rawAddress !== 'N/A'
+                ? (city && !rawAddress.toLowerCase().includes(city.toLowerCase()) ? `${rawAddress}, ${city}` : rawAddress)
+                : city;
+              const rawWebsite = pick('Website');
+              const website = rawWebsite && rawWebsite !== 'N/A' ? rawWebsite : '';
+              const description = pick('Description') || msg || '';
+              return {
+                id: `res-inq-${inq.id}`,
+                name,
+                category,
+                phone: inq.phone || '',
+                address,
+                city,
+                website,
+                url: website,
+                description,
+                notes: description,
+                spanishAvailable: /^yes$/i.test(pick('Spanish Available')),
+                isFreeOrSlidingScale: !/^no$/i.test(pick('Sliding Scale / Free')),
+                verified: true
+              };
+            })
+            .filter(Boolean);
+          setApprovedDbResources(parsed);
+        }
+      })
+      .catch(() => {});
+
     return cmsStore.subscribe((data) => {
-      if (Array.isArray(data?.resources) && data.resources.length > 0 && data.resources[0]?.items) {
-        setDirGroups(data.resources);
+      const next = cmsStore.getResources?.() || data?.resources;
+      if (Array.isArray(next)) {
+        setDirGroups(normalizeResourcesDirectory(next, resourcesDirectory, data?.deletedResources || []));
       }
     });
   }, []);
 
-  const categories = ['All', ...dirGroups.map((g) => g.category)];
+  const mergedDirGroups = useMemo(() => {
+    if (!approvedDbResources.length) return dirGroups;
+    const deletedSet = new Set(
+      (cmsStore.getData?.()?.deletedResources || []).map((x) => String(x).toLowerCase().trim())
+    );
+    const groups = dirGroups.map((g) => ({
+      ...g,
+      items: [...(g.items || [])]
+    }));
+    const existingKeys = new Set();
+    for (const g of groups) {
+      for (const item of g.items) {
+        if (item.id) existingKeys.add(String(item.id).toLowerCase().trim());
+        if (item.name) existingKeys.add(String(item.name).toLowerCase().trim());
+      }
+    }
+    for (const item of approvedDbResources) {
+      const idKey = String(item.id).toLowerCase().trim();
+      const nameKey = String(item.name).toLowerCase().trim();
+      if (deletedSet.has(idKey) || deletedSet.has(nameKey)) continue;
+      if (existingKeys.has(idKey) || existingKeys.has(nameKey)) continue;
+      existingKeys.add(idKey);
+      existingKeys.add(nameKey);
+      let grp = groups.find((g) => g.category.toLowerCase() === item.category.toLowerCase());
+      if (!grp) {
+        grp = { category: item.category, items: [] };
+        groups.push(grp);
+      }
+      grp.items.push(item);
+    }
+    return groups;
+  }, [dirGroups, approvedDbResources]);
+
+  const categories = ['All', ...mergedDirGroups.map((g) => g.category)];
 
   const filteredCategories = useMemo(() => {
-    return dirGroups.map(cat => {
+    return mergedDirGroups.map(cat => {
       let items = cat.items || [];
       if (selectedCategory !== 'All' && cat.category !== selectedCategory) return null;
       if (searchQuery.trim() !== '') {
@@ -72,7 +174,7 @@ export default function Resources() {
       if (items.length === 0) return null;
       return { ...cat, items };
     }).filter(Boolean);
-  }, [dirGroups, selectedCategory, searchQuery, sortBy]);
+  }, [mergedDirGroups, selectedCategory, searchQuery, sortBy]);
 
   const flattenedResources = useMemo(() => {
     const all = filteredCategories.flatMap((cat) =>
@@ -244,7 +346,7 @@ export default function Resources() {
             </button>
           </div>
         ) : viewMode === 'list' ? (
-          <div className="space-y-4">
+          <div ref={listTopRef} className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 font-semibold px-1">
               <span>
                 Showing {((safeCurrentPage - 1) * listPageSize) + 1}–{Math.min(safeCurrentPage * listPageSize, flattenedResources.length)} of {flattenedResources.length} verified resources
@@ -255,7 +357,7 @@ export default function Resources() {
             <div className="bg-white rounded-3xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
               {paginatedListResources.map((item) => (
                 <div
-                  key={`${item.category}-${item.name}`}
+                  key={item.id || `${item.category}-${item.name}`}
                   className="p-4 sm:p-5 hover:bg-purple-50/30 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                 >
                   <div className="space-y-1.5 flex-1 min-w-0">
@@ -332,7 +434,7 @@ export default function Resources() {
               <div className="flex items-center justify-center gap-2 pt-4">
                 <button
                   type="button"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  onClick={() => handleListPageChange(Math.max(1, safeCurrentPage - 1))}
                   disabled={safeCurrentPage <= 1}
                   className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1"
                 >
@@ -344,7 +446,7 @@ export default function Resources() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setCurrentPage((p) => Math.min(totalListPages, p + 1))}
+                  onClick={() => handleListPageChange(Math.min(totalListPages, safeCurrentPage + 1))}
                   disabled={safeCurrentPage >= totalListPages}
                   className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1"
                 >
@@ -370,10 +472,12 @@ export default function Resources() {
                   {catGroup.items.map((item) => {
                     const theme = getResourceCardTheme(catGroup.category, item);
                     const softGradientBg = `linear-gradient(145deg, ${theme.gradientFrom || '#FAF5FF'} 0%, ${theme.gradientVia || theme.gradientFrom || '#FAF5FF'} 50%, ${theme.gradientTo || '#FFFFFF'} 100%)`;
+                    const itemDescription = item.notes || item.description || '';
+                    const itemWebsiteUrl = item.url || item.website || '';
 
                     return (
                       <CardSpotlight
-                        key={item.name}
+                        key={item.id || `${catGroup.category}-${item.name}`}
                         className="rounded-3xl relative overflow-hidden transition-all duration-300 flex flex-col h-full w-full min-h-[500px] border-2"
                         style={{
                           background: softGradientBg,
@@ -444,7 +548,7 @@ export default function Resources() {
                               <span>Confidential Health &amp; Peer Navigation</span>
                             </div>
                             <p className="text-sm sm:text-base text-slate-800 font-serif italic leading-relaxed line-clamp-3">
-                              &ldquo;{item.notes}&rdquo;
+                              &ldquo;{itemDescription}&rdquo;
                             </p>
                           </div>
 
@@ -496,10 +600,10 @@ export default function Resources() {
                             )}
 
                             {/* Solid Primary Action Button with White Text */}
-                            {item.url && (
+                            {itemWebsiteUrl && (
                               <a
-                                href={item.url}
-                                target={item.url.startsWith('http') ? '_blank' : '_self'}
+                                href={itemWebsiteUrl}
+                                target={itemWebsiteUrl.startsWith('http') ? '_blank' : '_self'}
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
                                 style={{

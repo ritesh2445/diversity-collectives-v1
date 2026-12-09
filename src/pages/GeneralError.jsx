@@ -66,6 +66,16 @@ export class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('Unhandled React Error:', error, errorInfo);
+    const msg = String(error?.message || '');
+    const isChunkLoadError = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg);
+    if (isChunkLoadError && typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+      const key = 'dcvc_chunk_reload_at';
+      const last = Number(sessionStorage.getItem(key) || 0);
+      if (!last || Date.now() - last > 15000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+      }
+    }
   }
 
   resetErrorBoundary = () => {

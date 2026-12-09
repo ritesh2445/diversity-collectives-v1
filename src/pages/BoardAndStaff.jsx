@@ -145,9 +145,11 @@ export default function BoardAndStaff() {
                 >
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-                        {member.role || member.title || 'Board Member'}
-                      </span>
+                      {(member.title || member.role) ? (
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                          {member.title || member.role}
+                        </span>
+                      ) : <span />}
                       <Award className="w-4 h-4 text-purple-600 group-hover:scale-110 transition-transform" />
                     </div>
 

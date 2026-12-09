@@ -14,13 +14,17 @@
 import { createClient } from '@libsql/client/web';
 import { executeZeffySync } from './zeffySync.js';
 import { resolveAppreciationTier } from './appreciationTiers.js';
-import { runAllMigrations } from './schemaMigrations.js';
+import { runAllMigrations, ensureContactSubmissionsFlexibleStatus } from './schemaMigrations.js';
 import {
   readSiteState,
+  readSiteStateStaged,
+  readSiteStateMeta,
+  migrateLegacySiteStateStep,
   writeSiteStatePatch,
   resetSiteState,
   getUndoHistory,
-  undoLastSiteStateChange
+  undoLastSiteStateChange,
+  tursoPipelineExecute
 } from './siteStateService.js';
 import {
   listNewsArticles,
@@ -109,7 +113,8 @@ import {
   templateEventRsvpConfirmation,
   templateEventRsvpStaffNotification,
   templateInquiryAcknowledgment,
-  templateInquiryStaffNotification
+  templateInquiryStaffNotification,
+  templateAppointmentCancellationConfirmation
 } from './emailTemplates.js';
 
 // Helper: Response with standard JSON & CORS
@@ -641,15 +646,56 @@ async function sendEmail({ apiKey, from, to, replyTo, subject, html, text }) {
   return await res.json();
 }
 
-// Helper: Turso libSQL Client Factory
+// Helper: Turso libSQL Client Factory with per-query AbortController + execute timeout
 function getDb(env) {
   if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) {
     return null;
   }
-  return createClient({
+  const client = createClient({
     url: env.TURSO_DATABASE_URL,
-    authToken: env.TURSO_AUTH_TOKEN
+    authToken: env.TURSO_AUTH_TOKEN,
+    concurrency: 4,
+    fetch: (input, init = {}) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      const upstream = init?.signal;
+      if (upstream) {
+        if (upstream.aborted) controller.abort();
+        else upstream.addEventListener('abort', () => controller.abort(), { once: true });
+      }
+      return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+    }
   });
+  const origExecute = client.execute.bind(client);
+  client.execute = (stmt) => {
+    let timer;
+    return Promise.race([
+      origExecute(stmt),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Turso query timed out after 15000ms')), 15000);
+      })
+    ]).finally(() => clearTimeout(timer));
+  };
+  if (typeof client.batch === 'function') {
+    const origBatch = client.batch.bind(client);
+    client.batch = (stmts, mode) => {
+      let timer;
+      return Promise.race([
+        origBatch(stmts, mode),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Turso batch timed out after 15000ms')), 15000);
+        })
+      ]).finally(() => clearTimeout(timer));
+    };
+  }
+  const httpBase = String(env.TURSO_DATABASE_URL)
+    .replace(/^libsql:\/\//i, 'https://')
+    .replace(/\/+$/, '');
+  client._tursoHttp = {
+    url: httpBase,
+    authToken: env.TURSO_AUTH_TOKEN
+  };
+  return client;
 }
 
 let donationSchemaEnsured = false;
@@ -693,9 +739,30 @@ async function ensureDonationSchema(db) {
   }
 }
 
-// Yelp Directory Live Hype & Rating In-Memory Edge Cache
+// Yelp Directory Live Hype & Rating In-Memory Fallback Cache (used only when DB is unconfigured)
 const directoryHypeIpSet = new Set();
 const directoryMetricsMap = new Map();
+let directoryMetricsSchemaReady = false;
+
+async function ensureDirectoryMetricsSchema(db) {
+  if (directoryMetricsSchemaReady || !db) return;
+  const statements = [
+    `ALTER TABLE businesses ADD COLUMN rating_sum REAL DEFAULT 0`,
+    `ALTER TABLE businesses ADD COLUMN rating_count INTEGER DEFAULT 0`,
+    `ALTER TABLE businesses ADD COLUMN rating REAL DEFAULT 0`,
+    `ALTER TABLE businesses ADD COLUMN hypes INTEGER DEFAULT 0`,
+    `CREATE TABLE IF NOT EXISTS business_hypes (
+      business_id TEXT NOT NULL,
+      ip_hash TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now')),
+      PRIMARY KEY (business_id, ip_hash)
+    )`
+  ];
+  for (const sql of statements) {
+    try { await db.execute({ sql, args: [] }); } catch (_) {}
+  }
+  directoryMetricsSchemaReady = true;
+}
 
 // Router
 export default {
@@ -1806,13 +1873,115 @@ export default {
       // 4.6. Live Site State: Public Retrieval (GET /api/site-state)
       // Returns persisted Hero Design, Layout Blocks, Global Site Theme & CMS
       // =======================================================================
+      if (pathname === '/api/site-state/migrate-legacy' && request.method === 'POST') {
+        const db = getDb(env);
+        const step = url.searchParams.get('step') || 'status';
+        try {
+          const out = await migrateLegacySiteStateStep(db, step);
+          return jsonResponse({ success: true, ...out }, 200, cors);
+        } catch (err) {
+          return errorResponse(err.message || 'Migration step failed', 500, null, cors);
+        }
+      }
+
       if (pathname === '/api/site-state' && request.method === 'GET') {
         const db = getDb(env);
-        const result = await readSiteState(db);
         const sinceVersionRaw = url.searchParams.get('sinceVersion');
         const sinceVersion = sinceVersionRaw !== null ? Number(sinceVersionRaw) : NaN;
         const noStoreCors = { ...cors, 'Cache-Control': 'no-store, max-age=0' };
 
+        if (url.searchParams.get('meta') === '1') {
+          const meta = await readSiteStateMeta(db, { includeBreakdown: url.searchParams.get('breakdown') === '1' });
+          return jsonResponse({ success: true, ...(meta || {}) }, 200, noStoreCors);
+        }
+
+        const meta = await readSiteStateMeta(db);
+        if (Number.isFinite(sinceVersion) && sinceVersion > 0 && meta && sinceVersion === Number(meta.version || 0)) {
+          return jsonResponse({
+            success: true,
+            unchanged: true,
+            version: meta.version,
+            updatedAt: meta.updatedAt
+          }, 200, noStoreCors);
+        }
+
+        const partParam = url.searchParams.get('part');
+        if (partParam) {
+          const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+          if (partParam === 'core' && Number.isFinite(sinceVersion) && sinceVersion > 0 && meta && sinceVersion === Number(meta.version || 0)) {
+            return jsonResponse({
+              success: true,
+              unchanged: true,
+              version: meta.version,
+              updatedAt: meta.updatedAt
+            }, 200, noStoreCors);
+          }
+
+          if (edgeCache && meta && Number(meta.version || 0) > 0) {
+            const partCacheKey = new Request(`https://dcvc-cache.internal/site-state/v${Number(meta.version)}/staged/${encodeURIComponent(partParam)}`);
+            const cachedPartResp = await edgeCache.match(partCacheKey).catch(() => null);
+            if (cachedPartResp) {
+              return new Response(cachedPartResp.body, {
+                status: 200,
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...noStoreCors
+                }
+              });
+            }
+          }
+
+          const stagedResult = await readSiteStateStaged(db, { part: partParam });
+          const stagedJson = JSON.stringify({
+            success: true,
+            version: stagedResult.version,
+            updatedAt: stagedResult.updatedAt,
+            updatedBy: stagedResult.updatedBy,
+            state: stagedResult.state || {},
+            ...(Array.isArray(stagedResult.pendingParts) ? { pendingParts: stagedResult.pendingParts } : {}),
+            ...(stagedResult.part ? { part: stagedResult.part } : {})
+          });
+
+          if (edgeCache && Number(stagedResult.version || 0) > 0) {
+            const partCacheKey = new Request(`https://dcvc-cache.internal/site-state/v${Number(stagedResult.version)}/staged/${encodeURIComponent(partParam)}`);
+            const putPromise = edgeCache.put(
+              partCacheKey,
+              new Response(stagedJson, {
+                status: 200,
+                headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' }
+              })
+            ).catch(() => {});
+            if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(putPromise);
+          }
+
+          return new Response(stagedJson, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+              ...(Number(stagedResult.version || 0) === 0 && Number(meta?.version || 0) > 0
+                ? { 'X-Site-State-Diag': String(stagedResult._readError || 'staged-v0').slice(0, 180) }
+                : {}),
+              ...noStoreCors
+            }
+          });
+        }
+
+        const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+        if (edgeCache && meta && Number(meta.version || 0) > 0) {
+          const cacheKey = new Request(`https://dcvc-cache.internal/site-state/v${Number(meta.version)}`);
+          const cachedResp = await edgeCache.match(cacheKey).catch(() => null);
+          if (cachedResp) {
+            return new Response(cachedResp.body, {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json',
+                ...noStoreCors
+              }
+            });
+          }
+        }
+
+        const result = await readSiteStateStaged(db, { part: 'core' });
         if (Number.isFinite(sinceVersion) && sinceVersion === Number(result.version || 0)) {
           return jsonResponse({
             success: true,
@@ -1822,13 +1991,41 @@ export default {
           }, 200, noStoreCors);
         }
 
-        return jsonResponse({
+        const bodyJson = JSON.stringify({
           success: true,
           version: result.version,
           updatedAt: result.updatedAt,
           updatedBy: result.updatedBy,
-          state: result.state || {}
-        }, 200, noStoreCors);
+          state: result.state || {},
+          ...(Array.isArray(result.pendingParts) ? { pendingParts: result.pendingParts } : {})
+        });
+
+        if (edgeCache && Number(result.version || 0) > 0) {
+          const cacheKey = new Request(`https://dcvc-cache.internal/site-state/v${Number(result.version)}`);
+          const cacheResp = new Response(bodyJson, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+              'Cache-Control': 'public, max-age=3600'
+            }
+          });
+          const putPromise = edgeCache.put(cacheKey, cacheResp).catch(() => {});
+          if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(putPromise);
+        }
+
+        const extraDiagHeaders =
+          Number(result.version || 0) === 0 && Number(meta?.version || 0) > 0
+            ? { 'X-Site-State-Diag': String(result._readError || 'read-returned-v0').slice(0, 180) }
+            : {};
+
+        return new Response(bodyJson, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            ...extraDiagHeaders,
+            ...noStoreCors
+          }
+        });
       }
 
       // =======================================================================
@@ -1836,41 +2033,234 @@ export default {
       // =======================================================================
       if (pathname.startsWith('/api/documents/download/') && request.method === 'GET') {
         const docFilename = decodeURIComponent(pathname.replace('/api/documents/download/', '')).trim();
+        const isAttachment = url.searchParams.get('download') === '1';
         const db = getDb(env);
         if (!db || !docFilename) {
           return errorResponse('Document not found.', 404, null, cors);
         }
 
-        try {
-          const rowRes = await db.execute({
-            sql: `SELECT filename, title, file_data_base64, mime_type FROM uploaded_documents WHERE filename = ? LIMIT 1`,
-            args: [docFilename]
-          });
+        const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+        const docVersion = url.searchParams.get('v') || '';
+        const cacheKey = new Request(`https://dcvc-cache.internal/documents/v3/${encodeURIComponent(docFilename)}?dl=${isAttachment ? '1' : '0'}&v=${encodeURIComponent(docVersion)}`);
+        if (edgeCache) {
+          const cachedDoc = await edgeCache.match(cacheKey).catch(() => null);
+          if (cachedDoc) {
+            return new Response(cachedDoc.body, {
+              status: 200,
+              headers: {
+                ...cors,
+                'Content-Type': cachedDoc.headers.get('Content-Type') || 'application/pdf',
+                'Content-Disposition': cachedDoc.headers.get('Content-Disposition') || `${isAttachment ? 'attachment' : 'inline'}; filename="${docFilename}"`,
+                'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800'
+              }
+            });
+          }
+        }
 
-          if (!rowRes.rows || rowRes.rows.length === 0) {
+        try {
+          const runTursoSql = async (sql, args, timeoutMs = 20000) => {
+            if (db._tursoHttp?.url && db._tursoHttp?.authToken) {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), timeoutMs);
+              try {
+                const tursoRes = await fetch(`${db._tursoHttp.url}/v2/pipeline`, {
+                  method: 'POST',
+                  signal: controller.signal,
+                  headers: {
+                    'Authorization': `Bearer ${db._tursoHttp.authToken}`,
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({
+                    requests: [
+                      {
+                        type: 'execute',
+                        stmt: {
+                          sql,
+                          args: args.map((v) =>
+                            typeof v === 'number'
+                              ? { type: 'integer', value: String(v) }
+                              : { type: 'text', value: String(v ?? '') }
+                          )
+                        }
+                      },
+                      { type: 'close' }
+                    ]
+                  })
+                });
+                if (!tursoRes.ok) return null;
+                const tursoJson = await tursoRes.json();
+                const execRes = tursoJson?.results?.[0]?.response?.result;
+                const cols = (execRes?.cols || []).map((c) => c.name);
+                const firstRow = execRes?.rows?.[0];
+                if (!firstRow || cols.length === 0) return null;
+                const out = {};
+                cols.forEach((colName, idx) => {
+                  out[colName] = firstRow[idx]?.value ?? null;
+                });
+                return out;
+              } finally {
+                clearTimeout(timer);
+              }
+            }
+            const rowRes = await db.execute({ sql, args });
+            return rowRes.rows?.[0] || null;
+          };
+
+          // 1. Fast path: check chunked storage table (instant O(1) per chunk)
+          const chunkCountRes = await db.execute({
+            sql: `SELECT COUNT(*) AS cnt FROM uploaded_document_chunks WHERE filename = ?`,
+            args: [docFilename]
+          }).catch(() => null);
+          const storedChunksCount = Number(chunkCountRes?.rows?.[0]?.cnt || 0);
+
+          if (storedChunksCount > 0) {
+            const disposition = `${isAttachment ? 'attachment' : 'inline'}; filename="${docFilename}"`;
+            const pdfHeaders = {
+              ...cors,
+              'Content-Type': 'application/pdf',
+              'Content-Disposition': disposition,
+              'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800'
+            };
+            let nextIdx = 0;
+            const STREAM_BATCH_CHUNKS = 3;
+            const stream = new ReadableStream({
+              async pull(controller) {
+                try {
+                  if (nextIdx >= storedChunksCount) {
+                    controller.close();
+                    return;
+                  }
+                  const endIdx = Math.min(storedChunksCount, nextIdx + STREAM_BATCH_CHUNKS);
+                  const chunkRes = await db.execute({
+                    sql: `SELECT chunk_data FROM uploaded_document_chunks WHERE filename = ? AND chunk_index >= ? AND chunk_index < ? ORDER BY chunk_index ASC`,
+                    args: [docFilename, nextIdx, endIdx]
+                  });
+                  const rows = chunkRes?.rows || [];
+                  if (rows.length === 0) {
+                    controller.error(new Error(`Missing chunk ${nextIdx} for ${docFilename}`));
+                    return;
+                  }
+                  nextIdx += rows.length;
+                  for (const row of rows) {
+                    const chunkVal = row?.chunk_data;
+                    if (!chunkVal) {
+                      controller.error(new Error(`Empty chunk for ${docFilename}`));
+                      return;
+                    }
+                    const cleanChunk = String(chunkVal).replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+                    const bin = atob(cleanChunk);
+                    const u8 = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+                    controller.enqueue(u8);
+                  }
+                } catch (streamErr) {
+                  controller.error(streamErr);
+                }
+              }
+            });
+            return new Response(stream, { status: 200, headers: pdfHeaders });
+          }
+
+          const metaRow = await runTursoSql(
+            `SELECT filename, title, mime_type, LENGTH(file_data_base64) AS b64_len FROM uploaded_documents WHERE filename = ? LIMIT 1`,
+            [docFilename],
+            20000
+          );
+
+          if (!metaRow) {
+            // Only fall back to static asset if no uploaded record exists in Turso
+            const staticUrl = `${env.FRONTEND_BASE_URL || 'https://diversitycollective.org'}/documents/sponsorships/${encodeURIComponent(docFilename)}`;
+            const staticRes = await fetch(staticUrl).catch(() => null);
+            if (staticRes && staticRes.ok && /pdf/i.test(staticRes.headers.get('content-type') || '')) {
+              const staticBytes = new Uint8Array(await staticRes.arrayBuffer());
+              const disposition = `${isAttachment ? 'attachment' : 'inline'}; filename="${docFilename}"`;
+              const pdfHeaders = {
+                ...cors,
+                'Content-Type': 'application/pdf',
+                'Content-Disposition': disposition,
+                'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800'
+              };
+              return new Response(staticBytes.buffer, { status: 200, headers: pdfHeaders });
+            }
             return errorResponse('Document not found.', 404, null, cors);
           }
 
-          const doc = rowRes.rows[0];
-          const rawBase64 = String(doc.file_data_base64 || '')
-            .replace(/^data:[^;]+;base64,/i, '')
-            .replace(/\s+/g, '');
+          const mimeType = metaRow.mime_type || 'application/pdf';
+          const resolvedFilename = metaRow.filename || docFilename;
+          const totalLen = Number(metaRow.b64_len || 0);
+          const disposition = `${isAttachment ? 'attachment' : 'inline'}; filename="${resolvedFilename || 'document.pdf'}"`;
+          const pdfHeaders = {
+            ...cors,
+            'Content-Type': mimeType,
+            'Content-Disposition': disposition,
+            'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800'
+          };
 
-          // Decode base64 to binary buffer
-          const binaryString = atob(rawBase64);
+          const CHUNK_SIZE = 720000; // Multiple of 4 for standalone base64 chunk decoding
+          if (totalLen > CHUNK_SIZE) {
+            // Legacy unchunked rows > 1.44MB cannot be read via O(N^2) SUBSTR without Turso timeout
+            if (totalLen > CHUNK_SIZE * 2) {
+              return errorResponse(
+                'This large PDF was stored in legacy single-row format and timed out. Please re-upload it once in Admin -> Sponsorships to migrate it to fast chunked storage.',
+                503,
+                null,
+                cors
+              );
+            }
+            let offset = 1;
+            const stream = new ReadableStream({
+              async pull(controller) {
+                if (offset > totalLen) {
+                  controller.close();
+                  return;
+                }
+                const chunkRow = await runTursoSql(
+                  `SELECT SUBSTR(file_data_base64, ?, ?) AS chunk FROM uploaded_documents WHERE filename = ? LIMIT 1`,
+                  [offset, CHUNK_SIZE, docFilename],
+                  30000
+                );
+                offset += CHUNK_SIZE;
+                const chunkB64 = String(chunkRow?.chunk || '').replace(/\s+/g, '');
+                if (!chunkB64) {
+                  controller.close();
+                  return;
+                }
+                const bin = atob(chunkB64);
+                const u8 = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+                controller.enqueue(u8);
+              }
+            });
+            return new Response(stream, { status: 200, headers: pdfHeaders });
+          }
+
+          const fullRow = await runTursoSql(
+            `SELECT file_data_base64 FROM uploaded_documents WHERE filename = ? LIMIT 1`,
+            [docFilename],
+            20000
+          );
+          const rawBase64 = String(fullRow?.file_data_base64 || '');
+          if (!rawBase64) {
+            return errorResponse('Document not found or could not be loaded from storage.', 503, null, cors);
+          }
+          const cleanB64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+          const binaryString = atob(cleanB64);
           const bytes = new Uint8Array(binaryString.length);
           for (let i = 0; i < binaryString.length; i++) {
             bytes[i] = binaryString.charCodeAt(i);
           }
 
+          if (edgeCache) {
+            const putPromise = edgeCache.put(
+              cacheKey,
+              new Response(bytes.slice(0).buffer, { status: 200, headers: pdfHeaders })
+            ).catch(() => {});
+            if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(putPromise);
+          }
+
           return new Response(bytes.buffer, {
             status: 200,
-            headers: {
-              ...cors,
-              'Content-Type': doc.mime_type || 'application/pdf',
-              'Content-Disposition': `inline; filename="${doc.filename || 'document.pdf'}"`,
-              'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800'
-            }
+            headers: pdfHeaders
           });
         } catch (err) {
           return errorResponse(`Failed to stream document: ${err.message}`, 500, null, cors);
@@ -1931,9 +2321,10 @@ export default {
         }
 
         try { await db.execute('ALTER TABLE businesses ADD COLUMN gallery_images TEXT'); } catch (_) {}
+        await ensureDirectoryMetricsSchema(db);
 
         let query = `
-          SELECT id, slug, name, category, description, address, city, zip, phone, email, website, instagram, hours, logo_url, cover_url, gallery_images, is_featured, is_verified, created_at
+          SELECT id, slug, name, category, description, address, city, zip, phone, email, website, instagram, hours, logo_url, cover_url, gallery_images, is_featured, is_verified, rating, rating_count, hypes, created_at
           FROM businesses
           WHERE status = 'approved' 
             AND (website NOT LIKE '%example.com%' AND website NOT LIKE '%.example%')
@@ -1967,7 +2358,30 @@ export default {
 
         const result = await db.execute({ sql: query, args });
         const hasMore = result.rows.length > limit;
-        const items = hasMore ? result.rows.slice(0, limit) : result.rows;
+        const rawItems = hasMore ? result.rows.slice(0, limit) : result.rows;
+
+        const hypedSet = new Set();
+        if (rawItems.length > 0 && clientIp) {
+          try {
+            const ipHash = await sha256Hex(clientIp);
+            const hRes = await db.execute({
+              sql: `SELECT business_id FROM business_hypes WHERE ip_hash = ?`,
+              args: [ipHash]
+            });
+            for (const r of (hRes.rows || [])) {
+              hypedSet.add(r.business_id);
+            }
+          } catch (_) {}
+        }
+
+        const items = rawItems.map((row) => ({
+          ...row,
+          rating: Number(row.rating || 0),
+          ratingCount: Number(row.rating_count || 0),
+          hypes: Number(row.hypes || 0),
+          isHyped: hypedSet.has(row.id)
+        }));
+
         const nextCursor = hasMore && items.length > 0
           ? `${items[items.length - 1].created_at}|${items[items.length - 1].id}`
           : null;
@@ -1977,30 +2391,53 @@ export default {
           businesses: items,
           hasMore,
           nextCursor
-        }, 200, cors);
+        }, 200, { ...cors, 'Cache-Control': 'no-store' });
       }
 
       // =======================================================================
       // 6. Business Directory: Single Profile (GET /api/directory/:slug)
       // =======================================================================
       if (pathname.startsWith('/api/directory/') && request.method === 'GET') {
-        const slug = pathname.replace('/api/directory/', '');
+        const rawSlug = pathname.replace('/api/directory/', '');
+        let slug = rawSlug;
+        try { slug = decodeURIComponent(rawSlug); } catch (_) {}
         const db = getDb(env);
         if (!db) return errorResponse('Database not configured', 503, null, cors);
 
+        await ensureDirectoryMetricsSchema(db);
+
         const result = await db.execute({
-          sql: `SELECT * FROM businesses WHERE slug = ? AND status = 'approved' LIMIT 1`,
-          args: [slug]
+          sql: `SELECT * FROM businesses WHERE (slug = ? OR id = ?) AND status = 'approved' LIMIT 1`,
+          args: [slug, slug]
         });
 
         if (result.rows.length === 0) {
           return errorResponse('Business profile not found', 404, null, cors);
         }
 
+        const row = result.rows[0];
+        let isHyped = false;
+        if (clientIp) {
+          try {
+            const ipHash = await sha256Hex(clientIp);
+            const hRes = await db.execute({
+              sql: `SELECT 1 FROM business_hypes WHERE business_id = ? AND ip_hash = ? LIMIT 1`,
+              args: [row.id, ipHash]
+            });
+            isHyped = (hRes.rows || []).length > 0;
+          } catch (_) {}
+        }
+
         return jsonResponse({
           success: true,
-          business: result.rows[0]
-        }, 200, cors);
+          business: {
+            ...row,
+            rating: Number(row.rating || 0),
+            ratingCount: Number(row.rating_count || 0),
+            hypes: Number(row.hypes || 0),
+            isHyped
+          }
+        }, 200, { ...cors, 'Cache-Control': 'no-store' });
       }
 
       // =======================================================================
@@ -2008,13 +2445,52 @@ export default {
       // Calculates overall rating automatically without showing public comments
       // =======================================================================
       if (pathname.startsWith('/api/directory/') && pathname.endsWith('/rate') && request.method === 'POST') {
-        const bizId = pathname.replace('/api/directory/', '').replace('/rate', '');
+        const rawBizId = pathname.replace('/api/directory/', '').replace('/rate', '');
+        let bizId = rawBizId;
+        try { bizId = decodeURIComponent(rawBizId); } catch (_) {}
         const body = await request.json().catch(() => ({}));
         const rating = Math.max(1, Math.min(5, Number(body.rating) || 5));
 
-        const metrics = directoryMetricsMap.get(bizId) || { sum: 190, count: 40 };
-        metrics.sum = (metrics.sum || 190) + rating;
-        metrics.count = (metrics.count || 40) + 1;
+        const db = getDb(env);
+        if (db) {
+          try {
+            await ensureDirectoryMetricsSchema(db);
+            const found = await db.execute({
+              sql: `SELECT id FROM businesses WHERE (id = ? OR slug = ?) AND status = 'approved' LIMIT 1`,
+              args: [bizId, bizId]
+            });
+            if (found.rows.length > 0) {
+              const targetId = found.rows[0].id;
+              const upd = await db.execute({
+                sql: `UPDATE businesses
+                      SET rating_sum = COALESCE(rating_sum, 0) + ?,
+                          rating_count = COALESCE(rating_count, 0) + 1,
+                          rating = ROUND((COALESCE(rating_sum, 0) + ?) * 1.0 / (COALESCE(rating_count, 0) + 1), 1),
+                          updated_at = datetime('now')
+                      WHERE id = ?
+                      RETURNING rating, rating_count`,
+                args: [rating, rating, targetId]
+              });
+              const row = upd.rows?.[0];
+              if (row) {
+                return jsonResponse({
+                  success: true,
+                  message: 'Rating recorded. Overall score calculated automatically.',
+                  rating: Number(row.rating),
+                  ratingCount: Number(row.rating_count)
+                }, 200, cors);
+              }
+            } else {
+              return errorResponse('Business not found or not approved', 404, null, cors);
+            }
+          } catch (err) {
+            return errorResponse('Failed to save rating to database', 500, err.message, cors);
+          }
+        }
+
+        const metrics = directoryMetricsMap.get(bizId) || { sum: 0, count: 0, hypes: 0 };
+        metrics.sum = (metrics.sum || 0) + rating;
+        metrics.count = (metrics.count || 0) + 1;
         const avg = Number((metrics.sum / metrics.count).toFixed(1));
         metrics.rating = avg;
         directoryMetricsMap.set(bizId, metrics);
@@ -2032,22 +2508,71 @@ export default {
       // 1 tap per IP address with AirDrop radar wave live trigger
       // =======================================================================
       if (pathname.startsWith('/api/directory/') && pathname.endsWith('/hype') && request.method === 'POST') {
-        const bizId = pathname.replace('/api/directory/', '').replace('/hype', '');
-        const ipKey = `${bizId}:${clientIp || '127.0.0.1'}`;
+        const rawBizId = pathname.replace('/api/directory/', '').replace('/hype', '');
+        let bizId = rawBizId;
+        try { bizId = decodeURIComponent(rawBizId); } catch (_) {}
+        const ip = clientIp || '127.0.0.1';
+
+        const db = getDb(env);
+        if (db) {
+          try {
+            await ensureDirectoryMetricsSchema(db);
+            const found = await db.execute({
+              sql: `SELECT id, hypes FROM businesses WHERE (id = ? OR slug = ?) AND status = 'approved' LIMIT 1`,
+              args: [bizId, bizId]
+            });
+            if (found.rows.length > 0) {
+              const targetId = found.rows[0].id;
+              const ipHash = await sha256Hex(ip);
+              const ins = await db.execute({
+                sql: `INSERT OR IGNORE INTO business_hypes (business_id, ip_hash) VALUES (?, ?)`,
+                args: [targetId, ipHash]
+              });
+              if (!ins.rowsAffected || ins.rowsAffected === 0) {
+                return jsonResponse({
+                  success: false,
+                  alreadyHyped: true,
+                  message: 'You have already hyped this affirming business from your IP address.',
+                  hypes: Number(found.rows[0].hypes || 0)
+                }, 200, cors);
+              }
+              const upd = await db.execute({
+                sql: `UPDATE businesses
+                      SET hypes = COALESCE(hypes, 0) + 1,
+                          updated_at = datetime('now')
+                      WHERE id = ?
+                      RETURNING hypes`,
+                args: [targetId]
+              });
+              const newHypes = Number(upd.rows?.[0]?.hypes ?? (Number(found.rows[0].hypes || 0) + 1));
+              return jsonResponse({
+                success: true,
+                message: 'Hype counted! Live score updated.',
+                hypes: newHypes
+              }, 200, cors);
+            } else {
+              return errorResponse('Business not found or not approved', 404, null, cors);
+            }
+          } catch (err) {
+            return errorResponse('Failed to save hype to database', 500, err.message, cors);
+          }
+        }
+
+        const ipKey = `${bizId}:${ip}`;
 
         if (directoryHypeIpSet.has(ipKey)) {
-          const metrics = directoryMetricsMap.get(bizId) || { hypes: 120 };
+          const metrics = directoryMetricsMap.get(bizId) || { hypes: 0 };
           return jsonResponse({
             success: false,
             alreadyHyped: true,
             message: 'You have already hyped this affirming business from your IP address.',
-            hypes: metrics.hypes || 120
+            hypes: metrics.hypes || 0
           }, 200, cors);
         }
 
         directoryHypeIpSet.add(ipKey);
-        const metrics = directoryMetricsMap.get(bizId) || { hypes: 120 };
-        metrics.hypes = (metrics.hypes || 120) + 1;
+        const metrics = directoryMetricsMap.get(bizId) || { sum: 0, count: 0, hypes: 0 };
+        metrics.hypes = (metrics.hypes || 0) + 1;
         directoryMetricsMap.set(bizId, metrics);
 
         return jsonResponse({
@@ -2258,7 +2783,7 @@ export default {
           audioMimeType = body.mimeType || body.audio_mime_type || 'audio/webm';
           audioBase64 = body.audio || body.audioBase64 || '';
           if (audioBase64) {
-            const cleanBase64 = audioBase64.replace(/^data:[^;]+;base64,/, '');
+            const cleanBase64 = String(audioBase64).replace(/^data:[^,]*;base64,/i, '').replace(/\s+/g, '');
             const binary = atob(cleanBase64);
             audioBytes = new Uint8Array(binary.length);
             for (let i = 0; i < binary.length; i++) {
@@ -2326,6 +2851,44 @@ export default {
                 now.toISOString()
               ]
             });
+            if (!storedInR2 && audioBase64 && audioBase64.length > 65536) {
+              try {
+                await db.execute({
+                  sql: `CREATE TABLE IF NOT EXISTS voicemail_parts (
+                    part_key TEXT PRIMARY KEY,
+                    voicemail_id TEXT NOT NULL,
+                    part_idx INTEGER NOT NULL,
+                    part_data TEXT NOT NULL,
+                    created_at TEXT DEFAULT (datetime('now'))
+                  )`,
+                  args: []
+                });
+                await db.execute({
+                  sql: `CREATE INDEX IF NOT EXISTS idx_voicemail_parts_voicemail_id ON voicemail_parts (voicemail_id, part_idx)`,
+                  args: []
+                }).catch(() => {});
+                const totalChunks = Math.ceil(audioBase64.length / 65536);
+                const partStmts = [];
+                for (let idx = 0; idx < totalChunks; idx++) {
+                  const chunk = audioBase64.slice(idx * 65536, (idx + 1) * 65536);
+                  partStmts.push({
+                    sql: `INSERT OR REPLACE INTO voicemail_parts (part_key, voicemail_id, part_idx, part_data, created_at)
+                          VALUES (?, ?, ?, ?, datetime('now'))`,
+                    args: [`${id}#${idx}`, id, idx, chunk]
+                  });
+                }
+                for (let i = 0; i < partStmts.length; i += 6) {
+                  const batch = partStmts.slice(i, i + 6);
+                  if (typeof db.batch === 'function') {
+                    await db.batch(batch, 'write');
+                  } else {
+                    await Promise.all(batch.map((s) => db.execute(s)));
+                  }
+                }
+              } catch (partErr) {
+                console.warn('[Voicemail] voicemail_parts write notice:', partErr?.message || partErr);
+              }
+            }
           } catch (dbErr) {
             console.warn('[Voicemail] DB insert error, attempting table creation fallback:', dbErr.message);
             try {
@@ -2564,21 +3127,27 @@ export default {
           return errorResponse('Appointment scheduling database is currently unavailable. Please call (805) 644-5428.', 503, null, cors);
         }
 
-        if (inquiryType === 'appointment' && db) {
-          const appointmentMessage = message.includes('Can we leave you a voicemail?')
-            ? message
-            : [
-                message,
-                `Can we leave you a voicemail?: ${body.voicemailConsent}`,
-                `Can we send you text messages?: ${body.smsConsent}`,
-                `May we contact you by email?: ${body.emailConsent}`
-              ].filter(Boolean).join('\n');
+        const appointmentMessage = inquiryType === 'appointment'
+          ? (message.includes('Can we leave you a voicemail?')
+              ? message
+              : [
+                  `Appointment Date: ${date}`,
+                  `Time Slot: ${slot}`,
+                  body.service ? `Service: ${body.service}` : '',
+                  message,
+                  `Can we leave you a voicemail?: ${body.voicemailConsent ?? 'Not specified'}`,
+                  `Can we send you text messages?: ${body.smsConsent ?? 'Not specified'}`,
+                  `May we contact you by email?: ${body.emailConsent ?? 'Not specified'}`
+                ].filter(Boolean).join('\n'))
+          : message;
 
-          const normalizedSubject =
-            subject.includes(date) && subject.includes(`(${slot})`)
+        const normalizedAppointmentSubject = inquiryType === 'appointment'
+          ? (subject.includes(date) && subject.includes(`(${slot})`)
               ? `[${inquiryType.toUpperCase()}] ${subject}`
-              : `[${inquiryType.toUpperCase()}] ${subject} — ${date} (${slot})`;
+              : `[${inquiryType.toUpperCase()}] ${subject} — ${date} (${slot})`)
+          : subject;
 
+        if (inquiryType === 'appointment' && db) {
           // Revalidate availability immediately before saving and atomically insert only if slot is still open
           const slotCheck = await db.execute({
             sql: `SELECT count(*) as bookedCount FROM contact_submissions
@@ -2609,7 +3178,7 @@ export default {
               name,
               email,
               body.phone || '',
-              normalizedSubject,
+              normalizedAppointmentSubject,
               appointmentMessage,
               clientIp,
               `%${date}%`,
@@ -2656,8 +3225,8 @@ export default {
           name,
           email,
           phone: body.phone || '',
-          subject,
-          message,
+          subject: inquiryType === 'appointment' ? normalizedAppointmentSubject : subject,
+          message: inquiryType === 'appointment' ? appointmentMessage : message,
           reference: id
         });
         const userTpl = templateInquiryAcknowledgment({
@@ -2665,12 +3234,17 @@ export default {
           name,
           subject,
           date,
-          slot
+          slot,
+          reference: id,
+          email,
+          frontendBaseUrl: env.FRONTEND_BASE_URL || 'https://diversitycollective.org'
         });
 
         const staffRecipient = (inquiryType === 'appointment')
-          ? 'office@diversitycollective.org'
-          : (env.DCVC_STAFF_EMAIL || 'info@diversitycollective.org');
+          ? ['shines@diversitycollective.org', 'office@diversitycollective.org']
+          : (inquiryType === 'safer_sex_kit')
+            ? 'shines@diversitycollective.org'
+            : (env.DCVC_STAFF_EMAIL || 'info@diversitycollective.org');
 
         let staffEmailDeliveryStatus = 'pending';
         let userEmailDeliveryStatus = 'pending';
@@ -2709,7 +3283,137 @@ export default {
         }, 201, cors);
       }
 
+      // 8B-2. Self-Service Testing Appointment Cancellation (POST /api/appointments/cancel)
+      if (pathname === '/api/appointments/cancel' && request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+
+        const turnstile = await verifyTurnstile(body.turnstileToken, env.TURNSTILE_SECRET_KEY, clientIp, env, { strict: false });
+        if (!turnstile.success) {
+          return errorResponse('Security verification failed', 400, turnstile.error, cors);
+        }
+
+        const email = String(body.email || '').trim().toLowerCase();
+        const reference = String(body.reference || '').trim();
+        const date = String(body.date || '').trim();
+        const reason = String(body.reason || '').trim();
+
+        if (!email || !email.includes('@')) {
+          return errorResponse('Please enter the email address used when booking your appointment.', 400, null, cors);
+        }
+        if (!reference && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          return errorResponse('Please provide your Confirmation ID or select your appointment date (YYYY-MM-DD).', 400, null, cors);
+        }
+
+        const db = getDb(env);
+        if (!db) {
+          return errorResponse('Appointment cancellation service is currently unavailable.', 503, null, cors);
+        }
+
+        const datePattern = date ? `%${date}%` : '';
+        const lookupRes = await db.execute({
+          sql: `SELECT id, name, email, subject, notes, status FROM contact_submissions
+                WHERE (subject LIKE '[APPOINTMENT]%' OR subject LIKE '%Screening Slot%' OR subject LIKE '%HIV/STI%')
+                  AND LOWER(email) = LOWER(?)
+                  AND COALESCE(status, 'unread') != 'archived'
+                  AND (? = '' OR id = ?)
+                  AND (? = '' OR subject LIKE ?)
+                ORDER BY created_at DESC
+                LIMIT 1`,
+          args: [email, reference, reference, datePattern, datePattern]
+        });
+
+        const match = lookupRes.rows?.[0];
+        if (!match) {
+          return errorResponse(
+            'No active testing appointment was found matching that email address and confirmation ID or date.',
+            404,
+            null,
+            cors
+          );
+        }
+
+        const cancelStamp = `[Self-Service Cancelled on ${new Date().toISOString()}]${reason ? ` Reason: ${reason}` : ''}`;
+        const updatedNotes = match.notes ? `${match.notes}\n${cancelStamp}` : cancelStamp;
+
+        await db.execute({
+          sql: `UPDATE contact_submissions SET status = 'archived', notes = ? WHERE id = ?`,
+          args: [updatedNotes, match.id]
+        });
+
+        const subjStr = String(match.subject || '');
+        const dateMatch = subjStr.match(/(\d{4}-\d{2}-\d{2})/);
+        const slotMatches = [...subjStr.matchAll(/\(([^)]+)\)/g)];
+        const cancelledDate = dateMatch ? dateMatch[1] : date;
+        const cancelledSlot = slotMatches.length > 0 ? slotMatches[slotMatches.length - 1][1].trim() : '';
+
+        const userCancelTpl = templateAppointmentCancellationConfirmation({
+          name: match.name || 'Community Friend',
+          date: cancelledDate,
+          slot: cancelledSlot,
+          reference: match.id,
+          frontendBaseUrl: env.FRONTEND_BASE_URL || 'https://diversitycollective.org'
+        });
+
+        const staffCancelTpl = templateInquiryStaffNotification({
+          type: 'appointment_cancelled',
+          name: match.name || 'Confidential Client',
+          email: match.email || email,
+          subject: `Self-Service Cancellation: ${cancelledDate || 'Screening'} (${cancelledSlot || 'Slot Released'})`,
+          message: `Client cancelled their STI/HIV screening appointment online.\nDate: ${cancelledDate || 'Unknown'}\nSlot Released: ${cancelledSlot || 'Unknown'}\n${reason ? `Reason: ${reason}` : 'No reason provided.'}`,
+          reference: match.id
+        });
+
+        await Promise.allSettled([
+          sendEmail({
+            apiKey: env.RESEND_API_KEY,
+            from: env.RESEND_FROM_EMAIL,
+            to: match.email || email,
+            subject: userCancelTpl.subject,
+            html: userCancelTpl.html,
+            text: userCancelTpl.text
+          }),
+          sendEmail({
+            apiKey: env.RESEND_API_KEY,
+            from: env.RESEND_FROM_EMAIL,
+            to: ['shines@diversitycollective.org', 'office@diversitycollective.org'],
+            subject: staffCancelTpl.subject,
+            html: staffCancelTpl.html,
+            text: staffCancelTpl.text
+          })
+        ]);
+
+        return jsonResponse({
+          success: true,
+          reference: match.id,
+          date: cancelledDate,
+          slot: cancelledSlot,
+          message: `Your testing appointment${cancelledDate ? ` on ${cancelledDate}` : ''}${cancelledSlot ? ` (${cancelledSlot})` : ''} has been cancelled and the time slot is now released.`
+        }, 200, cors);
+      }
+
       // =======================================================================
+      // 8B-2. Public Approved Community Resources (GET /api/resources/approved)
+      if (pathname === '/api/resources/approved' && request.method === 'GET') {
+        const db = getDb(env);
+        if (!db) {
+          return jsonResponse({ success: true, resources: [] }, 200, cors);
+        }
+        try {
+          const res = await db.execute({
+            sql: `SELECT id, name, email, phone, subject, message, status, created_at
+                  FROM contact_submissions
+                  WHERE (subject LIKE '[RESOURCE]%' OR subject LIKE '%Resource Submission%')
+                    AND status = 'approved'
+                  ORDER BY created_at DESC
+                  LIMIT 100`,
+            args: []
+          });
+          return jsonResponse({ success: true, resources: res.rows || [] }, 200, cors);
+        } catch (err) {
+          return jsonResponse({ success: false, resources: [], error: err.message }, 200, cors);
+        }
+      }
+
       // 8C. Event Registrations / RSVPs (POST /api/events/rsvp)
       // =======================================================================
       if (pathname === '/api/events/rsvp' && request.method === 'POST') {
@@ -3520,8 +4224,15 @@ export default {
         const crossOrigin = isCrossOriginRequest(request);
         const db = getDb(env);
 
-        // Self-heal additive security columns/tables once per Worker isolate
-        if (db && !globalThis.__dcvcAdminSchemaEnsured) {
+        // Self-heal additive security columns/tables once per Worker isolate (skip on unauthenticated non-auth probes)
+        const hasAdminTokenOrAuthRoute =
+          Boolean(resolveRequestAdminToken(request)) ||
+          pathname.startsWith('/api/admin/login') ||
+          pathname.startsWith('/api/admin/auth/') ||
+          pathname.startsWith('/api/admin/setup') ||
+          pathname.startsWith('/api/admin/forgot') ||
+          pathname.startsWith('/api/admin/reset');
+        if (db && hasAdminTokenOrAuthRoute && !globalThis.__dcvcAdminSchemaEnsured) {
           globalThis.__dcvcAdminSchemaEnsured = true;
           const patchSql = [
             `CREATE TABLE IF NOT EXISTS admin_rate_limits (key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, first_attempt INTEGER NOT NULL, locked_until INTEGER)`,
@@ -3531,11 +4242,15 @@ export default {
             `ALTER TABLE admin_users ADD COLUMN must_change_password INTEGER DEFAULT 0`,
             `ALTER TABLE admin_users ADD COLUMN password_updated_at TEXT`,
             `ALTER TABLE admin_users ADD COLUMN last_totp_step INTEGER DEFAULT 0`,
-            `ALTER TABLE admin_users ADD COLUMN allowed_sections TEXT`
+            `ALTER TABLE admin_users ADD COLUMN allowed_sections TEXT`,
+            `CREATE INDEX IF NOT EXISTS idx_contact_submissions_created ON contact_submissions (created_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS idx_volunteer_applications_created ON volunteer_applications (created_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS idx_training_bookings_created ON training_bookings (created_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS idx_a11y_feedback_created ON accessibility_feedback (created_at DESC)`
           ];
-          for (const sql of patchSql) {
-            await db.execute({ sql, args: [] }).catch(() => { });
-          }
+          await Promise.allSettled(
+            patchSql.map((sql) => db.execute({ sql, args: [] }))
+          );
           // One-time cleanup: retire legacy sample accounts (moderator/editor/board-observer),
           // replace legacy placeholder display name on adm-1 if still set, and ensure baseline accounts exist.
           try {
@@ -4711,25 +5426,26 @@ export default {
 
         if (db) {
           const userId = authUser.id || authUser.userId;
-          // Reject revoked tokens
-          if (authUser.jti) {
-            const revRes = await db.execute({
-              sql: `SELECT jti FROM admin_revoked_tokens WHERE jti = ? LIMIT 1`,
-              args: [authUser.jti]
-            }).catch(() => ({ rows: [] }));
-            if (revRes.rows.length > 0) {
-              return errorResponse('Session has been signed out or revoked. Please sign in again.', 401, null, {
-                ...adminCors,
-                'Set-Cookie': clearSessionCookie({ crossOrigin })
-              });
-            }
-          }
+          // Run revocation check and live user lookup in parallel to halve auth middleware DB latency
+          const [revRes, activeRes] = await Promise.all([
+            authUser.jti
+              ? db.execute({
+                  sql: `SELECT jti FROM admin_revoked_tokens WHERE jti = ? LIMIT 1`,
+                  args: [authUser.jti]
+                }).catch(() => ({ rows: [] }))
+              : Promise.resolve({ rows: [] }),
+            db.execute({
+              sql: `SELECT role, allowed_sections, is_active, COALESCE(token_version, 1) AS token_version, COALESCE(must_change_password, 0) AS must_change_password, mfa_enabled FROM admin_users WHERE id = ? LIMIT 1`,
+              args: [userId]
+            }).catch(() => ({ rows: [] }))
+          ]);
 
-          // Verify user still exists, is active, and sync live role, allowed_sections & token_version from DB
-          const activeRes = await db.execute({
-            sql: `SELECT role, allowed_sections, is_active, COALESCE(token_version, 1) AS token_version, COALESCE(must_change_password, 0) AS must_change_password, mfa_enabled FROM admin_users WHERE id = ? LIMIT 1`,
-            args: [userId]
-          }).catch(() => ({ rows: [] }));
+          if (revRes.rows.length > 0) {
+            return errorResponse('Session has been signed out or revoked. Please sign in again.', 401, null, {
+              ...adminCors,
+              'Set-Cookie': clearSessionCookie({ crossOrigin })
+            });
+          }
 
           if (activeRes.rows.length === 0 || !activeRes.rows[0].is_active) {
             return errorResponse('Administrative account is disabled or unavailable.', 401, null, {
@@ -5538,9 +6254,10 @@ export default {
           }
 
           try {
-            const updated = await writeSiteStatePatch(db, body, authUser.email);
+            const waitUntil = typeof ctx?.waitUntil === 'function' ? (p) => ctx.waitUntil(p) : null;
+            const updated = await writeSiteStatePatch(db, body, authUser.email, { waitUntil });
             const changedKeys = Object.keys(body).filter((k) => ['heroTheme', 'layoutBlocks', 'siteTheme', 'cmsData', 'cardThemes', 'siteStatus', 'siteFeatures'].includes(k));
-            await logAdminAction(db, {
+            const auditPromise = logAdminAction(db, {
               userId: authUser.id || authUser.userId,
               userEmail: authUser.email,
               action: `publish_site_state_${changedKeys.join('_') || 'update'}`,
@@ -5549,16 +6266,53 @@ export default {
               details: { version: updated.version, changedKeys },
               ip: clientIp
             }).catch(() => { });
+            if (waitUntil) waitUntil(auditPromise);
+            else await auditPromise;
+
+            // Pre-warm edgeCache for part=core at the new version so visitors get instant updates
+            const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+            if (edgeCache && Number(updated.version || 0) > 0 && waitUntil) {
+              waitUntil(
+                readSiteStateStaged(db, { part: 'core' })
+                  .then((stagedResult) => {
+                    if (Number(stagedResult?.version || 0) !== Number(updated.version)) return;
+                    const stagedJson = JSON.stringify({
+                      success: true,
+                      version: stagedResult.version,
+                      updatedAt: stagedResult.updatedAt,
+                      updatedBy: stagedResult.updatedBy,
+                      state: stagedResult.state || {},
+                      ...(Array.isArray(stagedResult.pendingParts) ? { pendingParts: stagedResult.pendingParts } : {}),
+                      ...(stagedResult.part ? { part: stagedResult.part } : {})
+                    });
+                    const partCacheKey = new Request(`https://dcvc-cache.internal/site-state/v${Number(updated.version)}/staged/core`);
+                    return edgeCache.put(
+                      partCacheKey,
+                      new Response(stagedJson, {
+                        status: 200,
+                        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' }
+                      })
+                    );
+                  })
+                  .catch(() => {})
+              );
+            }
 
             return jsonResponse({
               success: true,
               version: updated.version,
               updatedAt: updated.updatedAt,
               updatedBy: updated.updatedBy,
-              state: updated.state
+              ...(updated.partialState ? {} : { state: updated.state })
             }, 200, adminCors);
           } catch (err) {
-            return errorResponse(err.message || 'Failed to publish site state.', 400, null, adminCors);
+            const msg = String(err?.message || 'Failed to publish site state.');
+            const status = /concurrently/i.test(msg)
+              ? 409
+              : /(Cannot read current|timed out|timeout|database|network|fetch|unavailable|parse)/i.test(msg)
+                ? 503
+                : 400;
+            return errorResponse(msg, status, null, adminCors);
           }
         }
 
@@ -5571,8 +6325,9 @@ export default {
           }
 
           const scope = String(url.searchParams.get('scope') || 'all');
-          const result = await resetSiteState(db, scope, authUser.email);
-          await logAdminAction(db, {
+          const waitUntil = typeof ctx?.waitUntil === 'function' ? (p) => ctx.waitUntil(p) : null;
+          const result = await resetSiteState(db, scope, authUser.email, { waitUntil });
+          const auditPromise = logAdminAction(db, {
             userId: authUser.id || authUser.userId,
             userEmail: authUser.email,
             action: `reset_site_state_${scope}`,
@@ -5581,6 +6336,8 @@ export default {
             details: { version: result.version, scope },
             ip: clientIp
           }).catch(() => { });
+          if (waitUntil) waitUntil(auditPromise);
+          else await auditPromise;
 
           return jsonResponse({
             success: true,
@@ -5806,18 +6563,93 @@ export default {
           }
 
           const body = await request.json().catch(() => ({}));
-          const { title, fileName, fileData } = body;
+          const { title, fileName, fileData, chunkData, chunkIndex, totalChunks, totalSizeBytes } = body;
 
-          if (!fileData) {
+          const isChunkedUpload = Number.isInteger(chunkIndex) && Number.isInteger(totalChunks) && totalChunks > 0 && typeof chunkData === 'string';
+
+          if (!fileData && !isChunkedUpload) {
             return errorResponse('File data is required.', 400, null, adminCors);
           }
 
           const cleanFileName = sanitizeFilename(fileName || `${title || 'document'}.pdf`);
-          const gitPath = `public/documents/sponsorships/${cleanFileName}`;
+          const db = getDb(env);
+
+          if (isChunkedUpload) {
+            const cleanChunk = String(chunkData).replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+            if (db) {
+              if (chunkIndex === 0) {
+                await db.execute({
+                  sql: `CREATE TABLE IF NOT EXISTS uploaded_documents (
+                    id TEXT PRIMARY KEY,
+                    filename TEXT NOT NULL UNIQUE,
+                    title TEXT,
+                    file_data_base64 TEXT NOT NULL,
+                    mime_type TEXT DEFAULT 'application/pdf',
+                    file_size_bytes INTEGER DEFAULT 0,
+                    created_at TEXT DEFAULT (datetime('now'))
+                  )`,
+                  args: []
+                }).catch(() => {});
+                await db.execute({
+                  sql: `CREATE TABLE IF NOT EXISTS uploaded_document_chunks (
+                    filename TEXT NOT NULL,
+                    chunk_index INTEGER NOT NULL,
+                    chunk_data TEXT NOT NULL,
+                    PRIMARY KEY (filename, chunk_index)
+                  )`,
+                  args: []
+                }).catch(() => {});
+                await db.execute({
+                  sql: `DELETE FROM uploaded_document_chunks WHERE filename = ?`,
+                  args: [cleanFileName]
+                }).catch(() => {});
+              }
+
+              await db.execute({
+                sql: `INSERT OR REPLACE INTO uploaded_document_chunks (filename, chunk_index, chunk_data) VALUES (?, ?, ?)`,
+                args: [cleanFileName, chunkIndex, cleanChunk]
+              });
+
+              if (chunkIndex === totalChunks - 1) {
+                const sizeBytes = Number(totalSizeBytes || 0) || Math.round((cleanChunk.length * totalChunks * 3) / 4);
+                await db.execute({
+                  sql: `INSERT INTO uploaded_documents (id, filename, title, file_data_base64, mime_type, file_size_bytes)
+                        VALUES (?, ?, ?, '', 'application/pdf', ?)
+                        ON CONFLICT(filename) DO UPDATE SET
+                          file_data_base64 = '',
+                          file_size_bytes = excluded.file_size_bytes,
+                          title = excluded.title`,
+                  args: [`doc-${Date.now()}`, cleanFileName, title || cleanFileName, sizeBytes]
+                }).catch((err) => console.warn('[DocUpload] DB metadata notice:', err.message));
+              }
+            }
+
+            if (chunkIndex < totalChunks - 1) {
+              return jsonResponse({ success: true, chunkIndex, totalChunks }, 200, adminCors);
+            }
+
+            const uploadVersion = Date.now();
+            const workerOrigin = new URL(request.url).origin;
+            const directServeUrl = `${workerOrigin}/api/documents/download/${encodeURIComponent(cleanFileName)}?v=${uploadVersion}`;
+            const docEdgeCache = typeof caches !== 'undefined' ? caches.default : null;
+            if (docEdgeCache) {
+              const purgePromises = [0, 1].flatMap((dl) => [
+                docEdgeCache.delete(new Request(`https://dcvc-cache.internal/documents/v2/${encodeURIComponent(cleanFileName)}?dl=${dl}`)).catch(() => {}),
+                docEdgeCache.delete(new Request(`https://dcvc-cache.internal/documents/v3/${encodeURIComponent(cleanFileName)}?dl=${dl}&v=`)).catch(() => {})
+              ]);
+              if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(Promise.all(purgePromises));
+            }
+            return jsonResponse({
+              success: true,
+              url: directServeUrl,
+              fileName: cleanFileName,
+              message: 'Document stored in Turso and available for public download.'
+            }, 201, adminCors);
+          }
+
           const cleanBase64 = String(fileData).replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
           const calculatedSizeBytes = Math.round((cleanBase64.length * 3) / 4);
 
-          const db = getDb(env);
           if (db) {
             await db.execute({
               sql: `CREATE TABLE IF NOT EXISTS uploaded_documents (
@@ -5832,6 +6664,40 @@ export default {
               args: []
             }).catch(() => {});
 
+            // Store in chunked table for fast O(1) streaming on all PDFs (especially multi-MB files)
+            await db.execute({
+              sql: `CREATE TABLE IF NOT EXISTS uploaded_document_chunks (
+                filename TEXT NOT NULL,
+                chunk_index INTEGER NOT NULL,
+                chunk_data TEXT NOT NULL,
+                PRIMARY KEY (filename, chunk_index)
+              )`,
+              args: []
+            }).catch(() => {});
+            await db.execute({
+              sql: `DELETE FROM uploaded_document_chunks WHERE filename = ?`,
+              args: [cleanFileName]
+            }).catch(() => {});
+
+            const UPLOAD_CHUNK_SIZE = 400000;
+            const chunkStmts = [];
+            for (let offset = 0, cIdx = 0; offset < cleanBase64.length; offset += UPLOAD_CHUNK_SIZE, cIdx += 1) {
+              chunkStmts.push({
+                sql: `INSERT INTO uploaded_document_chunks (filename, chunk_index, chunk_data) VALUES (?, ?, ?)`,
+                args: [cleanFileName, cIdx, cleanBase64.slice(offset, offset + UPLOAD_CHUNK_SIZE)]
+              });
+            }
+            for (let i = 0; i < chunkStmts.length; i += 3) {
+              const batch = chunkStmts.slice(i, i + 3);
+              if (typeof db.batch === 'function') {
+                await db.batch(batch, 'write');
+              } else {
+                await Promise.all(batch.map((s) => db.execute(s)));
+              }
+            }
+
+            // Keep metadata row lightweight for multi-MB PDFs so Turso never stalls on 15MB single-row writes
+            const inlineB64 = cleanBase64.length <= UPLOAD_CHUNK_SIZE ? cleanBase64 : '';
             await db.execute({
               sql: `INSERT INTO uploaded_documents (id, filename, title, file_data_base64, mime_type, file_size_bytes)
                     VALUES (?, ?, ?, ?, 'application/pdf', ?)
@@ -5839,45 +6705,23 @@ export default {
                       file_data_base64 = excluded.file_data_base64,
                       file_size_bytes = excluded.file_size_bytes,
                       title = excluded.title`,
-              args: [`doc-${Date.now()}`, cleanFileName, title || cleanFileName, cleanBase64, calculatedSizeBytes]
+              args: [`doc-${Date.now()}`, cleanFileName, title || cleanFileName, inlineB64, calculatedSizeBytes]
             }).catch((err) => console.warn('[DocUpload] DB storage notice:', err.message));
           }
 
-          const ghOwner = env.GITHUB_OWNER || 'ritesh2445';
-          const ghRepo = env.GITHUB_REPO || 'diversity-collectives-v1';
-          const ghBranch = env.GITHUB_BRANCH || 'main';
-
-          let githubSha = null;
-          let githubPath = gitPath;
-
-          if (env.GITHUB_TOKEN && ghOwner && ghRepo) {
-            try {
-              const ghRes = await uploadToGitHub({
-                githubToken: env.GITHUB_TOKEN,
-                owner: ghOwner,
-                repo: ghRepo,
-                branch: ghBranch,
-                path: gitPath,
-                contentBase64: cleanBase64,
-                commitMessage: `feat(documents): upload ${cleanFileName} via DCVC Admin Portal`
-              });
-              if (ghRes.success) {
-                githubSha = ghRes.sha;
-                githubPath = ghRes.path || gitPath;
-              }
-            } catch (err) {
-              console.warn('[DocUpload] GitHub commit warning:', err.message);
-            }
-          }
-
-          const cdnUrl = buildJsDelivrUrl({
-            owner: ghOwner,
-            repo: ghRepo,
-            branch: ghBranch,
-            path: gitPath
-          });
+          const uploadVersion = Date.now();
           const workerOrigin = new URL(request.url).origin;
-          const directServeUrl = `${workerOrigin}/api/documents/download/${encodeURIComponent(cleanFileName)}`;
+          const directServeUrl = `${workerOrigin}/api/documents/download/${encodeURIComponent(cleanFileName)}?v=${uploadVersion}`;
+
+          // Purge cached PDF responses if a document with this filename is re-uploaded
+          const docEdgeCache = typeof caches !== 'undefined' ? caches.default : null;
+          if (docEdgeCache) {
+            const purgePromises = [0, 1].flatMap((dl) => [
+              docEdgeCache.delete(new Request(`https://dcvc-cache.internal/documents/v2/${encodeURIComponent(cleanFileName)}?dl=${dl}`)).catch(() => {}),
+              docEdgeCache.delete(new Request(`https://dcvc-cache.internal/documents/v3/${encodeURIComponent(cleanFileName)}?dl=${dl}&v=`)).catch(() => {})
+            ]);
+            if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(Promise.all(purgePromises));
+          }
 
           if (db) {
             await logAdminAction(db, {
@@ -5886,17 +6730,16 @@ export default {
               action: 'admin_document_upload',
               targetType: 'document',
               targetId: cleanFileName,
-              details: { fileName: cleanFileName, gitPath, gitPushed: Boolean(githubSha), sizeBytes: calculatedSizeBytes },
+              details: { fileName: cleanFileName, storage: 'turso', sizeBytes: calculatedSizeBytes },
               ip: clientIp
             }).catch(() => {});
           }
 
           return jsonResponse({
             success: true,
-            url: githubSha ? cdnUrl : directServeUrl,
+            url: directServeUrl,
             fileName: cleanFileName,
-            githubPath,
-            message: 'Document stored and available for public download.'
+            message: 'Document stored in Turso and available for public download.'
           }, 201, adminCors);
         }
 
@@ -6319,7 +7162,8 @@ export default {
           }
 
           const parts = pathname.replace('/api/admin/inquiries/', '').split('/');
-          const [inquiryType, inquiryId] = parts;
+          const [inquiryType, rawInquiryId] = parts;
+          const inquiryId = decodeURIComponent(rawInquiryId || '');
           const body = await request.json().catch(() => ({}));
           const status = body.status;
           const db = getDb(env);
@@ -6330,10 +7174,22 @@ export default {
             if (inquiryType === 'training') table = 'training_bookings';
             if (inquiryType === 'accessibility') table = 'accessibility_feedback';
 
-            await db.execute({
-              sql: `UPDATE ${table} SET status = ? WHERE id = ?`,
-              args: [status, inquiryId]
-            });
+            try {
+              await db.execute({
+                sql: `UPDATE ${table} SET status = ? WHERE id = ?`,
+                args: [status, inquiryId]
+              });
+            } catch (updateErr) {
+              if (table === 'contact_submissions' && /CHECK constraint/i.test(updateErr?.message || '')) {
+                await ensureContactSubmissionsFlexibleStatus(db);
+                await db.execute({
+                  sql: `UPDATE ${table} SET status = ? WHERE id = ?`,
+                  args: [status, inquiryId]
+                });
+              } else {
+                throw updateErr;
+              }
+            }
           }
 
           return jsonResponse({ success: true, message: `Status updated to ${status}.` }, 200, cors);
@@ -6346,7 +7202,8 @@ export default {
           }
 
           const parts = pathname.replace('/api/admin/inquiries/', '').split('/');
-          const [inquiryType, inquiryId] = parts;
+          const [inquiryType, rawInquiryId] = parts;
+          const inquiryId = decodeURIComponent(rawInquiryId || '');
           const body = await request.json().catch(() => ({}));
           const db = getDb(env);
 
@@ -6422,8 +7279,17 @@ export default {
                 ]
               });
             } else {
-              await db.execute({
-                sql: `UPDATE contact_submissions SET 
+              const updateContactArgs = [
+                body.name || body.full_name || null,
+                body.email || null,
+                body.phone || null,
+                body.subject || null,
+                body.message || null,
+                body.status || null,
+                body.notes || null,
+                inquiryId
+              ];
+              const updateContactSql = `UPDATE contact_submissions SET 
                   name = coalesce(?, name), 
                   email = coalesce(?, email), 
                   phone = coalesce(?, phone), 
@@ -6431,18 +7297,17 @@ export default {
                   message = coalesce(?, message), 
                   status = coalesce(?, status), 
                   notes = coalesce(?, notes) 
-                  WHERE id = ?`,
-                args: [
-                  body.name || body.full_name || null,
-                  body.email || null,
-                  body.phone || null,
-                  body.subject || null,
-                  body.message || null,
-                  body.status || null,
-                  body.notes || null,
-                  inquiryId
-                ]
-              });
+                  WHERE id = ?`;
+              try {
+                await db.execute({ sql: updateContactSql, args: updateContactArgs });
+              } catch (updateErr) {
+                if (/CHECK constraint/i.test(updateErr?.message || '')) {
+                  await ensureContactSubmissionsFlexibleStatus(db);
+                  await db.execute({ sql: updateContactSql, args: updateContactArgs });
+                } else {
+                  throw updateErr;
+                }
+              }
             }
           }
 
@@ -6456,7 +7321,8 @@ export default {
           }
 
           const parts = pathname.replace('/api/admin/inquiries/', '').split('/');
-          const [inquiryType, inquiryId] = parts;
+          const [inquiryType, rawInquiryId] = parts;
+          const inquiryId = decodeURIComponent(rawInquiryId || '');
           const db = getDb(env);
 
           if (db && inquiryId) {
@@ -6599,36 +7465,96 @@ export default {
         // 15.10e Admin Voicemail Audio Stream (GET /api/admin/voicemails/:id/audio)
         if (pathname.startsWith('/api/admin/voicemails/') && pathname.endsWith('/audio') && request.method === 'GET') {
           if (!requireSectionAccess(authUser, 'inquiries', ['admin', 'approver', 'editor', 'read_only'], { write: false })) {
-            return errorResponse('Forbidden: Voicemail & Inquiries access required.', 403, null, cors);
+            return errorResponse('Forbidden: Voicemail & Inquiries access required.', 403, null, adminCors);
           }
 
           const id = pathname.replace('/api/admin/voicemails/', '').replace('/audio', '').trim();
-          const db = getDb(env);
+          const vmDb = getDb(env);
 
-          let voicemail = null;
-          if (db) {
+          if (url.searchParams.has('offset') && vmDb) {
+            const off = Math.max(1, parseInt(url.searchParams.get('offset') || '1', 10) || 1);
+            const len = Math.min(65536, Math.max(1, parseInt(url.searchParams.get('len') || '65536', 10) || 65536));
+            const partIdx = Math.floor((off - 1) / 65536);
+            const partKey = `${id}#${partIdx}`;
+            let chunkStr = '';
+            if (vmDb._tursoHttp) {
+              const [pRes] = await tursoPipelineExecute(
+                vmDb._tursoHttp,
+                [{ sql: `SELECT part_data AS s FROM voicemail_parts WHERE part_key = ? LIMIT 1`, args: [partKey] }],
+                `vm-part-${partIdx}`,
+                { timeoutMs: 10000, maxAttempts: 2 }
+              ).catch(() => [null]);
+              chunkStr = String(pRes?.rows?.[0]?.s ?? '');
+              if (!chunkStr) {
+                const [res] = await tursoPipelineExecute(
+                  vmDb._tursoHttp,
+                  [{ sql: `SELECT SUBSTR(audio_data, ?, ?) AS s FROM voicemails WHERE id = ? LIMIT 1`, args: [off, len, id] }],
+                  `vm-chunk-${off}`,
+                  { timeoutMs: 15000, maxAttempts: 2 }
+                );
+                chunkStr = String(res?.rows?.[0]?.s ?? '');
+              }
+            } else {
+              const pRes = await vmDb.execute({
+                sql: `SELECT part_data AS s FROM voicemail_parts WHERE part_key = ? LIMIT 1`,
+                args: [partKey]
+              }).catch(() => ({ rows: [] }));
+              chunkStr = String(pRes?.rows?.[0]?.s ?? '');
+              if (!chunkStr) {
+                const res = await vmDb.execute({
+                  sql: `SELECT SUBSTR(audio_data, ?, ?) AS s FROM voicemails WHERE id = ? LIMIT 1`,
+                  args: [off, len, id]
+                });
+                chunkStr = String(res?.rows?.[0]?.s ?? '');
+              }
+            }
+            return new Response(chunkStr, {
+              status: 200,
+              headers: {
+                'Content-Type': 'text/plain; charset=utf-8',
+                'X-Content-Type-Options': 'nosniff',
+                'Cache-Control': 'private, max-age=3600',
+                ...adminCors
+              }
+            });
+          }
+
+          let vmHead = null;
+          let partsTotalLen = 0;
+          const isMetaRequest = url.searchParams.get('meta') === '1';
+          if (vmDb) {
             try {
-              const res = await db.execute({ sql: `SELECT * FROM voicemails WHERE id = ? LIMIT 1`, args: [id] });
-              voicemail = res.rows?.[0];
+              const [metaRes, partsStat] = await Promise.all([
+                vmDb.execute({
+                  sql: `SELECT id, r2_key, audio_mime_type FROM voicemails WHERE id = ? LIMIT 1`,
+                  args: [id]
+                }),
+                vmDb.execute({
+                  sql: `SELECT COALESCE(SUM(LENGTH(part_data)), 0) AS parts_len FROM voicemail_parts WHERE voicemail_id = ?`,
+                  args: [id]
+                }).catch(() => ({ rows: [] }))
+              ]);
+              vmHead = metaRes.rows?.[0] || null;
+              partsTotalLen = Number(partsStat?.rows?.[0]?.parts_len || 0);
             } catch {}
           }
 
-          if (!voicemail) {
-            return errorResponse('Voicemail recording not found.', 404, null, cors);
+          if (!vmHead) {
+            return errorResponse('Voicemail recording not found.', 404, null, adminCors);
           }
 
-          const mimeType = voicemail.audio_mime_type || 'audio/webm';
+          const mimeType = vmHead.audio_mime_type || 'audio/webm';
 
-          if (env.VOICEMAIL_BUCKET && voicemail.r2_key) {
+          if (!isMetaRequest && env.VOICEMAIL_BUCKET && vmHead.r2_key) {
             try {
-              const r2Obj = await env.VOICEMAIL_BUCKET.get(voicemail.r2_key);
+              const r2Obj = await env.VOICEMAIL_BUCKET.get(vmHead.r2_key);
               if (r2Obj) {
                 return new Response(r2Obj.body, {
                   headers: {
                     'Content-Type': mimeType,
                     'Content-Disposition': `inline; filename="voicemail-${id}.webm"`,
                     'Cache-Control': 'private, max-age=3600',
-                    ...cors
+                    ...adminCors
                   }
                 });
               }
@@ -6637,23 +7563,112 @@ export default {
             }
           }
 
-          if (voicemail.audio_data) {
-            const binary = atob(voicemail.audio_data);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) {
-              bytes[i] = binary.charCodeAt(i);
+          if (vmDb) {
+            try {
+              if (partsTotalLen === 0) {
+                const lenRes = await vmDb.execute({
+                  sql: `SELECT LENGTH(audio_data) AS audio_len,
+                               CASE WHEN LENGTH(audio_data) <= 60000 THEN audio_data ELSE NULL END AS small_audio_data
+                        FROM voicemails WHERE id = ? LIMIT 1`,
+                  args: [id]
+                });
+                vmHead.audio_len = lenRes.rows?.[0]?.audio_len || 0;
+                vmHead.small_audio_data = lenRes.rows?.[0]?.small_audio_data || null;
+              } else {
+                vmHead.audio_len = partsTotalLen;
+                vmHead.small_audio_data = null;
+              }
+            } catch {}
+          }
+
+          const audioLen = Number(vmHead.audio_len || 0);
+
+          if (isMetaRequest) {
+            return jsonResponse({
+              success: true,
+              id,
+              audioLen,
+              mimeType,
+              chunkSize: 65536,
+              hasR2: Boolean(env.VOICEMAIL_BUCKET && vmHead.r2_key),
+              inlineSmall: Boolean(vmHead.small_audio_data)
+            }, 200, adminCors);
+          }
+
+          let rawAudioData = vmHead.small_audio_data || null;
+          if (!rawAudioData && audioLen > 0 && vmDb) {
+            // Read 64 KB slices in parallel waves of 3 for direct full-binary requests.
+            const sliceSize = Math.max(65536, Math.ceil(audioLen / 40));
+            const sliceRanges = [];
+            for (let off = 1; off <= audioLen; off += sliceSize) {
+              sliceRanges.push([off, Math.min(sliceSize, audioLen - off + 1)]);
+            }
+            const slices = new Array(sliceRanges.length);
+            if (vmDb._tursoHttp) {
+              for (let i = 0; i < sliceRanges.length; i += 3) {
+                const wave = sliceRanges.slice(i, i + 3);
+                const waveResults = await Promise.all(
+                  wave.map(async ([off, len], waveIdx) => {
+                    const [res] = await tursoPipelineExecute(
+                      vmDb._tursoHttp,
+                      [{
+                        sql: `SELECT SUBSTR(audio_data, ?, ?) AS s FROM voicemails WHERE id = ? LIMIT 1`,
+                        args: [off, len, id]
+                      }],
+                      `vm-audio-${i + waveIdx}`,
+                      { timeoutMs: 8000, maxAttempts: 3 }
+                    );
+                    return String(res?.rows?.[0]?.s ?? '');
+                  })
+                );
+                for (let w = 0; w < waveResults.length; w++) {
+                  slices[i + w] = waveResults[w];
+                }
+              }
+            } else {
+              for (let i = 0; i < sliceRanges.length; i++) {
+                const [off, len] = sliceRanges[i];
+                const sliceRes = await vmDb.execute({
+                  sql: `SELECT SUBSTR(audio_data, ?, ?) AS s FROM voicemails WHERE id = ? LIMIT 1`,
+                  args: [off, len, id]
+                });
+                slices[i] = String(sliceRes?.rows?.[0]?.s ?? '');
+              }
+            }
+            rawAudioData = slices.join('');
+          }
+
+          if (rawAudioData) {
+            const rawB64 = String(rawAudioData).replace(/^data:[^,]*;base64,/i, '').replace(/\s+/g, '');
+            if (!rawB64) {
+              return errorResponse('Voicemail recording data is empty.', 404, null, adminCors);
+            }
+            let bytes;
+            try {
+              const binary = atob(rawB64);
+              bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+              }
+            } catch {
+              return errorResponse('Voicemail audio data could not be decoded.', 422, null, adminCors);
+            }
+            if (bytes.byteLength === 0) {
+              return errorResponse('Voicemail recording is empty.', 404, null, adminCors);
             }
             return new Response(bytes, {
               headers: {
                 'Content-Type': mimeType,
+                'Content-Length': String(bytes.byteLength),
+                'X-Content-Type-Options': 'nosniff',
                 'Content-Disposition': `inline; filename="voicemail-${id}.webm"`,
                 'Cache-Control': 'private, max-age=3600',
-                ...cors
+                ...adminCors
               }
             });
           }
 
-          return errorResponse('Audio recording file not found in storage.', 404, null, cors);
+          return errorResponse('Audio recording file not found in storage.', 404, null, adminCors);
         }
 
         // 15.10f Admin Voicemail Status Update (PATCH /api/admin/voicemails/:id)
@@ -6721,6 +7736,7 @@ export default {
               if (r2Key && env.VOICEMAIL_BUCKET && typeof env.VOICEMAIL_BUCKET.delete === 'function') {
                 await env.VOICEMAIL_BUCKET.delete(r2Key).catch(() => {});
               }
+              await db.execute({ sql: `DELETE FROM voicemail_parts WHERE voicemail_id = ?`, args: [id] }).catch(() => {});
               await db.execute({ sql: `DELETE FROM voicemails WHERE id = ?`, args: [id] });
             } catch (delErr) {
               console.warn('[Voicemail] Delete error:', delErr.message);
@@ -7233,7 +8249,16 @@ export default {
             return errorResponse('Database connection not available', 503, null, adminCors);
           }
           try {
-            const result = await undoLastSiteStateChange(db, authUser.email);
+            let snapshotId = null;
+            try {
+              const body = await request.json();
+              if (body && typeof body.snapshotId === 'string' && body.snapshotId.trim()) {
+                snapshotId = body.snapshotId.trim();
+              }
+            } catch {
+              // Empty body defaults to reverting the most recent snapshot.
+            }
+            const result = await undoLastSiteStateChange(db, authUser.email, { snapshotId });
             await logAdminAction(db, {
               userId: authUser.id || authUser.userId,
               userEmail: authUser.email,
@@ -7268,16 +8293,27 @@ export default {
           const db = getDb(env);
           if (!db) return jsonResponse({ success: true, logs: [], undoHistory: [] }, 200, adminCors);
 
-          await db.execute({
-            sql: `DELETE FROM admin_audit_logs WHERE created_at < datetime('now', '-30 days')`,
-            args: []
-          }).catch(() => {});
+          // Prune old audit logs at most once per hour per isolate instead of blocking every GET
+          const nowMs = Date.now();
+          const shouldPrune = !globalThis.__dcvcLastAuditPruneAt || (nowMs - globalThis.__dcvcLastAuditPruneAt > 3600000);
+          if (shouldPrune) {
+            globalThis.__dcvcLastAuditPruneAt = nowMs;
+            const prunePromise = db.execute({
+              sql: `DELETE FROM admin_audit_logs WHERE created_at < datetime('now', '-30 days')`,
+              args: []
+            }).catch(() => {});
+            if (typeof ctx !== 'undefined' && ctx && typeof ctx.waitUntil === 'function') {
+              ctx.waitUntil(prunePromise);
+            }
+          }
 
-          const res = await db.execute({
-            sql: `SELECT * FROM admin_audit_logs WHERE created_at >= datetime('now', '-30 days') ORDER BY created_at DESC LIMIT 200`,
-            args: []
-          });
-          const undoHistory = await getUndoHistory(db, 5);
+          const [res, undoHistory] = await Promise.all([
+            db.execute({
+              sql: `SELECT * FROM admin_audit_logs WHERE created_at >= datetime('now', '-30 days') ORDER BY created_at DESC LIMIT 200`,
+              args: []
+            }),
+            getUndoHistory(db, 5)
+          ]);
           return jsonResponse({ success: true, logs: res.rows || [], undoHistory }, 200, adminCors);
         }
 

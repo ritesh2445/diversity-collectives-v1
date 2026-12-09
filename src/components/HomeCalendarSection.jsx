@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin, ArrowRight } from 'lucide-react';
-import { parseEventDate, getLocalizedMonthName, getLocalizedMonthAbbr, getLocalizedWeekdays } from '../utils/eventDates';
+import { parseEventDate, classifyCalendarListing, CALENDAR_LISTING_META, getLocalizedMonthName, getLocalizedMonthAbbr, getLocalizedWeekdays } from '../utils/eventDates';
 import { translationService } from '../services/translationService';
 
 /**
@@ -145,7 +145,9 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
               {Array.from({ length: daysInMonth }).map((_, idx) => {
                 const day = idx + 1;
                 const key = `${viewYear}-${viewMonth}-${day}`;
-                const hasEvents = eventMap.has(key);
+                const dayEvents = eventMap.get(key) || [];
+                const hasEvents = dayEvents.length > 0;
+                const dayListingTypes = Array.from(new Set(dayEvents.map((e) => classifyCalendarListing(e).type)));
                 const isSelected = selectedDay === day;
                 const isToday =
                   day === now.getDate() &&
@@ -172,15 +174,32 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
                   >
                     <span>{day}</span>
                     {hasEvents && (
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
-                          isSelected ? 'bg-amber-300' : 'bg-rose-500'
-                        }`}
-                      />
+                      <span className="flex items-center justify-center gap-0.5 mt-0.5">
+                        {dayListingTypes.map((t) => {
+                          const meta = CALENDAR_LISTING_META[t] || CALENDAR_LISTING_META.event;
+                          return (
+                            <span
+                              key={t}
+                              title={meta.label}
+                              className={`w-1.5 h-1.5 rounded-full ${isSelected ? meta.selectedDotClass : meta.dotClass}`}
+                            />
+                          );
+                        })}
+                      </span>
                     )}
                   </button>
                 );
               })}
+            </div>
+
+            {/* Calendar Listing Type Legend */}
+            <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center sm:justify-start gap-3 sm:gap-5 text-[11px] font-bold text-slate-700">
+              {Object.values(CALENDAR_LISTING_META).map((meta) => (
+                <span key={meta.type} className="inline-flex items-center gap-1.5">
+                  <span className={`w-2.5 h-2.5 rounded-full ${meta.dotClass}`} />
+                  <span>{meta.label}</span>
+                </span>
+              ))}
             </div>
           </div>
 
@@ -205,49 +224,61 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
 
             {selectedDayEvents.length > 0 ? (
               <div className="space-y-3">
-                {selectedDayEvents.map((evt) => (
-                  <Link
-                    key={evt.id}
-                    to={`/events/${evt.slug}`}
-                    className="block p-3.5 rounded-2xl bg-purple-50/60 hover:bg-purple-100/80 border border-purple-200/70 hover:border-[#5A1E65] transition-all space-y-1.5 group cursor-pointer shadow-2xs hover:shadow-sm"
-                  >
-                    <div className="flex items-center justify-between gap-2">
+                {selectedDayEvents.map((evt) => {
+                  const meta = classifyCalendarListing(evt);
+                  return (
+                    <Link
+                      key={evt.id}
+                      to={`/events/${evt.slug}`}
+                      className={`block p-3.5 rounded-2xl border transition-all space-y-1.5 group cursor-pointer shadow-2xs hover:shadow-sm ${meta.cardClass}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${meta.badgeClass}`}>
+                          {meta.label}
+                        </span>
+                        <span className="text-[11px] font-extrabold text-[#5A1E65] shrink-0 opacity-80 group-hover:opacity-100 flex items-center gap-0.5">
+                          Details <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                        </span>
+                      </div>
                       <h5 className="font-bold text-slate-950 text-sm group-hover:text-[#5A1E65] transition-colors">{evt.title}</h5>
-                      <span className="text-[11px] font-extrabold text-[#5A1E65] shrink-0 opacity-80 group-hover:opacity-100 flex items-center gap-0.5">
-                        Details <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-700 font-medium flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#5A1E65]" /> {evt.time}
-                    </p>
-                    <p className="text-xs text-slate-700 font-medium flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#5A1E65]" /> {evt.location}
-                    </p>
-                  </Link>
-                ))}
+                      <p className="text-xs text-slate-700 font-medium flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#5A1E65]" /> {evt.time}
+                      </p>
+                      <p className="text-xs text-slate-700 font-medium flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#5A1E65]" /> {evt.location}
+                      </p>
+                    </Link>
+                  );
+                })}
               </div>
             ) : (
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium space-y-2">
-                <p>No special calendar events listed on this specific day.</p>
+                <p>No calendar events, special engagements, or holidays listed on this specific day.</p>
                 {monthEvents.length > 0 && (
                   <div className="pt-2 border-t border-slate-200 space-y-1.5">
                     <p className="font-bold text-slate-900">Scheduled this month:</p>
-                    {monthEvents.slice(0, 3).map(({ day, evt }) => (
-                      <button
-                        key={evt.id + day}
-                        type="button"
-                        onClick={() => setSelectedDay(day)}
-                        className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-purple-300 flex items-center justify-between cursor-pointer"
-                      >
-                        <span className="font-bold text-slate-900 truncate">{evt.title}</span>
-                        <span
-                          className="text-[11px] font-black text-[#5A1E65] shrink-0 ml-2 notranslate"
-                          translate="no"
+                    {monthEvents.slice(0, 3).map(({ day, evt }) => {
+                      const meta = classifyCalendarListing(evt);
+                      return (
+                        <button
+                          key={evt.id + day}
+                          type="button"
+                          onClick={() => setSelectedDay(day)}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-purple-300 flex items-center justify-between gap-2 cursor-pointer"
                         >
-                          {getLocalizedMonthAbbr(viewMonth, currentLang)} {day}
-                        </span>
-                      </button>
-                    ))}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dotClass}`} title={meta.label} />
+                            <span className="font-bold text-slate-900 truncate">{evt.title}</span>
+                          </div>
+                          <span
+                            className="text-[11px] font-black text-[#5A1E65] shrink-0 ml-2 notranslate"
+                            translate="no"
+                          >
+                            {getLocalizedMonthAbbr(viewMonth, currentLang)} {day}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>

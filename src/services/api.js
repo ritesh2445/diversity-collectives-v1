@@ -145,6 +145,42 @@ export async function fetchAppointmentAvailability(date) {
 }
 
 /**
+ * Self-Service Cancel Testing Appointment (Releases slot & emails confirmation)
+ */
+export async function cancelAppointment({ email, reference = '', date = '', reason = '', turnstileToken = '' }) {
+  if (!email?.trim() || !email.includes('@')) {
+    return { success: false, error: 'Please enter the email address used for your appointment.' };
+  }
+  if (!reference?.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(String(date || '').trim())) {
+    return { success: false, error: 'Please provide your Confirmation ID or appointment date.' };
+  }
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/appointments/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: email.trim(),
+        reference: String(reference || '').trim(),
+        date: String(date || '').trim(),
+        reason: String(reason || '').trim(),
+        turnstileToken
+      })
+    });
+
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) {
+      return { success: true, ...json };
+    }
+    const errMsg = json.error || json.details || 'Unable to cancel appointment.';
+    return { success: false, status: res.status, error: errMsg };
+  } catch (err) {
+    console.warn('[API Client] Appointment cancellation failed:', err);
+    return { success: false, error: 'Unable to reach the server to cancel your appointment. Please try again.' };
+  }
+}
+
+/**
  * Submit General or Specialized Inquiry (Appointments, Resources, Forms)
  */
 export async function submitInquiry(data) {

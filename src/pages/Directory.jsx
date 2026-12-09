@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { 
   Search, 
@@ -106,6 +106,7 @@ export function isValidBusinessWebsite(url) {
 
 export function isRealApprovedBusiness(biz) {
   if (!biz || !biz.name) return false;
+  if (biz.status && String(biz.status).toLowerCase() !== 'approved') return false;
   // Exclude demo placeholders biz-2 through biz-6 with example.com
   if (['biz-2', 'biz-3', 'biz-4', 'biz-5', 'biz-6'].includes(biz.id)) return false;
   const website = String(biz.website || '').toLowerCase();
@@ -152,6 +153,7 @@ export default function Directory() {
   const [selectedCity, setSelectedCity] = useState(urlCity || 'All');
   const [selectedDateFilter, setSelectedDateFilter] = useState('All');
   const [currentPage, setCurrentPage] = useState(1);
+  const directoryResultsRef = useRef(null);
 
   // Yelp-Style View Modes & Filters
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list' | 'map'
@@ -178,14 +180,28 @@ export default function Directory() {
 
   useEffect(() => {
     let isMounted = true;
-    const handleSync = () => {
-      setBusinessesList(getLiveBusinesses());
+    const handleSync = (e) => {
+      const detail = e?.detail;
+      if (detail?.bizId) {
+        setBusinessesList((prev) => prev.map((b) => {
+          if (b.id !== detail.bizId && b.slug !== detail.bizId) return b;
+          return {
+            ...b,
+            ...(detail.rating !== undefined ? { rating: detail.rating } : {}),
+            ...(detail.ratingCount !== undefined ? { ratingCount: detail.ratingCount, rating_count: detail.ratingCount } : {}),
+            ...(detail.hypes !== undefined ? { hypes: detail.hypes } : {}),
+            ...(detail.isHyped !== undefined ? { isHyped: detail.isHyped } : {})
+          };
+        }));
+      } else {
+        setBusinessesList(getLiveBusinesses());
+      }
       setSavedCount(directoryService.getSavedBusinesses().length);
     };
     window.addEventListener('storage', handleSync);
     window.addEventListener('dcvc-directory-updated', handleSync);
 
-    // Fetch approved businesses live from cloud API on mount (paginating cursor for 100+ businesses)
+    // Fetch approved businesses live from cloud API on mount, focus, and live interval
     const fetchCloudDirectory = async () => {
       try {
         const apiBase = typeof window !== 'undefined' && window.location.origin.includes('localhost')
@@ -216,8 +232,22 @@ export default function Directory() {
     };
     fetchCloudDirectory();
 
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        fetchCloudDirectory();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchCloudDirectory();
+      }
+    }, 15000);
+
     return () => {
       isMounted = false;
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', handleFocus);
       window.removeEventListener('storage', handleSync);
       window.removeEventListener('dcvc-directory-updated', handleSync);
     };
@@ -259,12 +289,14 @@ export default function Directory() {
   // Trigger AirDrop Radar Animation & Record Hype
   const handleTriggerHype = async (biz) => {
     const id = biz.id || biz.slug;
-    setHypeRandomSeed(Math.floor(Math.random() * 1000) + 1);
-    setActiveHypeId(id);
-    await directoryService.hypeBusiness(id);
-    setTimeout(() => {
-      setActiveHypeId(null);
-    }, 2200);
+    const res = await directoryService.hypeBusiness(id);
+    if (res?.success) {
+      setHypeRandomSeed(Math.floor(Math.random() * 1000) + 1);
+      setActiveHypeId(id);
+      setTimeout(() => {
+        setActiveHypeId(null);
+      }, 2200);
+    }
   };
 
   const filteredBusinesses = useMemo(() => {
@@ -360,6 +392,16 @@ export default function Directory() {
     const start = (currentPage - 1) * pageSize;
     return filteredBusinesses.slice(start, start + pageSize);
   }, [filteredBusinesses, currentPage, pageSize]);
+
+  const handlePageChange = (nextPage) => {
+    const clamped = Math.min(Math.max(nextPage, 1), totalPages);
+    setCurrentPage(clamped);
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => {
+        directoryResultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  };
 
   return (
     <div className="w-full max-w-full overflow-x-clip pt-8 md:pt-14 pb-20 bg-transparent text-slate-800">
@@ -581,7 +623,7 @@ export default function Directory() {
       </section>
 
       {/* Directory Content Section (Cards Grid or Regional Map) */}
-      <section className="container-clean py-14 space-y-10">
+      <section ref={directoryResultsRef} id="directory-results" className="container-clean py-14 space-y-10 scroll-mt-24">
         <div className="flex items-center justify-between text-xs text-slate-500 font-bold">
           <span>Showing {filteredBusinesses.length} Verified Affirming Listings</span>
           {(viewMode === 'grid' || viewMode === 'list') && <span>Page {currentPage} of {totalPages}</span>}
@@ -1040,7 +1082,8 @@ export default function Directory() {
         {(viewMode === 'grid' || viewMode === 'list') && totalPages > 1 && (
           <div className="pt-8 border-t border-slate-100 flex items-center justify-between">
             <button
-              onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+              type="button"
+              onClick={() => handlePageChange(currentPage - 1)}
               disabled={currentPage === 1}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-all shadow-2xs"
             >
@@ -1050,8 +1093,9 @@ export default function Directory() {
             <div className="flex items-center gap-1">
               {Array.from({ length: totalPages }).map((_, idx) => (
                 <button
+                  type="button"
                   key={idx}
-                  onClick={() => setCurrentPage(idx + 1)}
+                  onClick={() => handlePageChange(idx + 1)}
                   className={`w-8 h-8 rounded-xl text-xs font-bold transition-all ${
                     currentPage === idx + 1
                       ? 'bg-slate-900 text-white shadow-xs font-black'
@@ -1063,7 +1107,8 @@ export default function Directory() {
               ))}
             </div>
             <button
-              onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+              type="button"
+              onClick={() => handlePageChange(currentPage + 1)}
               disabled={currentPage === totalPages}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-all shadow-2xs"
             >

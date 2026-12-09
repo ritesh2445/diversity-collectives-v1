@@ -137,14 +137,14 @@ export const programsList = [
     schedule: "Free Screenings: 1st Monday of every month, 3:00 PM – 7:00 PM (Appointments preferred · Some walk-ins available)",
     location: "Diversity Collective Community Resource Center, 2471 Portola Rd, Suite 100, Ventura",
     summary: "Free confidential HIV & STI testing (syphilis, chlamydia, gonorrhea) with certified counselors, PrEP/PEP navigation, free safer sex kits, and MPOX vaccination coordination.",
-    description: "Diversity SHINES is our Sexual Health Information Network and Educational Support program, providing free sexual health and wellbeing services with a whole-person, status-neutral approach. A status neutral approach to care means that regardless of STI status, people have access and support to stay healthy. We offer FREE confidential HIV and STI screenings every 1st Monday of the month from 3:00 PM – 7:00 PM performed by certified HIV counselors. Our STI screenings include syphilis, chlamydia, and gonorrhea. Appointments preferred; some walk-in appointments are available.",
+    description: "Diversity SHINES is our Sexual Health Information Network and Educational Support program, providing free sexual health and wellbeing services with a whole-person, status-neutral approach. A status neutral approach to care means that regardless of STI status, people have access and support to stay healthy. We offer FREE confidential HIV and STI screenings every 1st Monday of the month from 3:00 PM – 7:00 PM performed by certified HIV counselors. Our STI screenings include syphilis, chlamydia, and gonorrhea. Appointments preferred; some walk-in appointments are available. Services are offered in English only.",
     amenities: [
       "Free confidential HIV screenings performed by certified HIV counselors",
       "Confidential STI screenings: syphilis, chlamydia, and gonorrhea",
       "PrEP (Pre-Exposure Prophylaxis) & PEP (Post-Exposure) navigation & linkage",
       "Free 'SHINE With Me' safer sex kits (pick up at the CRC or mailed to your door)",
       "Free MPOX (Jynneos) vaccine coordination with Ventura County Public Health",
-      "Bilingual English/Spanish certified counselors & confidential results"
+      "Certified counselors & confidential results (services offered in English only)"
     ],
     contactEmail: "shines@diversitycollective.org",
     contactPhone: "(805) 644-5428",
@@ -207,7 +207,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Adult Peer Support",
     description: "An all-inclusive LGBTQAI+ meeting for adults 18+ to socialize, discuss career, relationships, identity, life milestones, and navigate adulting together.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/events",
     image: "/images/community-gathering.jpg"
   },
@@ -229,7 +229,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Seniors / 55+",
     description: "Creating welcoming spaces for LGBTQ+ adults 55+ to connect, reminisce, learn, and feel celebrated. Dedicated to visibility and care for older LGBTQ+ adults.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/events",
     image: "/images/community-gathering.jpg"
   },
@@ -240,7 +240,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Professional & Personal Growth",
     description: "LGBTQ+ friendly club to practice public speaking, presentation skills, and leadership development. A safe space to practice telling our true stories without judgment.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/events",
     image: "/images/crc-building.jpg"
   },
@@ -251,7 +251,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Family & Ally Support",
     description: "The nation's largest organization dedicated to supporting, educating, and advocating for LGBTQ+ people and their families. Monthly meetings in Ventura.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     externalLink: "https://pflag.org/chapter/ventura/",
     image: "/images/crc-building.jpg"
   },
@@ -262,7 +262,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Recovery & Wellness",
     description: "LGBTQ+ welcoming recovery meeting providing fellowship, mutual support, and hope for individuals on the journey of recovery.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/events",
     image: "/images/community-gathering.jpg"
   },
@@ -273,7 +273,7 @@ export const communityGroups = [
     location: "DCVC Community Resource Center",
     category: "Adult Peer Support",
     description: "A weekly social, fellowship, and personal growth peer support group for gay, bisexual, trans, and queer men and allies in Ventura County.",
-    contact: "info@diversitycollective.org",
+    contact: "",
     link: "/community",
     image: "/images/community-gathering.jpg"
   }
@@ -1653,7 +1653,7 @@ export const newsArticles = [
     body: [
       "A status-neutral approach to sexual wellness means that regardless of HIV or STI status, community members receive immediate, compassionate, stigma-free care to stay healthy and thrive.",
       "Through generous support from Ventura County Public Health, Diversity SHINES is expanding its free monthly screening clinics beyond our Ventura flagship center to rotating community hubs across the county.",
-      "Screenings take less than 20 minutes, require no health insurance, and results are shared in strict confidence by bilingual counselors."
+      "Screenings take less than 20 minutes, require no health insurance, and results are shared in strict confidence by certified counselors (services offered in English only)."
     ]
   },
   {
@@ -2184,7 +2184,7 @@ export const podcastsSeed = [
     audioUrl: "",
     coverImage: "/images/shines-screening.jpg",
     summary: "How our mobile clinics bring confidential 15-minute rapid HIV/HCV screenings and PrEP navigation directly to agricultural and underserved communities.",
-    description: "Stigma and geography should never be barriers to compassionate healthcare. Learn how Diversity SHINES partners with regional health clinics to deliver free, confidential testing, bilingual counseling, barrier protection supplies, and vital medical linkages across all 10 Ventura County cities.",
+    description: "Stigma and geography should never be barriers to compassionate healthcare. Learn how Diversity SHINES partners with regional health clinics to deliver free, confidential testing, certified counseling (in English only), barrier protection supplies, and vital medical linkages across all 10 Ventura County cities.",
     tags: ["Healthcare", "Diversity SHINES", "Public Health", "Wellness"],
     featured: false
   },

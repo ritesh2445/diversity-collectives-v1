@@ -45,7 +45,7 @@ export function getApiBase() {
   } catch {
     // Node/SSR test environment
   }
-  return '/api';
+  return 'https://dcvc-api.diversity-collective-vc.workers.dev/api';
 }
 
 export function getFallbackApiBase() {
@@ -254,6 +254,79 @@ function mergeLiveSyncStaff(incoming = [], existing = [], deleted = []) {
   return result;
 }
 
+function mergeLiveSyncResources(rawResources = [], deletedResourcesSet = new Set()) {
+  if (!Array.isArray(rawResources)) return [];
+  const slugify = (val) =>
+    String(val || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+
+  const isDeleted = (item) => {
+    if (!item || typeof item !== 'object') return true;
+    const id = item.id ? String(item.id).toLowerCase().trim() : '';
+    const name = item.name ? String(item.name).toLowerCase().trim() : '';
+    const slug = slugify(name);
+    return (
+      (id && deletedResourcesSet.has(id)) ||
+      (name && deletedResourcesSet.has(name)) ||
+      (slug && (deletedResourcesSet.has(slug) || deletedResourcesSet.has(`res-${slug}`)))
+    );
+  };
+
+  const groupsMap = new Map();
+  const seenKeys = new Set();
+
+  const addItem = (item, category, { prepend = false } = {}) => {
+    if (!item || typeof item !== 'object') return;
+    const name = String(item.name || item.title || '').trim();
+    if (!name || isDeleted({ ...item, name })) return;
+    const cat = String(category || item.category || 'Community Resources').trim() || 'Community Resources';
+    const slug = slugify(name);
+    const id = item.id ? String(item.id).trim() : (slug ? `res-${slug}` : `res-${Date.now()}`);
+    const key = `${cat.toLowerCase()}::${id.toLowerCase()}`;
+    const nameKey = `${cat.toLowerCase()}::${name.toLowerCase()}`;
+    if (seenKeys.has(key) || seenKeys.has(nameKey)) return;
+    seenKeys.add(key);
+    seenKeys.add(nameKey);
+
+    const notes = item.notes || item.description || '';
+    const url = item.url || item.website || '';
+    const normalized = {
+      ...item,
+      id,
+      name,
+      category: cat,
+      notes,
+      description: item.description || notes,
+      url,
+      website: url
+    };
+    if (!groupsMap.has(cat)) groupsMap.set(cat, []);
+    if (prepend) groupsMap.get(cat).unshift(normalized);
+    else groupsMap.get(cat).push(normalized);
+  };
+
+  const flatItems = [];
+  for (const entry of rawResources) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (Array.isArray(entry.items)) {
+      const cat = String(entry.category || 'Community Resources').trim() || 'Community Resources';
+      for (const item of entry.items) addItem(item, cat);
+    } else if (entry.name || entry.title) {
+      flatItems.push(entry);
+    }
+  }
+  for (let i = flatItems.length - 1; i >= 0; i--) {
+    addItem(flatItems[i], flatItems[i].category, { prepend: true });
+  }
+
+  return Array.from(groupsMap.entries())
+    .filter(([, items]) => items.length > 0)
+    .map(([category, items]) => ({ category, items }));
+}
+
 export function applySiteStatePayload(state, { broadcast = false } = {}) {
   if (!state || typeof state !== 'object') return;
 
@@ -360,49 +433,79 @@ export function applySiteStatePayload(state, { broadcast = false } = {}) {
     ]));
     const deletedGallerySet = new Set(deletedGalleryList.map(x => String(x).toLowerCase().trim()));
 
+    const deletedSpecialEngagementsList = Array.from(new Set([
+      ...(existing.deletedSpecialEngagements || []),
+      ...(Array.isArray(state.cmsData.deletedSpecialEngagements) ? state.cmsData.deletedSpecialEngagements : [])
+    ]));
+    const deletedSpecialEngagementsSet = new Set(deletedSpecialEngagementsList.map(x => String(x).toLowerCase().trim()));
+
+    const pickCollection = (key, filterFn = null) => {
+      const src = Array.isArray(state.cmsData[key])
+        ? state.cmsData[key]
+        : (Array.isArray(existing[key]) ? existing[key] : undefined);
+      if (!Array.isArray(src)) return undefined;
+      return typeof filterFn === 'function' ? src.filter(filterFn) : src;
+    };
+
+    const nextPodcasts = pickCollection('podcasts', (p) => {
+      const id = p?.id ? String(p.id).toLowerCase().trim() : '';
+      const slug = p?.slug ? String(p.slug).toLowerCase().trim() : '';
+      return (!id || !deletedPodcastsSet.has(id)) && (!slug || !deletedPodcastsSet.has(slug));
+    });
+    const nextNews = pickCollection('news', (n) => {
+      const id = n?.id ? String(n.id).toLowerCase().trim() : '';
+      const slug = n?.slug ? String(n.slug).toLowerCase().trim() : '';
+      return (!id || !deletedNewsSet.has(id)) && (!slug || !deletedNewsSet.has(slug));
+    });
+    const rawResources = pickCollection('resources');
+    const nextResources = Array.isArray(rawResources)
+      ? mergeLiveSyncResources(rawResources, deletedResourcesSet)
+      : undefined;
+    const nextSponsorshipDocs = pickCollection('sponsorshipDocuments', (d) => {
+      const id = d?.id ? String(d.id).toLowerCase().trim() : '';
+      return !id || !deletedSponsorshipDocsSet.has(id);
+    });
+    const nextCommunityGroups = pickCollection('communityGroups', (g) => {
+      const id = g?.id ? String(g.id).toLowerCase().trim() : '';
+      const slug = g?.slug ? String(g.slug).toLowerCase().trim() : '';
+      return (!id || !deletedCommunityGroupsSet.has(id)) && (!slug || !deletedCommunityGroupsSet.has(slug));
+    });
+    const nextSpecialEngagements = pickCollection('specialEngagements', (se) => {
+      const id = se?.id ? String(se.id).toLowerCase().trim() : '';
+      const slug = se?.slug ? String(se.slug).toLowerCase().trim() : '';
+      return (!id || !deletedSpecialEngagementsSet.has(id)) && (!slug || !deletedSpecialEngagementsSet.has(slug));
+    });
+    const nextGallery = pickCollection('gallery', (g) => {
+      const id = g?.id ? String(g.id).toLowerCase().trim() : '';
+      return !id || !deletedGallerySet.has(id);
+    });
+    const nextBusinesses = pickCollection('businesses');
+    const nextWeeklySchedule = pickCollection('weeklySchedule');
+
     const mergedCms = {
       ...existing,
       ...state.cmsData,
-      programs: mergedPrograms,
+      ...(mergedPrograms.length > 0 || Array.isArray(state.cmsData.programs) || Array.isArray(existing.programs) ? { programs: mergedPrograms } : {}),
       deletedPrograms: deletedSlugs,
-      staff: mergedStaff,
+      ...(mergedStaff.length > 0 || Array.isArray(state.cmsData.staff) || Array.isArray(existing.staff) ? { staff: mergedStaff } : {}),
       deletedStaff: deletedStaff,
-      podcasts: (Array.isArray(state.cmsData.podcasts) ? state.cmsData.podcasts : (existing.podcasts || [])).filter(p => {
-        const id = p?.id ? String(p.id).toLowerCase().trim() : '';
-        const slug = p?.slug ? String(p.slug).toLowerCase().trim() : '';
-        return (!id || !deletedPodcastsSet.has(id)) && (!slug || !deletedPodcastsSet.has(slug));
-      }),
+      ...(nextPodcasts !== undefined ? { podcasts: nextPodcasts } : {}),
       deletedPodcasts: deletedPodcastsList,
-      news: (Array.isArray(state.cmsData.news) ? state.cmsData.news : (existing.news || [])).filter(n => {
-        const id = n?.id ? String(n.id).toLowerCase().trim() : '';
-        const slug = n?.slug ? String(n.slug).toLowerCase().trim() : '';
-        return (!id || !deletedNewsSet.has(id)) && (!slug || !deletedNewsSet.has(slug));
-      }),
+      ...(nextNews !== undefined ? { news: nextNews } : {}),
       deletedNews: deletedNewsList,
-      resources: (Array.isArray(state.cmsData.resources) ? state.cmsData.resources : (existing.resources || [])).filter(r => {
-        const id = r?.id ? String(r.id).toLowerCase().trim() : '';
-        return !id || !deletedResourcesSet.has(id);
-      }),
+      ...(nextResources !== undefined ? { resources: nextResources } : {}),
       deletedResources: deletedResourcesList,
-      sponsorshipDocuments: (Array.isArray(state.cmsData.sponsorshipDocuments) ? state.cmsData.sponsorshipDocuments : (existing.sponsorshipDocuments || [])).filter(d => {
-        const id = d?.id ? String(d.id).toLowerCase().trim() : '';
-        return !id || !deletedSponsorshipDocsSet.has(id);
-      }),
+      ...(nextSponsorshipDocs !== undefined ? { sponsorshipDocuments: nextSponsorshipDocs } : {}),
       deletedSponsorshipDocuments: deletedSponsorshipDocsList,
-      communityGroups: (Array.isArray(state.cmsData.communityGroups) ? state.cmsData.communityGroups : (existing.communityGroups || [])).filter(g => {
-        const id = g?.id ? String(g.id).toLowerCase().trim() : '';
-        const slug = g?.slug ? String(g.slug).toLowerCase().trim() : '';
-        return (!id || !deletedCommunityGroupsSet.has(id)) && (!slug || !deletedCommunityGroupsSet.has(slug));
-      }),
+      ...(nextCommunityGroups !== undefined ? { communityGroups: nextCommunityGroups } : {}),
       deletedCommunityGroups: deletedCommunityGroupsList,
-      gallery: (Array.isArray(state.cmsData.gallery) ? state.cmsData.gallery : (existing.gallery || [])).filter(g => {
-        const id = g?.id ? String(g.id).toLowerCase().trim() : '';
-        return !id || !deletedGallerySet.has(id);
-      }),
+      ...(nextSpecialEngagements !== undefined ? { specialEngagements: nextSpecialEngagements } : {}),
+      deletedSpecialEngagements: deletedSpecialEngagementsList,
+      ...(nextGallery !== undefined ? { gallery: nextGallery } : {}),
       deletedGallery: deletedGalleryList,
       deletedEvents: deletedEventsList,
-      businesses: Array.isArray(state.cmsData.businesses) ? state.cmsData.businesses : (existing.businesses || []),
-      weeklySchedule: Array.isArray(state.cmsData.weeklySchedule) ? state.cmsData.weeklySchedule : (existing.weeklySchedule || []),
+      ...(nextBusinesses !== undefined ? { businesses: nextBusinesses } : {}),
+      ...(nextWeeklySchedule !== undefined ? { weeklySchedule: nextWeeklySchedule } : {}),
       settings: { ...(existing.settings || {}), ...(state.cmsData.settings || {}) }
     };
     if (Array.isArray(mergedCms.events)) {
@@ -470,33 +573,51 @@ export function applySiteStatePayload(state, { broadcast = false } = {}) {
 }
 
 let inFlightFetch = null;
+let publishInFlightCount = 0;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, options);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function fetchAndApplyLiveSiteState({ force = false } = {}) {
   if (typeof fetch === 'undefined') return null;
+  if (!force && publishInFlightCount > 0) return null;
   if (inFlightFetch && !force) return inFlightFetch;
 
   inFlightFetch = (async () => {
     try {
       const meta = getSiteStateMeta();
-      const sinceQuery = !force && meta?.version ? `?sinceVersion=${Number(meta.version)}` : '';
+      const sinceQuery = !force && meta?.version ? `&sinceVersion=${Number(meta.version)}` : '';
+      const activeBase = getApiBase();
       let res = null;
+      let resolvedBase = activeBase;
       try {
-        res = await fetch(`${getApiBase()}/site-state${sinceQuery}`, {
+        res = await fetchWithTimeout(`${activeBase}/site-state?part=core${sinceQuery}`, {
           method: 'GET',
           cache: 'no-store'
-        });
+        }, 60000);
       } catch (e) {
         // Fallback retry
       }
 
       if (!res || !res.ok) {
         const fallbackBase = getFallbackApiBase();
-        if (getApiBase() !== fallbackBase) {
+        if (activeBase !== fallbackBase) {
           try {
-            res = await fetch(`${fallbackBase}/site-state${sinceQuery}`, {
+            res = await fetchWithTimeout(`${fallbackBase}/site-state?part=core${sinceQuery}`, {
               method: 'GET',
               cache: 'no-store'
-            });
+            }, 60000);
+            if (res?.ok) resolvedBase = fallbackBase;
           } catch (e) {}
         }
       }
@@ -506,16 +627,61 @@ export async function fetchAndApplyLiveSiteState({ force = false } = {}) {
       if (!data?.success) return null;
 
       if (data.unchanged) {
+        notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, {
+          status: 'synced',
+          version: Number(data.version || meta?.version || 0)
+        });
         return { version: data.version, unchanged: true };
       }
 
       if (Number(data.version || 0) > 0 && data.state && typeof data.state === 'object') {
-        setSiteStateMeta({
-          version: Number(data.version),
-          updatedAt: data.updatedAt || new Date().toISOString(),
-          updatedBy: data.updatedBy || null
-        });
         applySiteStatePayload(data.state, { broadcast: false });
+
+        const pendingParts = Array.isArray(data.pendingParts) ? data.pendingParts : [];
+        let allPartsSucceeded = true;
+
+        if (pendingParts.length > 0) {
+          // Fetch large image parts sequentially (with 1 retry) so cold PoPs never overload Turso concurrently,
+          // ordering staffImageOverrides before staff so headshot overrides apply cleanly.
+          const orderedParts = [...pendingParts].sort((a, b) => {
+            if (a === 'cms:staffImageOverrides') return -1;
+            if (b === 'cms:staffImageOverrides') return 1;
+            return 0;
+          });
+          for (const partName of orderedParts) {
+            let partState = null;
+            for (let attempt = 1; attempt <= 2; attempt++) {
+              try {
+                const pRes = await fetchWithTimeout(
+                  `${resolvedBase}/site-state?part=${encodeURIComponent(partName)}`,
+                  { method: 'GET', cache: 'no-store' },
+                  35000
+                );
+                if (!pRes?.ok) continue;
+                const pJson = await pRes.json().catch(() => null);
+                if (pJson?.success && Number(pJson.version || 0) > 0 && pJson.state) {
+                  partState = pJson.state;
+                  break;
+                }
+              } catch {
+                // Retry once on transient timeout
+              }
+            }
+            if (partState && typeof partState === 'object') {
+              applySiteStatePayload(partState, { broadcast: false });
+            } else {
+              allPartsSucceeded = false;
+            }
+          }
+        }
+
+        if (allPartsSucceeded) {
+          setSiteStateMeta({
+            version: Number(data.version),
+            updatedAt: data.updatedAt || new Date().toISOString(),
+            updatedBy: data.updatedBy || null
+          });
+        }
         notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, {
           status: 'synced',
           version: data.version,
@@ -599,10 +765,12 @@ export async function publishAdminSitePatch(patch) {
     }
   }
 
+  publishInFlightCount += 1;
   try {
     let res = null;
+    let primaryErr = null;
     try {
-      res = await fetch(`${getApiBase()}/admin/site-state`, {
+      res = await fetchWithTimeout(`${getApiBase()}/admin/site-state`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -610,16 +778,16 @@ export async function publishAdminSitePatch(patch) {
         },
         credentials: 'include',
         body: JSON.stringify(effectivePatch)
-      });
+      }, 45000);
     } catch (e) {
-      // Primary fetch failed, try fallback
+      primaryErr = e;
     }
 
     if (!res || (!res.ok && (res.status === 404 || res.status >= 500))) {
       const fallbackBase = getFallbackApiBase();
       if (getApiBase() !== fallbackBase) {
         try {
-          res = await fetch(`${fallbackBase}/admin/site-state`, {
+          res = await fetchWithTimeout(`${fallbackBase}/admin/site-state`, {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json',
@@ -627,12 +795,19 @@ export async function publishAdminSitePatch(patch) {
             },
             credentials: 'include',
             body: JSON.stringify(effectivePatch)
-          });
-        } catch (e) {}
+          }, 45000);
+        } catch (e) {
+          if (!primaryErr) primaryErr = e;
+        }
       }
     }
 
-    const data = res ? await res.json().catch(() => ({})) : {};
+    const data = res
+      ? await Promise.race([
+          res.json().catch(() => ({})),
+          new Promise((resolve) => setTimeout(() => resolve({}), 10000))
+        ])
+      : {};
     if (res && res.ok && data.success) {
       setSiteStateMeta({
         version: Number(data.version || 1),
@@ -665,15 +840,18 @@ export async function publishAdminSitePatch(patch) {
       };
     }
 
-    const errMsg = data?.error || `Server returned ${res.status}`;
-    console.warn('[LiveSync] Failed to publish site patch to backend:', errMsg, res.status);
-    notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, { status: res.status === 401 ? 'unauthorized' : 'local_only', error: errMsg });
+    const timeoutHint = primaryErr?.name === 'AbortError' ? 'Request timed out waiting for server' : primaryErr?.message;
+    const errMsg = data?.error || (res ? `Server returned ${res.status}` : (timeoutHint || 'Request timed out or server unreachable'));
+    console.warn('[LiveSync] Failed to publish site patch to backend:', errMsg, res?.status || 0);
+    notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, { status: res?.status === 401 ? 'unauthorized' : 'local_only', error: errMsg });
     return { success: false, syncedToServer: false, localSaved: true, error: errMsg };
   } catch (err) {
     const errMsg = err?.message || 'Network unavailable';
     console.warn('[LiveSync] Network exception publishing site patch:', errMsg);
     notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, { status: 'local_only', error: errMsg });
     return { success: false, syncedToServer: false, localSaved: true, error: errMsg };
+  } finally {
+    publishInFlightCount = Math.max(0, publishInFlightCount - 1);
   }
 }
 
@@ -682,8 +860,8 @@ export async function resetAdminSiteState(scope = 'all') {
   const currentUser = getStoredUser();
 
   if (currentUser && currentUser.role !== 'admin' && Array.isArray(currentUser.allowedSections)) {
-    effectivePatch = filterSiteStatePatchForUser(effectivePatch, currentUser);
-    if (!effectivePatch || Object.keys(effectivePatch).length === 0) {
+    const requiredSection = scope === 'theme' ? 'appearance' : scope === 'cms' ? 'settings' : 'hero';
+    if (!currentUser.allowedSections.includes(requiredSection)) {
       notifyWindowEvent(SYNC_EVENTS.STATUS_CHANGED, { status: 'error', error: 'Permission denied for this section.' });
       return { success: false, syncedToServer: false, forbidden: true, error: 'Forbidden: You do not have permission to edit this section.' };
     }
