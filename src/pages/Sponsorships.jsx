@@ -464,42 +464,57 @@ export default function Sponsorships() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 text-xs font-extrabold text-slate-900">
-                    <th scope="col" className="py-4 px-4 sm:px-5 w-52 bg-slate-50/90 border-b-2 border-slate-300">
+                  <tr className="text-xs font-extrabold">
+                    <th scope="col" className="py-4 px-4 sm:px-5 w-52 bg-slate-900 text-white border-r border-slate-700">
                       Benefit &amp; Alignment
                     </th>
                     {(pageContent.tiers || DEFAULT_SPONSORSHIP_PAGE_CONTENT.tiers).slice(0, 4).map((tier, cIdx) => {
                       const colHeads = [
-                        { th: 'bg-purple-100/80 text-[#5A1E65] border-b-2 border-[#5A1E65]', price: 'text-amber-700' },
-                        { th: 'bg-indigo-50/90 text-indigo-950 border-b-2 border-indigo-400', price: 'text-indigo-700' },
-                        { th: 'bg-rose-50/90 text-rose-950 border-b-2 border-rose-400', price: 'text-rose-700' },
-                        { th: 'bg-emerald-50/90 text-emerald-950 border-b-2 border-emerald-400', price: 'text-emerald-700' }
+                        { th: 'bg-[#5A1E65] text-white border-r border-purple-400/40', price: 'text-amber-300' },
+                        { th: 'bg-[#3730A3] text-white border-r border-indigo-400/40', price: 'text-amber-200' },
+                        { th: 'bg-[#9D174D] text-white border-r border-rose-400/40', price: 'text-amber-200' },
+                        { th: 'bg-[#0F766E] text-white', price: 'text-amber-200' }
                       ][cIdx];
                       return (
                         <th key={tier.id || cIdx} scope="col" className={`py-4 px-4 ${colHeads.th}`}>
-                          {tier.name}
-                          <span className={`block text-[11px] font-bold mt-0.5 ${colHeads.price}`}>{tier.price}</span>
+                          <span className="font-display text-sm font-black tracking-tight block leading-snug">
+                            {tier.name}
+                          </span>
+                          <span className={`block text-xs font-black mt-1 ${colHeads.price}`}>{tier.price}</span>
                         </th>
                       );
                     })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
+                <tbody className="divide-y divide-slate-200/90 text-xs">
                   {(pageContent.comparisonRows || DEFAULT_SPONSORSHIP_PAGE_CONTENT.comparisonRows).map((row, idx) => {
                     const colBg = [
-                      idx % 2 === 0 ? 'bg-purple-50/45' : 'bg-purple-50/75',
-                      idx % 2 === 0 ? 'bg-indigo-50/20' : 'bg-indigo-50/40',
-                      idx % 2 === 0 ? 'bg-rose-50/20' : 'bg-rose-50/40',
-                      idx % 2 === 0 ? 'bg-emerald-50/20' : 'bg-emerald-50/40'
+                      idx % 2 === 0
+                        ? 'bg-purple-100/75 border-l-2 border-purple-300/80'
+                        : 'bg-purple-200/55 border-l-2 border-purple-300/80',
+                      idx % 2 === 0
+                        ? 'bg-indigo-100/65 border-l-2 border-indigo-300/80'
+                        : 'bg-indigo-200/50 border-l-2 border-indigo-300/80',
+                      idx % 2 === 0
+                        ? 'bg-rose-100/65 border-l-2 border-rose-300/80'
+                        : 'bg-rose-200/50 border-l-2 border-rose-300/80',
+                      idx % 2 === 0
+                        ? 'bg-teal-100/65 border-l-2 border-teal-300/80'
+                        : 'bg-teal-200/50 border-l-2 border-teal-300/80'
                     ];
-                    const checkColors = ['text-[#5A1E65]', 'text-indigo-600', 'text-rose-600', 'text-emerald-600'];
+                    const checkBadges = [
+                      'bg-[#5A1E65] text-white',
+                      'bg-[#3730A3] text-white',
+                      'bg-[#9D174D] text-white',
+                      'bg-[#0F766E] text-white'
+                    ];
 
                     return (
                       <tr
                         key={`${row.feature}-${idx}`}
-                        className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}
+                        className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-100/80'}
                       >
-                        <th scope="row" className="py-3.5 px-4 sm:px-5 font-bold text-slate-900 align-top">
+                        <th scope="row" className="py-4 px-4 sm:px-5 font-extrabold text-slate-950 align-top">
                           {row.feature}
                         </th>
                         {(row.values || []).slice(0, 4).map((val, colIdx) => {
@@ -507,16 +522,18 @@ export default function Sponsorships() {
                           return (
                             <td
                               key={`${row.feature}-${colIdx}`}
-                              className={`py-3.5 px-4 text-slate-800 align-top ${colBg[colIdx] || ''}`}
+                              className={`py-4 px-4 text-slate-900 align-top ${colBg[colIdx] || ''}`}
                             >
                               {isEmpty ? (
-                                <span className="inline-flex items-center text-slate-300" aria-label="Not included">
+                                <span className="inline-flex items-center text-slate-400 font-bold" aria-label="Not included">
                                   <Minus className="w-4 h-4" />
                                 </span>
                               ) : (
-                                <span className="inline-flex items-start gap-1.5">
-                                  <Check className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${checkColors[colIdx] || 'text-emerald-600'}`} />
-                                  <span className={colIdx === 0 ? 'font-semibold text-slate-950' : ''}>{val}</span>
+                                <span className="inline-flex items-start gap-2">
+                                  <span className={`w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 mt-0.5 shadow-2xs ${checkBadges[colIdx] || 'bg-emerald-700 text-white'}`}>
+                                    <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                  </span>
+                                  <span className="font-bold text-slate-950 leading-snug">{val}</span>
                                 </span>
                               )}
                             </td>
