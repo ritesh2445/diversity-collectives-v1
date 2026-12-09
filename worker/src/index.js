@@ -9108,7 +9108,75 @@ export default {
           }, 201, adminCors);
         }
 
-        // 15.19A2 Delete Single Pre-Checkout Intent (DELETE /api/admin/donations/intents/:id)
+        // 15.19A2 Delete All Pre-Checkout Intents (DELETE /api/admin/donations/intents)
+        if (pathname === '/api/admin/donations/intents' && request.method === 'DELETE') {
+          if (!requireSectionAccess(authUser, 'donations', ['admin', 'approver', 'editor'])) {
+            return errorResponse('Forbidden: Donations access required.', 403, null, adminCors);
+          }
+          const db = getDb(env);
+          let deletedCount = 0;
+          if (db) {
+            await ensureDonationSchema(db);
+            const countRes = await db.execute({
+              sql: `SELECT COUNT(*) AS total FROM donation_intents`,
+              args: []
+            }).catch(() => ({ rows: [] }));
+            deletedCount = Number(countRes.rows?.[0]?.total || 0);
+            await db.execute({
+              sql: `DELETE FROM donation_intents`,
+              args: []
+            });
+            await logAdminAction(db, {
+              userId: authUser.id || authUser.userId,
+              userEmail: authUser.email,
+              action: 'admin_delete_all_donation_intents',
+              targetType: 'donation_intents',
+              targetId: 'all',
+              details: { deletedCount },
+              ipAddress: clientIp
+            });
+          }
+          return jsonResponse({ success: true, deletedCount }, 200, adminCors);
+        }
+
+        // 15.19A3 Bulk Delete Selected Pre-Checkout Intents (POST /api/admin/donations/intents/bulk-delete)
+        if (pathname === '/api/admin/donations/intents/bulk-delete' && request.method === 'POST') {
+          if (!requireSectionAccess(authUser, 'donations', ['admin', 'approver', 'editor'])) {
+            return errorResponse('Forbidden: Donations access required.', 403, null, adminCors);
+          }
+          const body = await request.json().catch(() => ({}));
+          const rawIds = Array.isArray(body?.ids) ? body.ids : [];
+          const cleanIds = Array.from(
+            new Set(rawIds.map((v) => String(v || '').trim()).filter(Boolean))
+          );
+          if (cleanIds.length === 0) {
+            return errorResponse('Please select at least one pre-checkout donor submission to delete.', 400, null, adminCors);
+          }
+          const db = getDb(env);
+          if (db) {
+            await ensureDonationSchema(db);
+            for (let i = 0; i < cleanIds.length; i += 50) {
+              const chunk = cleanIds.slice(i, i + 50);
+              const placeholders = chunk.map(() => '?').join(', ');
+              await db.execute({
+                sql: `DELETE FROM donation_intents WHERE id IN (${placeholders})`,
+                args: chunk
+              });
+            }
+            await logAdminAction(db, {
+              userId: authUser.id || authUser.userId,
+              userEmail: authUser.email,
+              action: 'admin_bulk_delete_donation_intents',
+              targetType: 'donation_intents',
+              targetId: `bulk:${cleanIds.length}`,
+              details: { deletedCount: cleanIds.length, ids: cleanIds.slice(0, 25) },
+              ipAddress: clientIp
+            });
+          }
+          return jsonResponse({ success: true, deletedCount: cleanIds.length, deletedIds: cleanIds }, 200, adminCors);
+        }
+
+        // 15.19A4 Delete Single Pre-Checkout Intent (DELETE /api/admin/donations/intents/:id)
         if (pathname.startsWith('/api/admin/donations/intents/') && request.method === 'DELETE') {
           if (!requireSectionAccess(authUser, 'donations', ['admin', 'approver', 'editor'])) {
             return errorResponse('Forbidden: Donations access required.', 403, null, adminCors);

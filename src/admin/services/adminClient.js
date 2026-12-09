@@ -1599,6 +1599,30 @@ export async function deleteDonationIntent(intentId) {
   }
 }
 
+export async function bulkDeleteDonationIntents(ids = []) {
+  try {
+    const res = await fetchWithAuth('/admin/donations/intents/bulk-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids })
+    });
+    return await res.json();
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function deleteAllDonationIntents() {
+  try {
+    const res = await fetchWithAuth('/admin/donations/intents', {
+      method: 'DELETE'
+    });
+    return await res.json();
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
 export async function reconcileZeffyPayments() {
   try {
     const res = await fetchWithAuth('/webhooks/zeffy/reconcile', {

@@ -37,6 +37,8 @@ import {
   recordManualDonation,
   issueCardFromDonationIntent,
   deleteDonationIntent,
+  bulkDeleteDonationIntents,
+  deleteAllDonationIntents,
   reconcileZeffyPayments,
   exportDataCsv
 } from '../services/adminClient';
@@ -123,6 +125,9 @@ export default function DonationSettingsStudio({ currentUser }) {
   const [intentAmounts, setIntentAmounts] = useState({});
   const [issuingIntentId, setIssuingIntentId] = useState(null);
   const [deletingIntentId, setDeletingIntentId] = useState(null);
+  const [selectedIntentIds, setSelectedIntentIds] = useState([]);
+  const [deletingSelectedIntents, setDeletingSelectedIntents] = useState(false);
+  const [deletingAllIntents, setDeletingAllIntents] = useState(false);
   const [syncingZeffy, setSyncingZeffy] = useState(false);
   const [resendingId, setResendingId] = useState(null);
   const [resendStatus, setResendStatus] = useState({});
@@ -420,6 +425,7 @@ export default function DonationSettingsStudio({ currentUser }) {
       const res = await deleteDonationIntent(intent.id);
       if (res.success) {
         setIntents((prev) => prev.filter((item) => item.id !== intent.id));
+        setSelectedIntentIds((prev) => prev.filter((id) => id !== intent.id));
         setDonationActionMsg({ success: true, message: 'Pending donor record removed.' });
       } else {
         setDonationActionMsg({ success: false, message: res.error || 'Failed to delete donor record.' });
@@ -428,6 +434,76 @@ export default function DonationSettingsStudio({ currentUser }) {
       setDonationActionMsg({ success: false, message: err.message });
     } finally {
       setDeletingIntentId(null);
+      setTimeout(() => setDonationActionMsg(null), 4000);
+    }
+  };
+
+  const toggleSelectIntent = (intentId) => {
+    setSelectedIntentIds((prev) =>
+      prev.includes(intentId) ? prev.filter((id) => id !== intentId) : [...prev, intentId]
+    );
+  };
+
+  const handleBulkDeleteIntents = async () => {
+    if (selectedIntentIds.length === 0) return;
+    const count = selectedIntentIds.length;
+    if (
+      !window.confirm(
+        `Delete ${count} selected pre-checkout donor form submission${count === 1 ? '' : 's'}? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setDeletingSelectedIntents(true);
+    setDonationActionMsg(null);
+    try {
+      const res = await bulkDeleteDonationIntents(selectedIntentIds);
+      if (res.success) {
+        const deletedSet = new Set(selectedIntentIds);
+        setIntents((prev) => prev.filter((item) => !deletedSet.has(item.id)));
+        setSelectedIntentIds([]);
+        setDonationActionMsg({
+          success: true,
+          message: `Deleted ${res.deletedCount ?? count} selected pre-checkout donor submission${count === 1 ? '' : 's'}.`
+        });
+      } else {
+        setDonationActionMsg({ success: false, message: res.error || 'Failed to delete selected donor submissions.' });
+      }
+    } catch (err) {
+      setDonationActionMsg({ success: false, message: err.message });
+    } finally {
+      setDeletingSelectedIntents(false);
+      setTimeout(() => setDonationActionMsg(null), 4000);
+    }
+  };
+
+  const handleDeleteAllIntents = async () => {
+    if (intents.length === 0) return;
+    if (
+      !window.confirm(
+        `Delete ALL ${intents.length} pre-checkout donor form submissions? Completed contribution records will NOT be affected. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setDeletingAllIntents(true);
+    setDonationActionMsg(null);
+    try {
+      const res = await deleteAllDonationIntents();
+      if (res.success) {
+        setIntents([]);
+        setSelectedIntentIds([]);
+        setDonationActionMsg({
+          success: true,
+          message: `Deleted all ${res.deletedCount ?? intents.length} pre-checkout donor form submissions.`
+        });
+      } else {
+        setDonationActionMsg({ success: false, message: res.error || 'Failed to delete all pre-checkout submissions.' });
+      }
+    } catch (err) {
+      setDonationActionMsg({ success: false, message: err.message });
+    } finally {
+      setDeletingAllIntents(false);
       setTimeout(() => setDonationActionMsg(null), 4000);
     }
   };
@@ -1310,9 +1386,23 @@ export default function DonationSettingsStudio({ currentUser }) {
           )}
 
           {/* Pre-Checkout Donation Form Intents (Step 1 Form Submissions on /donate) */}
-          {intents.length > 0 && (
+          {intents.length > 0 && (() => {
+            const visibleIntents = intents.filter((i) => {
+              if (!donorSearch) return true;
+              const q = donorSearch.toLowerCase();
+              return (
+                (i.donor_name || '').toLowerCase().includes(q) ||
+                (i.donor_email || '').toLowerCase().includes(q) ||
+                (i.status || '').toLowerCase().includes(q)
+              );
+            });
+            const allVisibleSelected =
+              visibleIntents.length > 0 &&
+              visibleIntents.every((i) => selectedIntentIds.includes(i.id));
+
+            return (
             <div className="p-5 rounded-2xl bg-purple-50/60 border border-purple-200/80 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
                   <h4 className="text-sm font-black text-purple-950 flex items-center gap-1.5">
                     <Clock className="w-4 h-4 text-[#5A1E65]" />
@@ -1322,13 +1412,62 @@ export default function DonationSettingsStudio({ currentUser }) {
                     Donors who filled out Step 1 on /donate before Zeffy checkout. If a gift was completed on Zeffy but not auto-matched (e.g. different email), enter the amount and click &ldquo;Confirm &amp; Send Card&rdquo;.
                   </p>
                 </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {selectedIntentIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleBulkDeleteIntents}
+                      disabled={deletingSelectedIntents || deletingAllIntents}
+                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50 transition-colors"
+                    >
+                      {deletingSelectedIntents ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>Delete Selected ({selectedIntentIds.length})</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleDeleteAllIntents}
+                    disabled={deletingAllIntents || deletingSelectedIntents}
+                    className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                  >
+                    {deletingAllIntents ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>Delete All ({intents.length})</span>
+                  </button>
+                </div>
               </div>
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-purple-200/80 text-purple-900/70 uppercase tracking-wider font-bold text-[10px]">
-                      <th className="pb-2 pl-2">Donor</th>
+                      <th className="pb-2 pl-2 w-8">
+                        <input
+                          type="checkbox"
+                          checked={allVisibleSelected}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedIntentIds((prev) =>
+                                Array.from(new Set([...prev, ...visibleIntents.map((i) => i.id)]))
+                              );
+                            } else {
+                              const visibleSet = new Set(visibleIntents.map((i) => i.id));
+                              setSelectedIntentIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+                            }
+                          }}
+                          aria-label="Select all pre-checkout donor submissions"
+                          className="w-3.5 h-3.5 rounded accent-[#5A1E65] cursor-pointer"
+                        />
+                      </th>
+                      <th className="pb-2 pl-1">Donor</th>
                       <th className="pb-2">Frequency</th>
                       <th className="pb-2">Status</th>
                       <th className="pb-2">Submitted</th>
@@ -1336,23 +1475,23 @@ export default function DonationSettingsStudio({ currentUser }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-purple-100 text-slate-700">
-                    {intents
-                      .filter((i) => {
-                        if (!donorSearch) return true;
-                        const q = donorSearch.toLowerCase();
-                        return (
-                          (i.donor_name || '').toLowerCase().includes(q) ||
-                          (i.donor_email || '').toLowerCase().includes(q) ||
-                          (i.status || '').toLowerCase().includes(q)
-                        );
-                      })
-                      .map((intent) => {
+                    {visibleIntents.map((intent) => {
                         const isPending = intent.status === 'pending';
                         const isMonthly = (intent.frequency || '').toLowerCase().includes('month');
                         const amtVal = intentAmounts[intent.id] ?? (intent.amount_cents ? String(intent.amount_cents / 100) : '50');
+                        const isSelected = selectedIntentIds.includes(intent.id);
                         return (
-                          <tr key={intent.id} className="hover:bg-white/60 transition-colors">
+                          <tr key={intent.id} className={`${isSelected ? 'bg-rose-50/60' : 'hover:bg-white/60'} transition-colors`}>
                             <td className="py-2.5 pl-2">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelectIntent(intent.id)}
+                                aria-label={`Select submission for ${intent.donor_name || intent.donor_email}`}
+                                className="w-3.5 h-3.5 rounded accent-[#5A1E65] cursor-pointer"
+                              />
+                            </td>
+                            <td className="py-2.5 pl-1">
                               <span className="font-bold text-slate-900 block">
                                 {intent.is_anonymous ? `${intent.donor_name || 'Anonymous'} (Anon)` : (intent.donor_name || 'Affirming Supporter')}
                               </span>
@@ -1431,7 +1570,8 @@ export default function DonationSettingsStudio({ currentUser }) {
                 </table>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {donations.length === 0 ? (
             <div className="p-12 text-center text-slate-400 space-y-2">
