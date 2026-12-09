@@ -1246,7 +1246,7 @@ async function recordSiteStateSnapshot(db, { prevState, prevVersion, newVersion,
               AND id NOT IN (
                 SELECT id FROM site_state_history
                 WHERE undone_at IS NULL
-                ORDER BY new_version DESC, created_at DESC
+                ORDER BY created_at DESC, new_version DESC
                 LIMIT 5
               )`,
       args: []
@@ -2138,7 +2138,7 @@ export async function getUndoHistory(db, limit = 5) {
                    CASE WHEN LENGTH(prev_payload_json) <= 8192 THEN prev_payload_json ELSE NULL END AS small_payload_json
             FROM site_state_history
             WHERE undone_at IS NULL
-            ORDER BY new_version DESC, created_at DESC
+            ORDER BY created_at DESC, new_version DESC
             LIMIT ?`,
       args: [Math.min(Math.max(1, Number(limit) || 5), 5)]
     });
@@ -2196,7 +2196,7 @@ export async function undoLastSiteStateChange(db, actorEmail = 'admin@diversityc
                      LENGTH(prev_payload_json) AS payload_bytes
               FROM site_state_history
               WHERE undone_at IS NULL
-              ORDER BY new_version DESC, created_at DESC
+              ORDER BY created_at DESC, new_version DESC
               LIMIT 5`,
         args: []
       });

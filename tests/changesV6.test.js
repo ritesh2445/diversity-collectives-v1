@@ -372,4 +372,10 @@ test('Changes 6 Phase D: Volunteer Pathway toggle gates public UI + Worker API, 
   assert.match(quickSearchSrc, /Ctrl K/);
   assert.match(calendarSrc, /CalendarIcon/);
   assert.doesNotMatch(calendarSrc, /<Calendar\s/);
+
+  // Undo Recent Site Changes must order & prune chronologically (created_at DESC)
+  // so legacy high version numbers (e.g., v315) never shadow or prune newer snapshots (e.g., v53).
+  const siteStateServiceSrc = readRepoFile('worker/src/siteStateService.js');
+  assert.doesNotMatch(siteStateServiceSrc, /ORDER BY new_version DESC, created_at DESC/);
+  assert.match(siteStateServiceSrc, /ORDER BY created_at DESC, new_version DESC/);
 });
