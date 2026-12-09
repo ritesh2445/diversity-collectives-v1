@@ -17,7 +17,12 @@ import {
 } from 'lucide-react';
 import { cmsStore } from '../../services/cmsStore';
 import { DEFAULT_WEEKLY_SCHEDULE } from '../../utils/recurringSchedule';
-import { getSiteFeatures, DEFAULT_FORM_SCHEMAS } from '../../services/siteFeaturesStore';
+import {
+  getSiteFeatures,
+  saveSiteFeatures,
+  subscribeToSiteFeatures,
+  DEFAULT_FORM_SCHEMAS
+} from '../../services/siteFeaturesStore';
 import ImagePicker from './ImagePicker.jsx';
 
 const DAY_OPTIONS = [
@@ -44,13 +49,87 @@ export default function WeeklyScheduleManager({ onToast }) {
   const [editingItem, setEditingItem] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({});
+  const [availableForms, setAvailableForms] = useState(() => getSiteFeatures()?.formSchemas || DEFAULT_FORM_SCHEMAS);
+  const [showCreateCustomForm, setShowCreateCustomForm] = useState(false);
+  const [customFormDraft, setCustomFormDraft] = useState({
+    title: '',
+    description: '',
+    submitLabel: 'Submit Registration',
+    fields: [
+      { id: 'name', label: 'Full Name', type: 'text', required: true, placeholder: 'Your full name' },
+      { id: 'email', label: 'Email Address', type: 'email', required: true, placeholder: 'you@example.org' },
+      { id: 'phone', label: 'Phone Number', type: 'tel', required: false, placeholder: '(805) 555-0199' },
+      { id: 'notes', label: 'Notes or Accommodations', type: 'textarea', required: false, placeholder: 'Any questions or accessibility needs...' }
+    ]
+  });
+  const [newCustomFieldLabel, setNewCustomFieldLabel] = useState('');
+  const [newCustomFieldType, setNewCustomFieldType] = useState('text');
 
   useEffect(() => {
-    const unsub = cmsStore.subscribe(() => {
+    const unsubCms = cmsStore.subscribe(() => {
       setSchedule(cmsStore.getWeeklySchedule?.() || DEFAULT_WEEKLY_SCHEDULE);
     });
-    return unsub;
+    const unsubFeat = subscribeToSiteFeatures((next) => {
+      setAvailableForms(next?.formSchemas || getSiteFeatures()?.formSchemas || DEFAULT_FORM_SCHEMAS);
+    });
+    return () => {
+      unsubCms?.();
+      unsubFeat?.();
+    };
   }, []);
+
+  const handleOpenInlineCustomForm = () => {
+    setCustomFormDraft({
+      title: `${formData.name || 'Weekly Program'} Registration Form`,
+      description: `Registration form for ${formData.name || 'this DCVC weekly program'}.`,
+      submitLabel: 'Submit Registration',
+      fields: [
+        { id: 'name', label: 'Full Name', type: 'text', required: true, placeholder: 'Your full name' },
+        { id: 'email', label: 'Email Address', type: 'email', required: true, placeholder: 'you@example.org' },
+        { id: 'phone', label: 'Phone Number', type: 'tel', required: false, placeholder: '(805) 555-0199' },
+        { id: 'notes', label: 'Notes or Accommodations', type: 'textarea', required: false, placeholder: 'Any questions or accessibility needs...' }
+      ]
+    });
+    setNewCustomFieldLabel('');
+    setNewCustomFieldType('text');
+    setShowCreateCustomForm(true);
+  };
+
+  const handleSaveInlineCustomForm = () => {
+    const cleanTitle = (customFormDraft.title || '').trim();
+    if (!cleanTitle) {
+      alert('Please enter a name for the custom form.');
+      return;
+    }
+    const newId = `custom_${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}_${Date.now().toString(36).slice(-4)}`;
+    const newSchema = {
+      id: newId,
+      schemaVersion: 3,
+      title: cleanTitle,
+      description: (customFormDraft.description || '').trim() || `Registration form for ${cleanTitle}.`,
+      submitLabel: (customFormDraft.submitLabel || '').trim() || 'Submit Registration',
+      fields: Array.isArray(customFormDraft.fields) && customFormDraft.fields.length > 0
+        ? customFormDraft.fields
+        : [{ id: 'name', label: 'Full Name', type: 'text', required: true, placeholder: 'Your name' }]
+    };
+    const nextFeatures = saveSiteFeatures((prev) => ({
+      ...prev,
+      formSchemas: {
+        ...(prev.formSchemas || DEFAULT_FORM_SCHEMAS),
+        [newId]: newSchema
+      }
+    }));
+    setAvailableForms(nextFeatures?.formSchemas || { ...availableForms, [newId]: newSchema });
+    setFormData((prev) => ({
+      ...prev,
+      formEnabled: true,
+      formId: newId,
+      formTitle: cleanTitle,
+      formDescription: newSchema.description
+    }));
+    setShowCreateCustomForm(false);
+    onToast?.(`Created & connected custom form "${cleanTitle}"!`);
+  };
 
   const openCreateModal = () => {
     setEditingItem(null);
@@ -540,48 +619,211 @@ export default function WeeklyScheduleManager({ onToast }) {
                 </label>
 
                 {formData.formEnabled && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-slate-700">
-                        Choose Form (Built-In or Universal Form Builder)
-                      </label>
-                      <select
-                        value={formData.formId || ''}
-                        onChange={(e) => setFormData({ ...formData, formId: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs font-semibold text-slate-900"
-                      >
-                        <option value="">Built-In Program RSVP Form</option>
-                        {Object.entries(getSiteFeatures()?.formSchemas || DEFAULT_FORM_SCHEMAS).map(([fid, schema]) => (
-                          <option key={fid} value={fid}>
-                            Form Builder: {schema?.title || fid}
-                          </option>
-                        ))}
-                      </select>
+                  <div className="space-y-3 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-[11px] font-bold text-slate-700">
+                            Choose Form
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => (showCreateCustomForm ? setShowCreateCustomForm(false) : handleOpenInlineCustomForm())}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#5A1E65] hover:bg-[#43144A] text-white text-[10px] font-extrabold cursor-pointer transition-colors"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>{showCreateCustomForm ? 'Close Creator' : 'Create Custom Form'}</span>
+                          </button>
+                        </div>
+                        <select
+                          value={formData.formId || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === '__create_custom__') {
+                              handleOpenInlineCustomForm();
+                              return;
+                            }
+                            const chosen = availableForms[val];
+                            setFormData({
+                              ...formData,
+                              formId: val,
+                              formTitle: chosen?.title || formData.formTitle || `${formData.name || 'Program'} Registration & RSVP`
+                            });
+                          }}
+                          className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs font-semibold text-slate-900"
+                        >
+                          <option value="">Built-In Program RSVP Form</option>
+                          {Object.entries(availableForms || DEFAULT_FORM_SCHEMAS).map(([fid, schema]) => (
+                            <option key={fid} value={fid}>
+                              {fid.startsWith('custom_') ? 'Custom Form: ' : 'Form Builder: '}{schema?.title || fid}
+                            </option>
+                          ))}
+                          <option value="__create_custom__">+ Create a New Custom Form...</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-bold text-slate-700">
+                          Form Heading
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.formTitle || ''}
+                          onChange={(e) => setFormData({ ...formData, formTitle: e.target.value })}
+                          placeholder="e.g. Register for this Session"
+                          className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs text-slate-900"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 space-y-1">
+                        <label className="block text-[11px] font-bold text-slate-700">
+                          Form Intro / Note (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.formDescription || ''}
+                          onChange={(e) => setFormData({ ...formData, formDescription: e.target.value })}
+                          placeholder="e.g. Let us know you're coming or share any accommodations."
+                          className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs text-slate-900"
+                        />
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-slate-700">
-                        Form Heading
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.formTitle || ''}
-                        onChange={(e) => setFormData({ ...formData, formTitle: e.target.value })}
-                        placeholder="e.g. Register for this Session"
-                        className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs text-slate-900"
-                      />
-                    </div>
-                    <div className="sm:col-span-2 space-y-1">
-                      <label className="block text-[11px] font-bold text-slate-700">
-                        Form Intro / Note (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.formDescription || ''}
-                        onChange={(e) => setFormData({ ...formData, formDescription: e.target.value })}
-                        placeholder="e.g. Let us know you're coming or share any accommodations."
-                        className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs text-slate-900"
-                      />
-                    </div>
+
+                    {/* Inline Quick Custom Form Creator */}
+                    {showCreateCustomForm && (
+                      <div className="p-3.5 rounded-2xl bg-white border-2 border-[#5A1E65]/30 shadow-sm space-y-3">
+                        <div className="flex items-center justify-between gap-2 border-b border-purple-100 pb-2">
+                          <span className="text-xs font-black text-[#5A1E65] flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                            <span>Create a New Custom Form</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowCreateCustomForm(false)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Custom Form Name *</label>
+                            <input
+                              type="text"
+                              value={customFormDraft.title}
+                              onChange={(e) => setCustomFormDraft((prev) => ({ ...prev, title: e.target.value }))}
+                              placeholder="e.g. Rainbow Umbrella Sign-Up"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-900"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Submit Button Label</label>
+                            <input
+                              type="text"
+                              value={customFormDraft.submitLabel}
+                              onChange={(e) => setCustomFormDraft((prev) => ({ ...prev, submitLabel: e.target.value }))}
+                              placeholder="Submit Registration"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Form Description</label>
+                            <input
+                              type="text"
+                              value={customFormDraft.description}
+                              onChange={(e) => setCustomFormDraft((prev) => ({ ...prev, description: e.target.value }))}
+                              placeholder="Brief instructions shown above the form..."
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Fields Preview & Quick Add */}
+                        <div className="space-y-1.5">
+                          <span className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
+                            Form Fields ({customFormDraft.fields.length})
+                          </span>
+                          <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                            {customFormDraft.fields.map((fld, fIdx) => (
+                              <div key={fld.id || fIdx} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-bold text-slate-800 truncate">{fld.label}</span>
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-[#5A1E65] font-bold uppercase shrink-0">{fld.type}</span>
+                                  {fld.required && <span className="text-[10px] text-rose-600 font-bold shrink-0">Required</span>}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCustomFormDraft((prev) => ({
+                                      ...prev,
+                                      fields: prev.fields.filter((_, i) => i !== fIdx)
+                                    }))
+                                  }
+                                  className="text-rose-600 hover:text-rose-800 p-0.5 cursor-pointer shrink-0"
+                                  aria-label={`Remove field ${fld.label}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <input
+                              type="text"
+                              value={newCustomFieldLabel}
+                              onChange={(e) => setNewCustomFieldLabel(e.target.value)}
+                              placeholder="New field label (e.g. Pronouns, Age Group)"
+                              className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                            <select
+                              value={newCustomFieldType}
+                              onChange={(e) => setNewCustomFieldType(e.target.value)}
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
+                            >
+                              <option value="text">Text</option>
+                              <option value="email">Email</option>
+                              <option value="tel">Phone</option>
+                              <option value="textarea">Long Text</option>
+                              <option value="checkbox">Checkbox</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const lbl = newCustomFieldLabel.trim();
+                                if (!lbl) return;
+                                const fid = `${lbl.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}_${Date.now().toString(36).slice(-3)}`;
+                                setCustomFormDraft((prev) => ({
+                                  ...prev,
+                                  fields: [...prev.fields, { id: fid, label: lbl, type: newCustomFieldType, required: false, placeholder: '' }]
+                                }));
+                                setNewCustomFieldLabel('');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" /> Add Field
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-purple-100">
+                          <button
+                            type="button"
+                            onClick={() => setShowCreateCustomForm(false)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSaveInlineCustomForm}
+                            className="px-3.5 py-1.5 rounded-lg bg-[#5A1E65] hover:bg-[#43144A] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Create &amp; Connect Form</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
