@@ -45,8 +45,11 @@ import {
   QrCode,
   Copy,
   Globe,
-  EyeOff
+  EyeOff,
+  Star,
+  Link2
 } from 'lucide-react';
+import { getSiteFeatures, DEFAULT_FORM_SCHEMAS } from '../../services/siteFeaturesStore';
 import {
   getCanonicalPublicEventUrl,
   generateEventQrPngDataUrl,
@@ -3455,6 +3458,35 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   >
                     {evt.showOnHomepage === false ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     <span>{evt.showOnHomepage === false ? 'Home: Hidden' : 'Home: Visible'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextHighlighted = !evt.isHighlighted;
+                      cmsStore.saveEvent({
+                        ...evt,
+                        originalId: evt.id,
+                        originalSlug: evt.slug,
+                        isHighlighted: nextHighlighted,
+                        highlightBadge: evt.highlightBadge || 'Featured Event'
+                      });
+                      refreshData();
+                      showFeedback(
+                        nextHighlighted
+                          ? `"${evt.title}" is now a Featured / Highlighted Event!`
+                          : `Removed Featured Highlight from "${evt.title}".`
+                      );
+                    }}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      evt.isHighlighted
+                        ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-xs hover:bg-amber-300'
+                        : 'bg-amber-50/70 text-amber-900 border-amber-200 hover:bg-amber-100'
+                    }`}
+                    title="Highlight this event in the Featured Event Spotlight on the Events page"
+                  >
+                    <Star className={`w-3.5 h-3.5 ${evt.isHighlighted ? 'fill-slate-950' : ''}`} />
+                    <span>{evt.isHighlighted ? 'Featured' : 'Feature'}</span>
                   </button>
 
                   <button
@@ -7044,6 +7076,19 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
+                          checked={Boolean(formData.isHighlighted)}
+                          onChange={(e) => setFormData((prev) => ({
+                            ...prev,
+                            isHighlighted: e.target.checked,
+                            highlightBadge: prev.highlightBadge || 'Featured Event'
+                          }))}
+                          className="accent-amber-500"
+                        />
+                        <span className="text-xs font-black text-amber-900">★ Feature &amp; Highlight This Event (Spotlight Banner)</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
                           checked={formData.featured || false}
                           onChange={(e) => setFormData((prev) => ({ ...prev, featured: e.target.checked }))}
                           className="accent-[#5A1E65]"
@@ -7082,6 +7127,151 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                         placeholder="e.g. Details & RSVP, Event Details & Info"
                         className="w-full px-3 py-2 border rounded-xl text-xs bg-white"
                       />
+                    </div>
+
+                    {formData.isHighlighted && (
+                      <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2">
+                        <label className="block text-xs font-extrabold text-amber-950">
+                          ★ Featured Highlight Tag / Badge Label
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.highlightBadge || ''}
+                          onChange={(e) => setFormData((prev) => ({ ...prev, highlightBadge: e.target.value }))}
+                          placeholder="e.g. Featured Spotlight, Don't Miss, Tickets Open, Special Highlight"
+                          className="w-full px-3 py-2 border border-amber-300 rounded-xl text-xs bg-white font-semibold text-slate-900"
+                        />
+                      </div>
+                    )}
+
+                    {/* Event Registration / RSVP Form Attachment */}
+                    <div className="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200/90 space-y-3">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formData.formEnabled)}
+                          onChange={(e) => setFormData((prev) => ({
+                            ...prev,
+                            formEnabled: e.target.checked,
+                            formTitle: prev.formTitle || 'Event Registration & RSVP'
+                          }))}
+                          className="accent-[#5A1E65]"
+                        />
+                        <span className="text-xs font-extrabold text-[#5A1E65] flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Attach a Registration / RSVP Form to this Event</span>
+                        </span>
+                      </label>
+
+                      {formData.formEnabled && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Form Template (Built-In or Universal Form Builder)
+                            </label>
+                            <select
+                              value={formData.formId || ''}
+                              onChange={(e) => setFormData((prev) => ({ ...prev, formId: e.target.value }))}
+                              className="w-full px-3 py-2 border border-purple-200 rounded-xl text-xs bg-white font-semibold text-slate-900"
+                            >
+                              <option value="">Built-In Event RSVP Form (Name, Email, Phone, Guests, Notes)</option>
+                              {Object.entries(getSiteFeatures()?.formSchemas || DEFAULT_FORM_SCHEMAS).map(([fid, schema]) => (
+                                <option key={fid} value={fid}>
+                                  Form Builder: {schema?.title || fid}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Form Heading
+                            </label>
+                            <input
+                              type="text"
+                              value={formData.formTitle || ''}
+                              onChange={(e) => setFormData((prev) => ({ ...prev, formTitle: e.target.value }))}
+                              placeholder="e.g. Reserve Your Spot / Event RSVP"
+                              className="w-full px-3 py-2 border border-purple-200 rounded-xl text-xs bg-white text-slate-900"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Form Intro / Instructions (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={formData.formDescription || ''}
+                              onChange={(e) => setFormData((prev) => ({ ...prev, formDescription: e.target.value }))}
+                              placeholder="e.g. Fill out this quick form to RSVP and receive event reminders."
+                              className="w-full px-3 py-2 border border-purple-200 rounded-xl text-xs bg-white text-slate-900"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Custom Event Links & Action Buttons */}
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                          <Link2 className="w-3.5 h-3.5 text-[#5A1E65]" />
+                          <span>Event Links &amp; Action Buttons ({Array.isArray(formData.links) ? formData.links.length : 0})</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              links: [...(Array.isArray(prev.links) ? prev.links : []), { label: '', url: '' }]
+                            }))
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-[#5A1E65] hover:bg-[#43144A] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" /> Add Link
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Add links for tickets, flyers, sponsor pages, venue maps, or external registration.
+                      </p>
+                      {(Array.isArray(formData.links) ? formData.links : []).map((lnk, lIdx) => (
+                        <div key={lIdx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            value={lnk.label || ''}
+                            onChange={(e) => {
+                              const next = [...(formData.links || [])];
+                              next[lIdx] = { ...next[lIdx], label: e.target.value };
+                              setFormData((prev) => ({ ...prev, links: next }));
+                            }}
+                            placeholder="Button Label (e.g. Buy Tickets)"
+                            className="sm:col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 font-semibold"
+                          />
+                          <input
+                            type="text"
+                            value={lnk.url || ''}
+                            onChange={(e) => {
+                              const next = [...(formData.links || [])];
+                              next[lIdx] = { ...next[lIdx], url: e.target.value };
+                              setFormData((prev) => ({ ...prev, links: next }));
+                            }}
+                            placeholder="https://... or /sponsorships"
+                            className="sm:col-span-6 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                links: (prev.links || []).filter((_, idx) => idx !== lIdx)
+                              }))
+                            }
+                            aria-label="Remove link"
+                            className="sm:col-span-1 p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
 
                     {formData.featured && (

@@ -14,7 +14,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
-  Check
+  Check,
+  Star,
+  Link2
 } from 'lucide-react';
 import { cmsStore } from '../services/cmsStore';
 import { annualSignatureEvents } from '../data/dcvcData';
@@ -421,6 +423,135 @@ export default function Events() {
         </section>
       )}
 
+      {/* Featured / Highlighted Events Spotlight */}
+      {(() => {
+        const highlightedEvents = events.filter((e) => e && e.isHighlighted && !e.isCancelled);
+        if (highlightedEvents.length === 0) return null;
+        return (
+          <section className="container-clean pt-8 pb-4">
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-black uppercase tracking-wider shadow-sm">
+                    <Star className="w-3.5 h-3.5 fill-slate-950 shrink-0" />
+                    <span>Featured Spotlight</span>
+                  </span>
+                  <h2 className="font-display text-xl sm:text-2xl font-black text-slate-950">
+                    Highlighted Community Events
+                  </h2>
+                </div>
+              </div>
+
+              <div className={`grid grid-cols-1 ${highlightedEvents.length > 1 ? 'lg:grid-cols-2' : ''} gap-6`}>
+                {highlightedEvents.map((evt) => {
+                  const parsedDate = parseEventDate(evt);
+                  const dateLabel = evt.month && evt.day
+                    ? `${evt.month} ${evt.day}${evt.year ? `, ${evt.year}` : ''}`
+                    : (parsedDate ? `${getLocalizedMonthAbbr(parsedDate.monthIndex, currentLang)} ${parsedDate.dayStr}, ${parsedDate.year}` : (evt.date || 'Upcoming'));
+                  const validLinks = (Array.isArray(evt.links) ? evt.links : []).filter(
+                    (l) => l && l.label && l.url && /^(https?:\/\/|\/|mailto:)/i.test(String(l.url).trim())
+                  );
+                  return (
+                    <div
+                      key={`featured-${evt.id}`}
+                      className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#2B0B3F] via-[#5A1E65] to-[#1D2554] text-white shadow-2xl shadow-purple-900/25 border-2 border-amber-400/70 flex flex-col sm:flex-row"
+                    >
+                      <div
+                        className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#FF4D6D] via-[#FDB813] via-[#10B981] to-[#8B5CF6] z-10"
+                        aria-hidden="true"
+                      />
+                      {!evt.hideImage && (evt.image || (Array.isArray(evt.images) && evt.images[0])) && (
+                        <div className="sm:w-2/5 min-h-[200px] sm:min-h-full bg-black/20 shrink-0 overflow-hidden">
+                          <img
+                            src={(Array.isArray(evt.images) && evt.images[0]) || evt.image}
+                            alt={evt.title}
+                            className="w-full h-full object-cover object-center"
+                          />
+                        </div>
+                      )}
+                      <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between gap-4 min-w-0">
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-xs">
+                              <Star className="w-3 h-3 fill-slate-950 shrink-0" />
+                              <span>{evt.highlightBadge || 'Featured Event'}</span>
+                            </span>
+                            {evt.formEnabled && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-300/40 text-[10px] font-extrabold uppercase tracking-wider">
+                                <Ticket className="w-3 h-3 shrink-0" />
+                                <span>RSVP Form Open</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="font-display text-2xl sm:text-3xl font-black text-white leading-tight break-words">
+                            {evt.title}
+                          </h3>
+
+                          <div className="flex flex-wrap gap-2 text-xs font-bold text-purple-100">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/12 border border-white/20">
+                              <CalendarIcon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                              <span>{dateLabel}{evt.time ? ` · ${evt.time}` : ''}</span>
+                            </span>
+                            {evt.location && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/12 border border-white/20">
+                                <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                <span className="truncate max-w-[220px]">{evt.location}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          {evt.description && (
+                            <p className="text-xs sm:text-sm text-purple-100/90 leading-relaxed line-clamp-3 break-words">
+                              {evt.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                          <Link
+                            to={`/events/${evt.slug || evt.id}`}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#FDB813] hover:bg-[#ffca3a] !text-[#230B34] text-xs sm:text-sm font-black shadow-lg transition-all hover:-translate-y-0.5"
+                          >
+                            <span>{evt.ctaText || (evt.formEnabled ? 'Details & RSVP' : 'View Event Details')}</span>
+                            <ArrowRight className="w-4 h-4 shrink-0" />
+                          </Link>
+                          {validLinks.slice(0, 2).map((lnk, lIdx) => {
+                            const href = String(lnk.url).trim();
+                            const isInternal = href.startsWith('/');
+                            return isInternal ? (
+                              <Link
+                                key={lIdx}
+                                to={href}
+                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 !text-white border border-white/35 text-xs font-extrabold transition-colors"
+                              >
+                                <Link2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                <span>{lnk.label}</span>
+                              </Link>
+                            ) : (
+                              <a
+                                key={lIdx}
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 !text-white border border-white/35 text-xs font-extrabold transition-colors"
+                              >
+                                <span>{lnk.label}</span>
+                                <ArrowUpRight className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Event Cards Section */}
       <section className="container-clean py-8" id="events-container">
         
@@ -536,7 +667,7 @@ export default function Events() {
               return (
                 <CardSpotlight 
                   key={evt.id}
-                  className={`${['card-vibrant-purple', 'card-vibrant-rose', 'card-vibrant-amber', 'card-vibrant-teal', 'card-vibrant-indigo'][idx % 5]} p-5 sm:p-6 shadow-sm hover:shadow-xl transition-all duration-200 flex-1 h-full flex flex-col justify-between rounded-3xl border-2 border-purple-200/70 overflow-hidden group`}
+                  className={`${['card-vibrant-purple', 'card-vibrant-rose', 'card-vibrant-amber', 'card-vibrant-teal', 'card-vibrant-indigo'][idx % 5]} p-5 sm:p-6 shadow-sm hover:shadow-xl transition-all duration-200 flex-1 h-full flex flex-col justify-between rounded-3xl border-2 ${evt.isHighlighted ? 'border-amber-400 ring-2 ring-amber-300/70 shadow-lg' : 'border-purple-200/70'} overflow-hidden group`}
                   contentClassName="flex flex-col justify-between h-full"
                   tilt={false}
                   maxTilt={0}

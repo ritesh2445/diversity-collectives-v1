@@ -14,8 +14,20 @@ import {
   AlertTriangle,
   Repeat,
   ArrowRight,
-  Clock
+  Clock,
+  Star,
+  Link2,
+  Send,
+  CheckCircle2,
+  FileText
 } from 'lucide-react';
+import DynamicSchemaFields, {
+  buildInitialValues,
+  toggleCheckboxGroupValue,
+  validateSchemaFields,
+  formatCustomFieldsSummary
+} from '../components/DynamicSchemaFields';
+import { getSiteFeatures, DEFAULT_FORM_SCHEMAS } from '../services/siteFeaturesStore';
 import { liveEvents, annualSignatureEvents, orgInfo } from '../data/dcvcData';
 import { useLiveOrgInfo } from '../hooks/useCmsLive';
 import SendVoicemailButton from '../components/SendVoicemailButton';
@@ -73,6 +85,55 @@ export default function EventDetail() {
   });
   const [rsvpStatus, setRsvpStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'error'
   const [rsvpMessage, setRsvpMessage] = useState('');
+
+  const customEventSchema = event?.formEnabled && event?.formId
+    ? ((getSiteFeatures()?.formSchemas || DEFAULT_FORM_SCHEMAS)[event.formId] || null)
+    : null;
+  const [customFormValues, setCustomFormValues] = useState(() =>
+    customEventSchema ? buildInitialValues(customEventSchema.fields || [], {}) : {}
+  );
+
+  const handleCustomFormSubmit = async (e) => {
+    e.preventDefault();
+    if (!event || !customEventSchema) return;
+    if (isExpired) {
+      setRsvpStatus('error');
+      setRsvpMessage('Registration for this event occurrence has closed because this event has concluded.');
+      return;
+    }
+    const validationErr = validateSchemaFields(customEventSchema.fields || [], customFormValues);
+    if (validationErr) {
+      setRsvpStatus('error');
+      setRsvpMessage(validationErr);
+      return;
+    }
+    setRsvpStatus('loading');
+    setRsvpMessage('');
+
+    const summary = formatCustomFieldsSummary(customEventSchema.fields || [], customFormValues);
+    const res = await submitEventRsvp({
+      eventId: event.id || event.slug,
+      eventTitle: event.title,
+      eventDate: `${event.month || ''} ${event.day || ''}${event.year ? `, ${event.year}` : ''}`.trim() || event.schedule || 'Scheduled Event',
+      eventTime: event.time || '',
+      location: `${event.location || 'DCVC Center'}${event.address ? ` (${event.address})` : ''}`,
+      organizerEmail: event.contactEmail || orgInfo.email,
+      attendeeName: customFormValues.name || customFormValues.fullName || customFormValues.preferredName || customFormValues.contactName || 'Event Registrant',
+      attendeeEmail: customFormValues.email || '',
+      attendeePhone: customFormValues.phone || '',
+      attendeeCount: Number(customFormValues.attendeeCount || 1),
+      accommodations: summary || customFormValues.notes || customFormValues.message || '',
+      turnstileToken: rsvpForm.turnstileToken || ''
+    });
+
+    if (res.success) {
+      setRsvpStatus('success');
+      setRsvpMessage(res.message || 'Your registration has been received! We look forward to seeing you.');
+    } else {
+      setRsvpStatus('error');
+      setRsvpMessage(res.message || 'Unable to submit registration.');
+    }
+  };
 
   const handleRsvpSubmit = async (e) => {
     e.preventDefault();
@@ -192,6 +253,12 @@ export default function EventDetail() {
           <div className="lg:col-span-8 space-y-8">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2.5">
+                {(event.isHighlighted || event.featured) && (
+                  <span className="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full bg-amber-400 text-slate-950 shadow-xs">
+                    <Star className="w-3.5 h-3.5 fill-slate-950 shrink-0" />
+                    <span>{event.highlightBadge || 'Featured Event'}</span>
+                  </span>
+                )}
                 <span className="text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full bg-purple-50 text-[#5A1E65] border border-purple-200">
                   {event.category || 'Signature Event'}
                 </span>
@@ -279,6 +346,49 @@ export default function EventDetail() {
               </div>
             )}
 
+            {/* Custom Event Links & Action Buttons */}
+            {(() => {
+              const safeLinks = (Array.isArray(event.links) ? event.links : []).filter(
+                (l) => l && l.label && l.url && /^(https?:\/\/|\/|mailto:)/i.test(String(l.url).trim())
+              );
+              if (safeLinks.length === 0) return null;
+              return (
+                <div className="p-6 rounded-2xl bg-gradient-to-br from-amber-50/80 via-white to-purple-50/70 border-2 border-purple-200/80 space-y-3 shadow-xs">
+                  <span className="text-xs font-black uppercase tracking-wider text-[#5A1E65] flex items-center gap-1.5">
+                    <Link2 className="w-4 h-4 text-amber-600" />
+                    <span>Event Links &amp; Resources</span>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {safeLinks.map((lnk, idx) => {
+                      const href = String(lnk.url).trim();
+                      const isInternal = href.startsWith('/');
+                      return isInternal ? (
+                        <Link
+                          key={idx}
+                          to={href}
+                          className="py-2.5 px-5 rounded-full bg-gradient-to-r from-[#5A1E65] to-fuchsia-700 hover:brightness-110 !text-white text-xs sm:text-sm font-extrabold shadow-sm inline-flex items-center gap-2 transition-all hover:-translate-y-0.5"
+                        >
+                          <span>{lnk.label}</span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        </Link>
+                      ) : (
+                        <a
+                          key={idx}
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="py-2.5 px-5 rounded-full bg-gradient-to-r from-[#5A1E65] to-fuchsia-700 hover:brightness-110 !text-white text-xs sm:text-sm font-extrabold shadow-sm inline-flex items-center gap-2 transition-all hover:-translate-y-0.5"
+                        >
+                          <span>{lnk.label}</span>
+                          <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Action Bar */}
             {(() => {
               const isTestingEvent =
@@ -303,6 +413,15 @@ export default function EventDetail() {
                         <span>Schedule an Appointment</span>
                         <ArrowRight className="w-4 h-4" />
                       </Link>
+                    ) : event.formEnabled ? (
+                      <a
+                        href="#event-registration-form"
+                        className="py-3.5 px-7 rounded-full bg-gradient-to-r from-[#5A1E65] via-purple-700 to-fuchsia-600 hover:brightness-110 !text-white text-sm font-extrabold inline-flex items-center gap-2 shadow-lg hover:shadow-xl transition-all"
+                      >
+                        <FileText className="w-4 h-4 text-amber-300" />
+                        <span>{event.formTitle || 'Register / RSVP Below'}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </a>
                     ) : (
                       <div className="p-4 bg-emerald-50 border-2 border-emerald-200 rounded-2xl text-xs text-emerald-900 font-bold flex items-center gap-2">
                         <ShieldCheck className="w-4 h-4 text-emerald-600" />
@@ -318,6 +437,143 @@ export default function EventDetail() {
                       <span>Contact Organizer</span>
                     </a>
                   </div>
+
+                  {/* Attached Event Registration / RSVP Form */}
+                  {event.formEnabled && !isExpired && (
+                    <div
+                      id="event-registration-form"
+                      className="mt-6 p-6 sm:p-8 rounded-3xl bg-white border-2 border-purple-200/90 shadow-lg space-y-5"
+                    >
+                      <div className="space-y-1.5 border-b border-purple-100 pb-4">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#5A1E65] bg-purple-50 px-3 py-1 rounded-full border border-purple-200">
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Event Form</span>
+                        </span>
+                        <h3 className="font-display text-2xl font-black text-slate-950">
+                          {event.formTitle || customEventSchema?.title || 'Event Registration & RSVP'}
+                        </h3>
+                        {(event.formDescription || customEventSchema?.description) && (
+                          <p className="text-xs sm:text-sm text-slate-600 font-medium">
+                            {event.formDescription || customEventSchema?.description}
+                          </p>
+                        )}
+                      </div>
+
+                      {rsvpStatus === 'success' ? (
+                        <div className="p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-200 text-emerald-900 flex items-start gap-3">
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-extrabold text-sm">Registration Confirmed!</p>
+                            <p className="text-xs mt-1">{rsvpMessage || 'Thank you for registering. We look forward to welcoming you!'}</p>
+                          </div>
+                        </div>
+                      ) : customEventSchema ? (
+                        <form onSubmit={handleCustomFormSubmit} className="space-y-4">
+                          <DynamicSchemaFields
+                            fields={customEventSchema.fields || []}
+                            values={customFormValues}
+                            onChange={(id, val) => setCustomFormValues((prev) => ({ ...prev, [id]: val }))}
+                            onCheckboxGroupToggle={(id, opt) =>
+                              setCustomFormValues((prev) => ({
+                                ...prev,
+                                [id]: toggleCheckboxGroupValue(prev[id], opt)
+                              }))
+                            }
+                          />
+                          <TurnstileWidget
+                            onVerify={(token) => setRsvpForm((prev) => ({ ...prev, turnstileToken: token }))}
+                          />
+                          {rsvpStatus === 'error' && rsvpMessage && (
+                            <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl">
+                              {rsvpMessage}
+                            </p>
+                          )}
+                          <button
+                            type="submit"
+                            disabled={rsvpStatus === 'loading'}
+                            className="btn-primary py-3 px-6 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                          >
+                            <Send className="w-4 h-4" />
+                            <span>{rsvpStatus === 'loading' ? 'Submitting...' : (customEventSchema.submitLabel || 'Submit Registration')}</span>
+                          </button>
+                        </form>
+                      ) : (
+                        <form onSubmit={handleRsvpSubmit} className="space-y-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">Full Name *</label>
+                              <input
+                                type="text"
+                                required
+                                value={rsvpForm.attendeeName}
+                                onChange={(e) => setRsvpForm((prev) => ({ ...prev, attendeeName: e.target.value }))}
+                                placeholder="Your full name"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">Email Address *</label>
+                              <input
+                                type="email"
+                                required
+                                value={rsvpForm.attendeeEmail}
+                                onChange={(e) => setRsvpForm((prev) => ({ ...prev, attendeeEmail: e.target.value }))}
+                                placeholder="you@example.com"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number (Optional)</label>
+                              <input
+                                type="tel"
+                                value={rsvpForm.attendeePhone}
+                                onChange={(e) => setRsvpForm((prev) => ({ ...prev, attendeePhone: e.target.value }))}
+                                placeholder="(805) 555-0199"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">Number of Guests</label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={20}
+                                value={rsvpForm.attendeeCount}
+                                onChange={(e) => setRsvpForm((prev) => ({ ...prev, attendeeCount: Number(e.target.value) || 1 }))}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">Accommodations or Notes (Optional)</label>
+                            <textarea
+                              rows={3}
+                              value={rsvpForm.accommodations}
+                              onChange={(e) => setRsvpForm((prev) => ({ ...prev, accommodations: e.target.value }))}
+                              placeholder="Any accessibility needs, dietary notes, or questions..."
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                            />
+                          </div>
+                          <TurnstileWidget
+                            onVerify={(token) => setRsvpForm((prev) => ({ ...prev, turnstileToken: token }))}
+                          />
+                          {rsvpStatus === 'error' && rsvpMessage && (
+                            <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl">
+                              {rsvpMessage}
+                            </p>
+                          )}
+                          <button
+                            type="submit"
+                            disabled={rsvpStatus === 'loading'}
+                            className="btn-primary py-3 px-6 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                          >
+                            <Send className="w-4 h-4" />
+                            <span>{rsvpStatus === 'loading' ? 'Submitting RSVP...' : 'Submit Event RSVP'}</span>
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  )}
                 </>
               );
             })()}
