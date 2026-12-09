@@ -12,10 +12,12 @@ import {
   RotateCcw,
   ExternalLink,
   Eye,
-  EyeOff
+  EyeOff,
+  FileText
 } from 'lucide-react';
 import { cmsStore } from '../../services/cmsStore';
 import { DEFAULT_WEEKLY_SCHEDULE } from '../../utils/recurringSchedule';
+import { getSiteFeatures, DEFAULT_FORM_SCHEMAS } from '../../services/siteFeaturesStore';
 import ImagePicker from './ImagePicker.jsx';
 
 const DAY_OPTIONS = [
@@ -69,7 +71,12 @@ export default function WeeklyScheduleManager({ onToast }) {
       ctaText: 'Details',
       image: '',
       hideImage: false,
-      showOnHomepage: true
+      showOnHomepage: true,
+      formEnabled: false,
+      formId: '',
+      formTitle: '',
+      formDescription: '',
+      rescheduledOccurrences: []
     });
     setIsModalOpen(true);
   };
@@ -511,6 +518,175 @@ export default function WeeklyScheduleManager({ onToast }) {
                   placeholder="Brief description of the peer group, attendees, and activities..."
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-[#5A1E65] outline-none text-sm"
                 />
+              </div>
+
+              {/* Connect a Registration / RSVP Form */}
+              <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-3">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.formEnabled)}
+                    onChange={(e) => setFormData({
+                      ...formData,
+                      formEnabled: e.target.checked,
+                      formTitle: formData.formTitle || `${formData.name || 'Program'} Registration & RSVP`
+                    })}
+                    className="accent-[#5A1E65]"
+                  />
+                  <span className="text-xs font-extrabold text-[#5A1E65] flex items-center gap-1.5">
+                    <FileText className="w-4 h-4" />
+                    <span>Connect a Form to this Weekly Program</span>
+                  </span>
+                </label>
+
+                {formData.formEnabled && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">
+                        Choose Form (Built-In or Universal Form Builder)
+                      </label>
+                      <select
+                        value={formData.formId || ''}
+                        onChange={(e) => setFormData({ ...formData, formId: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs font-semibold text-slate-900"
+                      >
+                        <option value="">Built-In Program RSVP Form</option>
+                        {Object.entries(getSiteFeatures()?.formSchemas || DEFAULT_FORM_SCHEMAS).map(([fid, schema]) => (
+                          <option key={fid} value={fid}>
+                            Form Builder: {schema?.title || fid}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">
+                        Form Heading
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.formTitle || ''}
+                        onChange={(e) => setFormData({ ...formData, formTitle: e.target.value })}
+                        placeholder="e.g. Register for this Session"
+                        className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs text-slate-900"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">
+                        Form Intro / Note (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.formDescription || ''}
+                        onChange={(e) => setFormData({ ...formData, formDescription: e.target.value })}
+                        placeholder="e.g. Let us know you're coming or share any accommodations."
+                        className="w-full px-3 py-2 rounded-xl border border-purple-200 bg-white text-xs text-slate-900"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* One-Time Holiday Reschedule Overrides */}
+              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
+                      <Calendar className="w-4 h-4 text-amber-700" />
+                      <span>One-Time Holiday Reschedules ({Array.isArray(formData.rescheduledOccurrences) ? formData.rescheduledOccurrences.length : 0})</span>
+                    </span>
+                    <p className="text-[11px] text-amber-900/80 mt-0.5">
+                      Move a single date (e.g. for a holiday) without changing the rest of the recurring weekly schedule.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormData({
+                        ...formData,
+                        rescheduledOccurrences: [
+                          ...(Array.isArray(formData.rescheduledOccurrences) ? formData.rescheduledOccurrences : []),
+                          { fromDate: '', toDate: '', time: formData.time || '', reason: 'Rescheduled due to Holiday' }
+                        ]
+                      })
+                    }
+                    className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" /> Reschedule Once
+                  </button>
+                </div>
+
+                {(Array.isArray(formData.rescheduledOccurrences) ? formData.rescheduledOccurrences : []).map((ov, ovIdx) => (
+                  <div key={ovIdx} className="p-3 rounded-xl bg-white border border-amber-200 space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Original Date (Skip)</label>
+                        <input
+                          type="date"
+                          value={ov.fromDate || ''}
+                          onChange={(e) => {
+                            const next = [...(formData.rescheduledOccurrences || [])];
+                            next[ovIdx] = { ...next[ovIdx], fromDate: e.target.value };
+                            setFormData({ ...formData, rescheduledOccurrences: next });
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">New Date (One-Time)</label>
+                        <input
+                          type="date"
+                          value={ov.toDate || ''}
+                          onChange={(e) => {
+                            const next = [...(formData.rescheduledOccurrences || [])];
+                            next[ovIdx] = { ...next[ovIdx], toDate: e.target.value };
+                            setFormData({ ...formData, rescheduledOccurrences: next });
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Time (Optional)</label>
+                        <input
+                          type="text"
+                          value={ov.time || ''}
+                          onChange={(e) => {
+                            const next = [...(formData.rescheduledOccurrences || [])];
+                            next[ovIdx] = { ...next[ovIdx], time: e.target.value };
+                            setFormData({ ...formData, rescheduledOccurrences: next });
+                          }}
+                          placeholder={formData.time || 'e.g. 6:00 PM – 7:30 PM'}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={ov.reason || ''}
+                        onChange={(e) => {
+                          const next = [...(formData.rescheduledOccurrences || [])];
+                          next[ovIdx] = { ...next[ovIdx], reason: e.target.value };
+                          setFormData({ ...formData, rescheduledOccurrences: next });
+                        }}
+                        placeholder="Reason (e.g. Rescheduled due to Thanksgiving Holiday)"
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            rescheduledOccurrences: (formData.rescheduledOccurrences || []).filter((_, i) => i !== ovIdx)
+                          })
+                        }
+                        aria-label="Remove one-time reschedule"
+                        className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
 
               <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">

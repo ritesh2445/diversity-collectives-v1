@@ -378,4 +378,19 @@ test('Changes 6 Phase D: Volunteer Pathway toggle gates public UI + Worker API, 
   const siteStateServiceSrc = readRepoFile('worker/src/siteStateService.js');
   assert.doesNotMatch(siteStateServiceSrc, /ORDER BY new_version DESC, created_at DESC/);
   assert.match(siteStateServiceSrc, /ORDER BY created_at DESC, new_version DESC/);
+
+  // One-time holiday reschedule engine skips original date and shows on moved-to date only once
+  const { isProgramScheduledOnDate } = await import('../src/utils/recurringSchedule.js');
+  const holidayProg = {
+    id: 'silver-collective',
+    name: 'Silver Collective',
+    dayOfWeek: 4, // Thursday
+    recurrence: [2], // 2nd Thursday
+    rescheduledOccurrences: [
+      { fromDate: '2026-12-10', toDate: '2026-12-09', reason: 'Rescheduled due to Holiday' }
+    ]
+  };
+  assert.equal(isProgramScheduledOnDate(holidayProg, new Date(2026, 11, 10)), false, 'Original holiday date should be skipped');
+  assert.equal(isProgramScheduledOnDate(holidayProg, new Date(2026, 11, 9)), true, 'One-time moved-to date should be active');
+  assert.equal(isProgramScheduledOnDate(holidayProg, new Date(2027, 0, 14)), true, 'Next month 2nd Thursday remains untouched');
 });

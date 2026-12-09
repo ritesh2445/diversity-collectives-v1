@@ -247,6 +247,22 @@ export default function EventDetail() {
           </div>
         )}
 
+        {/* Rescheduled (One-Time / Holiday) Notice Banner */}
+        {event.isRescheduled && !event.isCancelled && (
+          <div className="mb-8 p-5 rounded-2xl bg-indigo-50 border-2 border-indigo-300 text-indigo-950 flex items-start gap-3 shadow-xs">
+            <Calendar className="w-6 h-6 text-indigo-600 flex-shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <span className="font-display font-black text-sm uppercase tracking-wide block">
+                {event.rescheduleOnce ? 'Rescheduled (One-Time Occurrence)' : 'Event Date Rescheduled'}
+              </span>
+              <p className="text-xs sm:text-sm font-semibold text-indigo-900">
+                {event.rescheduleReason || 'This event has been rescheduled to a new date.'}
+                {event.rescheduledFromDate ? ` (Previously scheduled for ${event.rescheduledFromDate}.)` : ''}
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start pb-16 border-b border-slate-100">
 
           {/* Main Info */}

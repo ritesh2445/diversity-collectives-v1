@@ -139,13 +139,29 @@ export function getWeekdayOccurrenceInMonth(date) {
   return Math.ceil(d.getDate() / 7);
 }
 
+export function getRescheduledOccurrenceForDate(program, dateIso) {
+  const list = Array.isArray(program?.rescheduledOccurrences) ? program.rescheduledOccurrences : [];
+  if (list.length === 0 || !dateIso) return null;
+  const movedToHere = list.find((ov) => ov && String(ov.toDate || '').trim() === dateIso);
+  if (movedToHere) return { type: 'moved_to', ...movedToHere };
+  const movedFromHere = list.find((ov) => ov && String(ov.fromDate || '').trim() === dateIso);
+  if (movedFromHere) return { type: 'moved_from', ...movedFromHere };
+  return null;
+}
+
 /**
- * Checks if a specific program is scheduled on the given date based on recurring logic.
+ * Checks if a specific program is scheduled on the given date based on recurring logic
+ * and one-time holiday reschedule overrides.
  */
 export function isProgramScheduledOnDate(program, date) {
   if (!program) return false;
   const d = date instanceof Date ? date : new Date(date);
   if (isNaN(d.getTime())) return false;
+
+  const dateIso = toLocalDateIso(d);
+  const override = getRescheduledOccurrenceForDate(program, dateIso);
+  if (override?.type === 'moved_to') return true;
+  if (override?.type === 'moved_from') return false;
 
   const dayOfWeek = d.getDay();
   if (Number(program.dayOfWeek) !== dayOfWeek) {
@@ -291,20 +307,32 @@ export function getUpcomingWeeklySchedule(
     for (const p of programsOnDate) {
       const pImages = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
       const pImg = p.hideImage ? '' : (p.image || pImages[0] || '');
+      const override = getRescheduledOccurrenceForDate(p, dayIso);
+      const isMovedHere = override?.type === 'moved_to';
       const mapped = {
         id: `${p.id}-${dayIso}`,
         sourceId: p.id,
         slug: p.slug || '',
         title: p.name,
-        time: p.time || '',
+        time: (isMovedHere && override.time) ? override.time : (p.time || ''),
         category: p.category,
         location: p.location,
-        recurrenceLabel: p.recurrenceLabel,
-        description: p.description,
+        recurrenceLabel: isMovedHere
+          ? `Rescheduled (One-Time${override.fromDate ? ` from ${override.fromDate}` : ''})`
+          : p.recurrenceLabel,
+        isRescheduled: isMovedHere,
+        rescheduledFromDate: isMovedHere ? override.fromDate : '',
+        rescheduleReason: isMovedHere ? (override.reason || '') : '',
+        description: (isMovedHere && override.reason)
+          ? `${override.reason}${p.description ? ` — ${p.description}` : ''}`
+          : p.description,
         image: pImg,
         images: p.hideImage ? [] : (pImages.length > 0 ? pImages : (pImg ? [pImg] : [])),
         hideImage: Boolean(p.hideImage),
         ctaText: p.ctaText || '',
+        formEnabled: Boolean(p.formEnabled),
+        formId: p.formId || '',
+        formTitle: p.formTitle || '',
         isProgram: true,
         link: p.link || '/programs'
       };

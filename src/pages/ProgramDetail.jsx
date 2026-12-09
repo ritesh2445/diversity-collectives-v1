@@ -26,7 +26,14 @@ import { cmsStore } from '../services/cmsStore';
 import { useLiveOrgInfo } from '../hooks/useCmsLive';
 import { usePageMeta } from '../utils/seo';
 import { shareCardWithImage } from '../utils/shareWithImage';
-import { submitInquiry } from '../services/api';
+import { submitInquiry, submitEventRsvp } from '../services/api';
+import DynamicSchemaFields, {
+  buildInitialValues,
+  toggleCheckboxGroupValue,
+  validateSchemaFields,
+  formatCustomFieldsSummary
+} from '../components/DynamicSchemaFields';
+import { getSiteFeatures, DEFAULT_FORM_SCHEMAS } from '../services/siteFeaturesStore';
 import SendVoicemailButton from '../components/SendVoicemailButton';
 import CardSpotlight from '../components/CardSpotlight';
 import AutoSlideImage from '../components/AutoSlideImage.jsx';
@@ -64,6 +71,70 @@ export default function ProgramDetail() {
   const [kitTurnstileToken, setKitTurnstileToken] = useState('');
   const [kitStatus, setKitStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'error'
   const [kitMessage, setKitMessage] = useState('');
+
+  // Connected Weekly Schedule Form (if Admin enabled a form on this weekly program)
+  const weeklyMatch = (() => {
+    const weekly = cmsStore.getWeeklySchedule?.() || [];
+    const targetSlug = String(slug || '').toLowerCase();
+    return weekly.find((w) => {
+      if (!w || !w.formEnabled) return false;
+      const wLink = String(w.link || '').toLowerCase();
+      const wName = String(w.name || '').toLowerCase();
+      return (
+        wLink === `/programs/${targetSlug}` ||
+        wLink.endsWith(`/${targetSlug}`) ||
+        (wName && targetSlug && wName.replace(/[^a-z0-9]+/g, '-').includes(targetSlug))
+      );
+    }) || null;
+  })();
+  const weeklyFormSchema = weeklyMatch?.formId
+    ? ((getSiteFeatures()?.formSchemas || DEFAULT_FORM_SCHEMAS)[weeklyMatch.formId] || null)
+    : null;
+  const [weeklyFormValues, setWeeklyFormValues] = useState(() =>
+    weeklyFormSchema
+      ? buildInitialValues(weeklyFormSchema.fields || [], {})
+      : { attendeeName: '', attendeeEmail: '', attendeePhone: '', accommodations: '' }
+  );
+  const [weeklyFormStatus, setWeeklyFormStatus] = useState('idle');
+  const [weeklyFormMsg, setWeeklyFormMsg] = useState('');
+
+  const handleWeeklyFormSubmit = async (e) => {
+    e.preventDefault();
+    if (!weeklyMatch) return;
+    if (weeklyFormSchema) {
+      const err = validateSchemaFields(weeklyFormSchema.fields || [], weeklyFormValues);
+      if (err) {
+        setWeeklyFormStatus('error');
+        setWeeklyFormMsg(err);
+        return;
+      }
+    }
+    setWeeklyFormStatus('loading');
+    setWeeklyFormMsg('');
+    const summary = weeklyFormSchema
+      ? formatCustomFieldsSummary(weeklyFormSchema.fields || [], weeklyFormValues)
+      : (weeklyFormValues.accommodations || '');
+    const res = await submitEventRsvp({
+      eventId: weeklyMatch.id || slug,
+      eventTitle: weeklyMatch.name || program?.title || 'Weekly Program',
+      eventDate: weeklyMatch.recurrenceLabel || program?.schedule || 'Weekly Schedule',
+      eventTime: weeklyMatch.time || '',
+      location: weeklyMatch.location || program?.location || 'DCVC Community Resource Center',
+      organizerEmail: program?.contactEmail || orgInfo.email,
+      attendeeName: weeklyFormValues.attendeeName || weeklyFormValues.name || weeklyFormValues.fullName || weeklyFormValues.preferredName || 'Program Participant',
+      attendeeEmail: weeklyFormValues.attendeeEmail || weeklyFormValues.email || '',
+      attendeePhone: weeklyFormValues.attendeePhone || weeklyFormValues.phone || '',
+      attendeeCount: 1,
+      accommodations: summary
+    });
+    if (res.success) {
+      setWeeklyFormStatus('success');
+      setWeeklyFormMsg(res.message || 'Your registration has been received! We look forward to welcoming you.');
+    } else {
+      setWeeklyFormStatus('error');
+      setWeeklyFormMsg(res.message || 'Unable to submit registration.');
+    }
+  };
 
   const toggleKitSupply = (item) => {
     setKitForm((prev) => {
@@ -763,6 +834,125 @@ export default function ProgramDetail() {
             )}
           </div>
         </div>
+      )}
+
+      {/* Connected Weekly Schedule Program Form */}
+      {weeklyMatch?.formEnabled && (
+        <section id="program-registration-form" className="container-clean py-12">
+          <div className="max-w-2xl mx-auto p-6 sm:p-8 rounded-3xl bg-white border-2 border-purple-200 shadow-lg space-y-5">
+            <div className="space-y-1.5 border-b border-purple-100 pb-4">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#5A1E65] bg-purple-50 px-3 py-1 rounded-full border border-purple-200">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>Program Registration &amp; RSVP</span>
+              </span>
+              <h2 className="font-display text-2xl sm:text-3xl font-black text-slate-950">
+                {weeklyMatch.formTitle || weeklyFormSchema?.title || `${program.title} Registration`}
+              </h2>
+              {(weeklyMatch.formDescription || weeklyFormSchema?.description) && (
+                <p className="text-xs sm:text-sm text-slate-600 font-medium">
+                  {weeklyMatch.formDescription || weeklyFormSchema?.description}
+                </p>
+              )}
+            </div>
+
+            {weeklyFormStatus === 'success' ? (
+              <div className="p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-200 text-emerald-900 flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-extrabold text-sm">Registration Received!</p>
+                  <p className="text-xs mt-1">{weeklyFormMsg}</p>
+                </div>
+              </div>
+            ) : weeklyFormSchema ? (
+              <form onSubmit={handleWeeklyFormSubmit} className="space-y-4">
+                <DynamicSchemaFields
+                  fields={weeklyFormSchema.fields || []}
+                  values={weeklyFormValues}
+                  onChange={(id, val) => setWeeklyFormValues((prev) => ({ ...prev, [id]: val }))}
+                  onCheckboxGroupToggle={(id, opt) =>
+                    setWeeklyFormValues((prev) => ({
+                      ...prev,
+                      [id]: toggleCheckboxGroupValue(prev[id], opt)
+                    }))
+                  }
+                />
+                {weeklyFormStatus === 'error' && weeklyFormMsg && (
+                  <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl">
+                    {weeklyFormMsg}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={weeklyFormStatus === 'loading'}
+                  className="btn-primary py-3 px-6 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{weeklyFormStatus === 'loading' ? 'Submitting...' : (weeklyFormSchema.submitLabel || 'Submit Registration')}</span>
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleWeeklyFormSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={weeklyFormValues.attendeeName || ''}
+                      onChange={(e) => setWeeklyFormValues((prev) => ({ ...prev, attendeeName: e.target.value }))}
+                      placeholder="Your name"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Email Address *</label>
+                    <input
+                      type="email"
+                      required
+                      value={weeklyFormValues.attendeeEmail || ''}
+                      onChange={(e) => setWeeklyFormValues((prev) => ({ ...prev, attendeeEmail: e.target.value }))}
+                      placeholder="you@example.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number (Optional)</label>
+                  <input
+                    type="tel"
+                    value={weeklyFormValues.attendeePhone || ''}
+                    onChange={(e) => setWeeklyFormValues((prev) => ({ ...prev, attendeePhone: e.target.value }))}
+                    placeholder="(805) 555-0199"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Accommodations or Notes (Optional)</label>
+                  <textarea
+                    rows={3}
+                    value={weeklyFormValues.accommodations || ''}
+                    onChange={(e) => setWeeklyFormValues((prev) => ({ ...prev, accommodations: e.target.value }))}
+                    placeholder="Share any questions or accessibility needs..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#5A1E65] text-sm outline-none"
+                  />
+                </div>
+                {weeklyFormStatus === 'error' && weeklyFormMsg && (
+                  <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl">
+                    {weeklyFormMsg}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={weeklyFormStatus === 'loading'}
+                  className="btn-primary py-3 px-6 text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{weeklyFormStatus === 'loading' ? 'Submitting...' : 'Submit Program RSVP'}</span>
+                </button>
+              </form>
+            )}
+          </div>
+        </section>
       )}
 
     </div>
