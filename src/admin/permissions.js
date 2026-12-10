@@ -89,6 +89,7 @@ export const CMS_KEY_TO_SECTION = {
   deletedStaff: 'board_staff',
   staffImageOverrides: 'board_staff',
   gallery: 'gallery',
+  deletedGallery: 'gallery',
   memoryLane: 'gallery',
   settings: 'settings',
   imageOverrides: 'settings',

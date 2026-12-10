@@ -230,49 +230,70 @@ export default function WeeklyScheduleManager({ onToast }) {
     }));
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (!formData.name?.trim()) {
       alert('Program name is required.');
       return;
     }
 
+    const savedName = formData.name;
     const updated = cmsStore.saveWeeklyProgram(formData);
     setSchedule(updated);
     setIsModalOpen(false);
-    onToast?.(`Weekly program "${formData.name}" saved successfully.`);
+    const syncRes = await cmsStore.waitForLastPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      onToast?.(`Saved locally, but server sync failed (${syncRes.error || 'please sign in again'}). Live site not updated yet.`, 'error');
+    } else {
+      onToast?.(`Weekly program "${savedName}" saved & synced live.`);
+    }
   };
 
-  const handleToggleHomepage = (prog) => {
+  const handleToggleHomepage = async (prog) => {
     const nextVisible = prog.showOnHomepage === false;
     const updated = cmsStore.saveWeeklyProgram({
       ...prog,
       showOnHomepage: nextVisible
     });
     setSchedule(updated);
-    onToast?.(
-      nextVisible
-        ? `"${prog.name}" will now appear on the Homepage.`
-        : `"${prog.name}" hidden from the Homepage Upcoming section.`
-    );
+    const syncRes = await cmsStore.waitForLastPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      onToast?.(`Updated locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+    } else {
+      onToast?.(
+        nextVisible
+          ? `"${prog.name}" will now appear on the Homepage (synced live).`
+          : `"${prog.name}" hidden from the Homepage Upcoming section (synced live).`
+      );
+    }
   };
 
-  const handleDelete = (id, name) => {
+  const handleDelete = async (id, name) => {
     if (!window.confirm(`Are you sure you want to remove "${name}" from the weekly recurring schedule?`)) {
       return;
     }
     const updated = cmsStore.deleteWeeklyProgram(id);
     setSchedule(updated);
-    onToast?.(`Weekly program "${name}" removed.`);
+    const syncRes = await cmsStore.waitForLastPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      onToast?.(`Removed locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+    } else {
+      onToast?.(`Weekly program "${name}" removed & synced live.`);
+    }
   };
 
-  const handleResetDefaults = () => {
+  const handleResetDefaults = async () => {
     if (!window.confirm('Reset the weekly schedule back to the verified default timetable?')) {
       return;
     }
     const updated = cmsStore.saveWeeklySchedule(DEFAULT_WEEKLY_SCHEDULE);
     setSchedule(updated);
-    onToast?.('Weekly programs calendar reset to official verified schedule.');
+    const syncRes = await cmsStore.waitForLastPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      onToast?.(`Reset locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+    } else {
+      onToast?.('Weekly programs calendar reset to official verified schedule & synced live.');
+    }
   };
 
   return (

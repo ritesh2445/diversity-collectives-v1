@@ -394,3 +394,60 @@ test('Changes 6 Phase D: Volunteer Pathway toggle gates public UI + Worker API, 
   assert.equal(isProgramScheduledOnDate(holidayProg, new Date(2026, 11, 9)), true, 'One-time moved-to date should be active');
   assert.equal(isProgramScheduledOnDate(holidayProg, new Date(2027, 0, 14)), true, 'Next month 2nd Thursday remains untouched');
 });
+
+test('Event add/cancel/delete & weekly schedule publish scoped patches, pass restricted RBAC, and batch Turso chunk writes', async () => {
+  const { assertUserCanPublishSiteState, CMS_KEY_TO_SECTION: workerMap } = await import('../worker/src/sectionPermissions.js');
+  const { filterSiteStatePatchForUser, CMS_KEY_TO_SECTION: clientMap } = await import('../src/admin/permissions.js');
+
+  assert.equal(workerMap.deletedGallery, 'gallery', 'Worker CMS_KEY_TO_SECTION must map deletedGallery to gallery');
+  assert.equal(clientMap.deletedGallery, 'gallery', 'Frontend CMS_KEY_TO_SECTION must map deletedGallery to gallery');
+
+  const eventsOnlyUser = { role: 'editor', email: 'lileana.forsey@diversitycollective.org', allowedSections: ['events'] };
+  const eventPatch = {
+    cmsData: {
+      events: [{ id: 'evt-test-add', slug: 'evt-test-add', title: 'Community Pride Night', isoDate: '2026-12-20', isCancelled: false }],
+      deletedEvents: []
+    }
+  };
+  const filteredEventPatch = filterSiteStatePatchForUser(eventPatch, eventsOnlyUser);
+  assert.ok(filteredEventPatch.cmsData?.events?.length === 1, 'Filtered event patch must preserve events');
+  const permRes = assertUserCanPublishSiteState(eventsOnlyUser, filteredEventPatch);
+  assert.equal(permRes.allowed, true, `Events-only editor must be allowed to publish event edits: ${permRes.error || ''}`);
+
+  const cancelPatch = {
+    cmsData: {
+      events: [{ id: 'evt-test-add', slug: 'evt-test-add', title: 'Community Pride Night', isoDate: '2026-12-20', isCancelled: true, cancellationNotice: 'Cancelled due to weather' }]
+    }
+  };
+  const cancelPerm = assertUserCanPublishSiteState(eventsOnlyUser, filterSiteStatePatchForUser(cancelPatch, eventsOnlyUser));
+  assert.equal(cancelPerm.allowed, true, 'Events-only editor must be allowed to cancel events');
+
+  const galleryOnlyUser = { role: 'editor', allowedSections: ['gallery'] };
+  const galleryPerm = assertUserCanPublishSiteState(galleryOnlyUser, {
+    cmsData: { gallery: [], deletedGallery: ['gal-1'] }
+  });
+  assert.equal(galleryPerm.allowed, true, 'Gallery-only editor with deletedGallery must be allowed');
+
+  // Verify cmsStore CRUD methods use scoped patchKeys and liveSync does not inject staffImageOverrides/cardThemes into unrelated patches
+  const cmsStoreSrc = readRepoFile('src/services/cmsStore.js');
+  assert.match(cmsStoreSrc, /patchKeys:\s*\['events',\s*'deletedEvents'\]/);
+  assert.match(cmsStoreSrc, /patchKeys:\s*\['events'\]/);
+  assert.match(cmsStoreSrc, /patchKeys:\s*\['weeklySchedule'\]/);
+  assert.match(cmsStoreSrc, /this\.saveData\(INITIAL_CMS_DATA,\s*\{\s*broadcast:\s*false,\s*publish:\s*false\s*\}\)/);
+
+  const liveSyncSrc = readRepoFile('src/services/liveSync.js');
+  assert.match(liveSyncSrc, /Object\.prototype\.hasOwnProperty\.call\(patch\.cmsData,\s*'staff'\)/);
+  assert.doesNotMatch(liveSyncSrc, /if\s*\(!effectivePatch\.cardThemes\s*&&\s*typeof localStorage/);
+
+  // Verify CmsStudio and WeeklyScheduleManager await server publish before claiming success
+  const cmsStudioSrc = readRepoFile('src/admin/components/CmsStudio.jsx');
+  assert.match(cmsStudioSrc, /saveCmsEvent\(normalizedEvent\);\s*\r?\n\s*const syncRes = await waitForCmsPublish\(\)/);
+  assert.match(cmsStudioSrc, /toggleCmsEventCancel\(targetEvent\.id,\s*cancelNoticeText\);[\s\S]{0,200}await waitForCmsPublish\(\)/);
+
+  const weeklyMgrSrc = readRepoFile('src/admin/components/WeeklyScheduleManager.jsx');
+  assert.match(weeklyMgrSrc, /await cmsStore\.waitForLastPublish\(\)/);
+
+  // Verify Worker writePartsForVersion uses tursoPipelineExecute batching
+  const siteStateServiceSrc = readRepoFile('worker/src/siteStateService.js');
+  assert.match(siteStateServiceSrc, /write-parts-\$\{i\}/);
+});

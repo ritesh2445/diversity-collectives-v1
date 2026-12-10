@@ -1067,8 +1067,22 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         images: hideEvtImg ? [] : (cleanEvtImages.length > 0 ? [eventImg, ...cleanEvtImages.filter((u) => u !== eventImg)] : (eventImg ? [eventImg] : []))
       };
       const normalizedEvent = normalizeCmsEvent(eventPayload);
-      saveCmsEvent(normalizedEvent);
-      showToast(`Event "${normalizedEvent.title}" saved (${eventStatus === 'draft' ? 'Draft' : 'Published'} at /events/${uniqueSlug}).`);
+      setIsSavingModal(true);
+      try {
+        saveCmsEvent(normalizedEvent);
+        const syncRes = await waitForCmsPublish();
+        if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+          showToast(`Saved locally, but server sync failed (${syncRes.error || 'please sign in again'}). Live site not updated yet.`, 'error');
+        } else {
+          showToast(`Event "${normalizedEvent.title}" saved & synced live (${eventStatus === 'draft' ? 'Draft' : 'Published'} at /events/${uniqueSlug}).`);
+        }
+        refreshData();
+        setModalType(null);
+        setEditingItem(null);
+      } finally {
+        setIsSavingModal(false);
+      }
+      return;
     } else if (modalType === 'specialEngagement') {
       const cleanTitle = (formData.title || '').trim();
       if (!cleanTitle) {
@@ -1259,9 +1273,18 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       });
       showToast(`Community Circle "${cleanName}" saved & synced live.`);
     }
-    refreshData();
-    setModalType(null);
-    setEditingItem(null);
+    setIsSavingModal(true);
+    try {
+      const syncRes = await waitForCmsPublish();
+      if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+        showToast(`Saved locally, but server sync failed (${syncRes.error || 'please sign in again'}). Live site not updated yet.`, 'error');
+      }
+      refreshData();
+      setModalType(null);
+      setEditingItem(null);
+    } finally {
+      setIsSavingModal(false);
+    }
   };
 
   const handleDeleteItem = async (type, idOrYear) => {
@@ -1293,24 +1316,39 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     else if (type === 'podcast') deleteCmsPodcast(idOrYear);
     else if (type === 'specialEngagement') cmsStore.deleteSpecialEngagement(idOrYear);
     refreshData();
-    showToast('Content item deleted & synced live.');
+    const syncRes = await waitForCmsPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      showToast(`Deleted locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+    } else {
+      showToast('Content item deleted & synced live.');
+    }
   };
 
-  const handleDeleteSignatureEvent = (sig) => {
+  const handleDeleteSignatureEvent = async (sig) => {
     if (!sig) return;
     if (!window.confirm(`Delete "${sig.title}" from Signature Annual Events & Calendar? This immediately updates the public website.`)) return;
     const primaryId = sig.id || sig.slug || sig.title;
     const extras = [sig.id, sig.slug].filter(Boolean);
     deleteCmsEvent(primaryId, extras);
     refreshData();
-    showToast(`Signature event "${sig.title}" deleted & synced live.`);
+    const syncRes = await waitForCmsPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      showToast(`Deleted locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+    } else {
+      showToast(`Signature event "${sig.title}" deleted & synced live.`);
+    }
   };
 
-  const handleUnfeatureSignatureEvent = (sig) => {
+  const handleUnfeatureSignatureEvent = async (sig) => {
     if (!sig || sig.isFallbackSignature) return;
     saveCmsEvent({ ...sig, featured: false });
     refreshData();
-    showToast(`Removed "${sig.title}" from Signature Annual Events spotlight (still on calendar).`);
+    const syncRes = await waitForCmsPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      showToast(`Updated locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+    } else {
+      showToast(`Removed "${sig.title}" from Signature Annual Events spotlight (still on calendar).`);
+    }
   };
 
   // --------------------------------------------------------------------------
@@ -1705,12 +1743,22 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     setCancelNoticeText(event.cancellationNotice || 'This event has been rescheduled. Please check back shortly or email info@diversitycollective.org.');
   };
 
-  const handleConfirmCancelToggle = () => {
+  const handleConfirmCancelToggle = async () => {
     if (!cancelModalEvent) return;
-    toggleCmsEventCancel(cancelModalEvent.id, cancelNoticeText);
+    const targetEvent = cancelModalEvent;
+    toggleCmsEventCancel(targetEvent.id, cancelNoticeText);
     refreshData();
     setCancelModalEvent(null);
-    showToast(`Event status updated: ${cancelModalEvent.title}`);
+    const syncRes = await waitForCmsPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      showToast(`Updated locally, but server sync failed (${syncRes.error || 'please sign in again'}). Live site not updated yet.`, 'error');
+    } else {
+      showToast(
+        targetEvent.isCancelled
+          ? `Event restored & synced live: ${targetEvent.title}`
+          : `Event marked Cancelled & synced live: ${targetEvent.title}`
+      );
+    }
   };
 
   const openRescheduleModal = (event) => {
@@ -1721,48 +1769,54 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     setRescheduleOnce(event.rescheduleOnce !== false);
   };
 
-  const handleConfirmReschedule = () => {
+  const handleConfirmReschedule = async () => {
     if (!rescheduleModalEvent || !rescheduleDate) {
       alert('Please select the new date for this event.');
       return;
     }
+    const targetEvent = rescheduleModalEvent;
     const [yrStr, moStr, dyStr] = rescheduleDate.split('-');
     const yr = Number(yrStr);
     const moIdx = Number(moStr) - 1;
     const dy = Number(dyStr);
     const MONTH_ABBRS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
     const MONTH_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    const originalDisplay = rescheduleModalEvent.rescheduledFromDate || (
-      rescheduleModalEvent.month && rescheduleModalEvent.day
-        ? `${rescheduleModalEvent.month} ${rescheduleModalEvent.day}${rescheduleModalEvent.year ? `, ${rescheduleModalEvent.year}` : ''}`
-        : (rescheduleModalEvent.isoDate || rescheduleModalEvent.date || '')
+    const originalDisplay = targetEvent.rescheduledFromDate || (
+      targetEvent.month && targetEvent.day
+        ? `${targetEvent.month} ${targetEvent.day}${targetEvent.year ? `, ${targetEvent.year}` : ''}`
+        : (targetEvent.isoDate || targetEvent.date || '')
     );
 
     cmsStore.saveEvent({
-      ...rescheduleModalEvent,
-      originalId: rescheduleModalEvent.id,
-      originalSlug: rescheduleModalEvent.slug,
+      ...targetEvent,
+      originalId: targetEvent.id,
+      originalSlug: targetEvent.slug,
       isoDate: rescheduleDate,
-      month: MONTH_ABBRS[moIdx] || rescheduleModalEvent.month,
+      month: MONTH_ABBRS[moIdx] || targetEvent.month,
       day: String(dy).padStart(2, '0'),
       year: String(yr),
       date: `${MONTH_FULL[moIdx] || ''} ${dy}, ${yr}`.trim(),
-      time: rescheduleTime.trim() || rescheduleModalEvent.time,
+      time: rescheduleTime.trim() || targetEvent.time,
       isCancelled: false,
       isRescheduled: true,
       rescheduleOnce: Boolean(rescheduleOnce),
       rescheduledFromDate: originalDisplay,
-      rescheduledFromIso: rescheduleModalEvent.rescheduledFromIso || rescheduleModalEvent.isoDate || '',
+      rescheduledFromIso: targetEvent.rescheduledFromIso || targetEvent.isoDate || '',
       rescheduleReason: rescheduleReason.trim() || 'Rescheduled for this occurrence'
     });
     refreshData();
-    showToast(
-      `Rescheduled "${rescheduleModalEvent.title}" to ${MONTH_ABBRS[moIdx] || ''} ${dy}, ${yr}${rescheduleOnce ? ' (One-Time)' : ''}.`
-    );
     setRescheduleModalEvent(null);
+    const syncRes = await waitForCmsPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      showToast(`Rescheduled locally, but server sync failed (${syncRes.error || 'please sign in again'}). Live site not updated yet.`, 'error');
+    } else {
+      showToast(
+        `Rescheduled "${targetEvent.title}" to ${MONTH_ABBRS[moIdx] || ''} ${dy}, ${yr}${rescheduleOnce ? ' (One-Time)' : ''} & synced live.`
+      );
+    }
   };
 
-  const handleRestoreOriginalEventDate = (evt) => {
+  const handleRestoreOriginalEventDate = async (evt) => {
     if (!evt?.rescheduledFromIso) {
       cmsStore.saveEvent({
         ...evt,
@@ -1774,7 +1828,12 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         rescheduledFromIso: ''
       });
       refreshData();
-      showToast(`Cleared reschedule notice for "${evt.title}".`);
+      const syncRes = await waitForCmsPublish();
+      if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+        showToast(`Updated locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+      } else {
+        showToast(`Cleared reschedule notice for "${evt.title}" & synced live.`);
+      }
       return;
     }
     const [yrStr, moStr, dyStr] = evt.rescheduledFromIso.split('-');
@@ -1799,7 +1858,12 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       rescheduledFromIso: ''
     });
     refreshData();
-    showToast(`Restored original date for "${evt.title}".`);
+    const syncRes = await waitForCmsPublish();
+    if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+      showToast(`Restored locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+    } else {
+      showToast(`Restored original date for "${evt.title}" & synced live.`);
+    }
   };
 
   // Sub-tab definitions

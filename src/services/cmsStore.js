@@ -1751,7 +1751,7 @@ class CmsStoreEngine {
     try {
       const stored = localStorage.getItem(CMS_STORAGE_KEY);
       if (!stored) {
-        this.saveData(INITIAL_CMS_DATA);
+        this.saveData(INITIAL_CMS_DATA, { broadcast: false, publish: false });
         return INITIAL_CMS_DATA;
       }
       const parsed = replaceSanctuaryWithCenter(JSON.parse(stored));
@@ -1959,7 +1959,7 @@ class CmsStoreEngine {
 
   saveSettings(updates) {
     const newSettings = { ...this.data.settings, ...updates };
-    this.saveData({ ...this.data, settings: newSettings });
+    this.saveData({ ...this.data, settings: newSettings }, { patchKeys: ['settings'] });
     return newSettings;
   }
 
@@ -2065,6 +2065,7 @@ class CmsStoreEngine {
     }
 
     const deleted = (this.data.deletedPrograms || []).filter(s => s !== normalizedProgram.slug && s !== normalizedProgram.id && s !== targetSlug && s !== targetId);
+    let eventsChanged = false;
     const updatedEvents = Array.isArray(this.data.events)
       ? this.data.events.map((evt) => {
           const isAidsWalk = evt.id === 'historical-mini-aids-walk-2026' || evt.id === 'aids-walk-ventura' || evt.slug === 'mini-aids-walk-ventura-2026';
@@ -2079,6 +2080,7 @@ class CmsStoreEngine {
             (progSlug === 'transverse' && evtTitle.includes('transverse')) ||
             (progSlug === 'pflag-ventura' && evtTitle === 'pflag');
           if (matchesProg && updatedHero && isLegacyOrEmptyEventImage(evt.image)) {
+            eventsChanged = true;
             return { ...evt, image: updatedHero, images: updatedImages };
           }
           return evt;
@@ -2086,14 +2088,14 @@ class CmsStoreEngine {
       : this.data.events;
     this.saveData(
       { ...this.data, programs: existing, events: updatedEvents, deletedPrograms: deleted },
-      { patchKeys: ['programs', 'events', 'deletedPrograms'] }
+      { patchKeys: eventsChanged ? ['programs', 'events', 'deletedPrograms'] : ['programs', 'deletedPrograms'] }
     );
     return existing;
   }
 
   savePrograms(programs) {
     if (!Array.isArray(programs)) return this.data.programs;
-    this.saveData({ ...this.data, programs });
+    this.saveData({ ...this.data, programs }, { patchKeys: ['programs'] });
     return programs;
   }
 
@@ -2141,7 +2143,7 @@ class CmsStoreEngine {
 
   saveWeeklySchedule(schedule) {
     if (!Array.isArray(schedule)) return this.getWeeklySchedule();
-    this.saveData({ ...this.data, weeklySchedule: schedule });
+    this.saveData({ ...this.data, weeklySchedule: schedule }, { patchKeys: ['weeklySchedule'] });
     return schedule;
   }
 
@@ -2286,14 +2288,17 @@ class CmsStoreEngine {
       d => !savedKeys.has(String(d).trim().toLowerCase())
     );
 
-    this.saveData({ ...this.data, events: existing, deletedEvents: nextDeletedEvents });
+    this.saveData(
+      { ...this.data, events: existing, deletedEvents: nextDeletedEvents },
+      { patchKeys: ['events', 'deletedEvents'] }
+    );
     return existing;
   }
 
   saveEvents(events) {
     if (!Array.isArray(events)) return this.getEvents();
     const merged = mergeEventsWithDefaults(events, INITIAL_CMS_DATA.events, this.data.deletedEvents || []);
-    this.saveData({ ...this.data, events: merged });
+    this.saveData({ ...this.data, events: merged }, { patchKeys: ['events'] });
     return merged;
   }
 
@@ -2310,7 +2315,7 @@ class CmsStoreEngine {
       return evt;
     });
 
-    this.saveData({ ...this.data, events: existing });
+    this.saveData({ ...this.data, events: existing }, { patchKeys: ['events'] });
     return existing;
   }
 
@@ -2400,7 +2405,7 @@ class CmsStoreEngine {
 
   deleteEvent(eventId, extraIdentifiers = []) {
     if (!eventId) return this.getEvents();
-    const current = this.getEvents();
+    const current = this.getEvents({ includeUnpublished: true });
     const matched = current.filter(e => e.id === eventId || e.slug === eventId);
     const existing = current.filter(e => e.id !== eventId && e.slug !== eventId);
     const newDeleted = [
@@ -2409,7 +2414,10 @@ class CmsStoreEngine {
       ...matched.flatMap(m => [m.id, m.slug])
     ].filter(Boolean);
     const deleted = Array.from(new Set([...(this.data.deletedEvents || []), ...newDeleted]));
-    this.saveData({ ...this.data, events: existing, deletedEvents: deleted });
+    this.saveData(
+      { ...this.data, events: existing, deletedEvents: deleted },
+      { patchKeys: ['events', 'deletedEvents'] }
+    );
     return existing;
   }
 
@@ -2483,7 +2491,7 @@ class CmsStoreEngine {
     } else {
       existing.unshift(normalizedArticle);
     }
-    this.saveData({ ...this.data, news: existing });
+    this.saveData({ ...this.data, news: existing }, { patchKeys: ['news'] });
     return existing;
   }
 
@@ -2501,7 +2509,7 @@ class CmsStoreEngine {
       const slug = String(n.slug || '').toLowerCase();
       return id !== target && slug !== target && !deletedList.includes(id) && !deletedList.includes(slug);
     });
-    this.saveData({ ...this.data, news: existing, deletedNews: deletedList });
+    this.saveData({ ...this.data, news: existing, deletedNews: deletedList }, { patchKeys: ['news', 'deletedNews'] });
     return existing;
   }
 
@@ -2515,7 +2523,7 @@ class CmsStoreEngine {
       n.slug ? String(n.slug).toLowerCase() : null
     ]).filter(Boolean);
     const deletedList = Array.from(new Set([...(this.data.deletedNews || []), ...allIds, ...initialSeedIds]));
-    this.saveData({ ...this.data, news: [], deletedNews: deletedList });
+    this.saveData({ ...this.data, news: [], deletedNews: deletedList }, { patchKeys: ['news', 'deletedNews'] });
     return [];
   }
 
@@ -2637,7 +2645,10 @@ class CmsStoreEngine {
       INITIAL_CMS_DATA.resources,
       nextDeleted
     );
-    this.saveData({ ...this.data, resources: normalized, deletedResources: nextDeleted });
+    this.saveData(
+      { ...this.data, resources: normalized, deletedResources: nextDeleted },
+      { patchKeys: ['resources', 'deletedResources'] }
+    );
     return normalized;
   }
 
@@ -2648,7 +2659,7 @@ class CmsStoreEngine {
       INITIAL_CMS_DATA.resources,
       this.data.deletedResources || []
     );
-    this.saveData({ ...this.data, resources: normalized });
+    this.saveData({ ...this.data, resources: normalized }, { patchKeys: ['resources'] });
     return normalized;
   }
 
@@ -2689,7 +2700,10 @@ class CmsStoreEngine {
         ...toDelete
       ])
     );
-    this.saveData({ ...this.data, resources: nextGroups, deletedResources: deletedList });
+    this.saveData(
+      { ...this.data, resources: nextGroups, deletedResources: deletedList },
+      { patchKeys: ['resources', 'deletedResources'] }
+    );
     return nextGroups;
   }
 
@@ -2713,7 +2727,7 @@ class CmsStoreEngine {
       };
       existing.unshift(newBiz);
     }
-    this.saveData({ ...this.data, businesses: existing });
+    this.saveData({ ...this.data, businesses: existing }, { patchKeys: ['businesses'] });
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('dcvc_live_directory_businesses', JSON.stringify(existing));
@@ -2726,7 +2740,7 @@ class CmsStoreEngine {
 
   saveBusinesses(businesses) {
     if (!Array.isArray(businesses)) return this.data.businesses || [];
-    this.saveData({ ...this.data, businesses });
+    this.saveData({ ...this.data, businesses }, { patchKeys: ['businesses'] });
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('dcvc_live_directory_businesses', JSON.stringify(businesses));
@@ -2739,7 +2753,7 @@ class CmsStoreEngine {
 
   deleteBusiness(businessId) {
     const existing = (this.data.businesses || []).filter(b => b.id !== businessId && b.slug !== businessId);
-    this.saveData({ ...this.data, businesses: existing });
+    this.saveData({ ...this.data, businesses: existing }, { patchKeys: ['businesses'] });
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('dcvc_live_directory_businesses', JSON.stringify(existing));
@@ -2770,7 +2784,7 @@ class CmsStoreEngine {
       };
       existing.unshift(newK);
     }
-    this.saveData({ ...this.data, customKnowledge: existing });
+    this.saveData({ ...this.data, customKnowledge: existing }, { patchKeys: ['customKnowledge'] });
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('dcvc_luna_custom_knowledge', JSON.stringify(existing));
@@ -2783,7 +2797,7 @@ class CmsStoreEngine {
 
   deleteCustomKnowledge(itemId) {
     const existing = (this.data.customKnowledge || []).filter(k => k.id !== itemId);
-    this.saveData({ ...this.data, customKnowledge: existing });
+    this.saveData({ ...this.data, customKnowledge: existing }, { patchKeys: ['customKnowledge'] });
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('dcvc_luna_custom_knowledge', JSON.stringify(existing));
@@ -2822,7 +2836,7 @@ class CmsStoreEngine {
           deduped.push(m);
         }
       }
-      this.saveData({ ...this.data, staff: deduped });
+      this.saveData({ ...this.data, staff: deduped }, { patchKeys: ['staff'] });
       return deduped;
     }
     const existing = mergeStaffWithDefaults(this.data.staff, INITIAL_CMS_DATA.staff, this.data.deletedStaff || []);
@@ -2916,7 +2930,7 @@ class CmsStoreEngine {
       ]));
     }
 
-    this.saveData({ ...this.data, staff: existing, deletedStaff: deleted });
+    this.saveData({ ...this.data, staff: existing, deletedStaff: deleted }, { patchKeys: ['staff', 'deletedStaff'] });
     return existing;
   }
 
@@ -2985,7 +2999,7 @@ class CmsStoreEngine {
     } catch {}
 
     const deleted = Array.from(new Set([...(this.data.deletedStaff || []), ...tombstones]));
-    this.saveData({ ...this.data, staff: existing, deletedStaff: deleted });
+    this.saveData({ ...this.data, staff: existing, deletedStaff: deleted }, { patchKeys: ['staff', 'deletedStaff'] });
     return existing;
   }
 
@@ -3036,7 +3050,7 @@ class CmsStoreEngine {
       existing.unshift(normalized);
     }
     const deletedGallery = (this.data.deletedGallery || []).filter(id => id !== normalized.id);
-    this.saveData({ ...this.data, gallery: existing, deletedGallery });
+    this.saveData({ ...this.data, gallery: existing, deletedGallery }, { patchKeys: ['gallery', 'deletedGallery'] });
     return this.getGallery();
   }
 
@@ -3044,7 +3058,7 @@ class CmsStoreEngine {
     this.cachedApiGalleryPhotos = (this.cachedApiGalleryPhotos || []).filter(g => g.id !== photoId);
     const existing = (this.data.gallery || []).filter(g => g.id !== photoId);
     const deletedGallery = Array.from(new Set([...(this.data.deletedGallery || []), photoId].filter(Boolean)));
-    this.saveData({ ...this.data, gallery: existing, deletedGallery });
+    this.saveData({ ...this.data, gallery: existing, deletedGallery }, { patchKeys: ['gallery', 'deletedGallery'] });
     return this.getGallery();
   }
 
@@ -3065,7 +3079,7 @@ class CmsStoreEngine {
     }
     if (additions.length === 0) return this.getGallery();
     const nextGallery = [...additions, ...existing];
-    this.saveData({ ...this.data, gallery: nextGallery }, { broadcast });
+    this.saveData({ ...this.data, gallery: nextGallery }, { broadcast, patchKeys: ['gallery'] });
     return this.getGallery();
   }
 
@@ -3104,19 +3118,19 @@ class CmsStoreEngine {
       existing.push(milestone);
       existing.sort((a, b) => parseInt(a.year, 10) - parseInt(b.year, 10));
     }
-    this.saveData({ ...this.data, memoryLane: existing });
+    this.saveData({ ...this.data, memoryLane: existing }, { patchKeys: ['memoryLane'] });
     return existing;
   }
 
   saveMemoryLane(milestones) {
     if (!Array.isArray(milestones)) return this.data.memoryLane;
-    this.saveData({ ...this.data, memoryLane: milestones });
+    this.saveData({ ...this.data, memoryLane: milestones }, { patchKeys: ['memoryLane'] });
     return milestones;
   }
 
   deleteMilestone(year) {
     const existing = this.data.memoryLane.filter(m => m.year !== year);
-    this.saveData({ ...this.data, memoryLane: existing });
+    this.saveData({ ...this.data, memoryLane: existing }, { patchKeys: ['memoryLane'] });
     return existing;
   }
 
@@ -3137,13 +3151,13 @@ class CmsStoreEngine {
         id: sponsor.id || `sp-${Date.now()}`
       });
     }
-    this.saveData({ ...this.data, sponsors: existing });
+    this.saveData({ ...this.data, sponsors: existing }, { patchKeys: ['sponsors'] });
     return existing;
   }
 
   saveSponsors(sponsors) {
     if (!Array.isArray(sponsors)) return this.getSponsors();
-    this.saveData({ ...this.data, sponsors });
+    this.saveData({ ...this.data, sponsors }, { patchKeys: ['sponsors'] });
     return sponsors;
   }
 
@@ -3151,7 +3165,7 @@ class CmsStoreEngine {
     const existing = (this.data.sponsors || sponsorsList || []).filter(
       (s) => s.id !== idOrName && s.name !== idOrName
     );
-    this.saveData({ ...this.data, sponsors: existing });
+    this.saveData({ ...this.data, sponsors: existing }, { patchKeys: ['sponsors'] });
     return existing;
   }
 
@@ -3179,13 +3193,13 @@ class CmsStoreEngine {
         materials: Array.isArray(training.materials) ? training.materials : []
       });
     }
-    this.saveData({ ...this.data, trainings: existing });
+    this.saveData({ ...this.data, trainings: existing }, { patchKeys: ['trainings'] });
     return existing;
   }
 
   saveTrainings(trainings) {
     if (!Array.isArray(trainings)) return this.getTrainings();
-    this.saveData({ ...this.data, trainings });
+    this.saveData({ ...this.data, trainings }, { patchKeys: ['trainings'] });
     return trainings;
   }
 
@@ -3193,7 +3207,7 @@ class CmsStoreEngine {
     const existing = (this.data.trainings || trainingCourses || []).filter(
       (t) => t.slug !== slugOrId && t.id !== slugOrId
     );
-    this.saveData({ ...this.data, trainings: existing });
+    this.saveData({ ...this.data, trainings: existing }, { patchKeys: ['trainings'] });
     return existing;
   }
 
@@ -3210,7 +3224,7 @@ class CmsStoreEngine {
       ...current,
       ...updates
     };
-    this.saveData({ ...this.data, trainingPageContent: updated });
+    this.saveData({ ...this.data, trainingPageContent: updated }, { patchKeys: ['trainingPageContent'] });
     return updated;
   }
 
@@ -3279,6 +3293,7 @@ class CmsStoreEngine {
       existing.unshift(payload);
     }
     const groupLower = name.toLowerCase();
+    let eventsChanged = false;
     const updatedEvents = Array.isArray(this.data.events)
       ? this.data.events.map((evt) => {
           const isAidsWalk = evt.id === 'historical-mini-aids-walk-2026' || evt.id === 'aids-walk-ventura' || evt.slug === 'mini-aids-walk-ventura-2026';
@@ -3291,12 +3306,16 @@ class CmsStoreEngine {
             (slug.includes('transverse') && evtTitle.includes('transverse')) ||
             (slug.includes('pflag') && evtTitle === 'pflag');
           if (matchesGroup && payload.image && isLegacyOrEmptyEventImage(evt.image)) {
+            eventsChanged = true;
             return { ...evt, image: payload.image, images: payload.images };
           }
           return evt;
         })
       : this.data.events;
-    this.saveData({ ...this.data, communityGroups: existing, events: updatedEvents });
+    this.saveData(
+      { ...this.data, communityGroups: existing, events: updatedEvents },
+      { patchKeys: eventsChanged ? ['communityGroups', 'events'] : ['communityGroups'] }
+    );
     return existing;
   }
 
@@ -3450,7 +3469,10 @@ class CmsStoreEngine {
              String(g.id || '').toLowerCase() !== target &&
              String(g.name || '').toLowerCase() !== target
     );
-    this.saveData({ ...this.data, communityGroups: existing, deletedCommunityGroups: deletedList });
+    this.saveData(
+      { ...this.data, communityGroups: existing, deletedCommunityGroups: deletedList },
+      { patchKeys: ['communityGroups', 'deletedCommunityGroups'] }
+    );
     return existing;
   }
 
@@ -3476,13 +3498,16 @@ class CmsStoreEngine {
         episodeNumber: podcast.episodeNumber || (existing.length + 1)
       });
     }
-    this.saveData({ ...this.data, podcasts: existing, deletedPodcasts: deleted });
+    this.saveData(
+      { ...this.data, podcasts: existing, deletedPodcasts: deleted },
+      { patchKeys: ['podcasts', 'deletedPodcasts'] }
+    );
     return existing;
   }
 
   savePodcasts(podcasts) {
     if (!Array.isArray(podcasts)) return this.getPodcasts();
-    this.saveData({ ...this.data, podcasts });
+    this.saveData({ ...this.data, podcasts }, { patchKeys: ['podcasts'] });
     return podcasts;
   }
 
@@ -3495,7 +3520,10 @@ class CmsStoreEngine {
     if (item?.slug) toDelete.push(String(item.slug).toLowerCase().trim());
     const deletedList = Array.from(new Set([...(this.data.deletedPodcasts || []), ...toDelete]));
     const existing = this.getPodcasts().filter(p => String(p.slug || '').toLowerCase() !== target && String(p.id || '').toLowerCase() !== target);
-    this.saveData({ ...this.data, podcasts: existing, deletedPodcasts: deletedList });
+    this.saveData(
+      { ...this.data, podcasts: existing, deletedPodcasts: deletedList },
+      { patchKeys: ['podcasts', 'deletedPodcasts'] }
+    );
     return existing;
   }
 
@@ -3507,7 +3535,10 @@ class CmsStoreEngine {
       ...(INITIAL_CMS_DATA.podcasts || []).map(p => p.slug)
     ].filter(Boolean).map(s => String(s).toLowerCase().trim());
     const deletedList = Array.from(new Set([...(this.data.deletedPodcasts || []), ...allIds]));
-    this.saveData({ ...this.data, podcasts: [], deletedPodcasts: deletedList });
+    this.saveData(
+      { ...this.data, podcasts: [], deletedPodcasts: deletedList },
+      { patchKeys: ['podcasts', 'deletedPodcasts'] }
+    );
     return [];
   }
 
@@ -3527,7 +3558,7 @@ class CmsStoreEngine {
       createdAt: suggestion.createdAt || new Date().toISOString()
     };
     existing.unshift(newSuggestion);
-    this.saveData({ ...this.data, mediaSuggestions: existing });
+    this.saveData({ ...this.data, mediaSuggestions: existing }, { patchKeys: ['mediaSuggestions'] });
     return newSuggestion;
   }
 
@@ -3536,14 +3567,14 @@ class CmsStoreEngine {
     const index = existing.findIndex(s => s.id === id);
     if (index >= 0) {
       existing[index] = { ...existing[index], ...patch, updatedAt: new Date().toISOString() };
-      this.saveData({ ...this.data, mediaSuggestions: existing });
+      this.saveData({ ...this.data, mediaSuggestions: existing }, { patchKeys: ['mediaSuggestions'] });
     }
     return existing;
   }
 
   deleteMediaSuggestion(id) {
     const existing = this.getMediaSuggestions().filter(s => s.id !== id);
-    this.saveData({ ...this.data, mediaSuggestions: existing });
+    this.saveData({ ...this.data, mediaSuggestions: existing }, { patchKeys: ['mediaSuggestions'] });
     return existing;
   }
 
@@ -3603,11 +3634,14 @@ class CmsStoreEngine {
       d => String(d).toLowerCase() !== String(id).toLowerCase()
     );
 
-    this.saveData({
-      ...this.data,
-      sponsorshipDocuments: existing,
-      deletedSponsorshipDocuments: deletedList
-    });
+    this.saveData(
+      {
+        ...this.data,
+        sponsorshipDocuments: existing,
+        deletedSponsorshipDocuments: deletedList
+      },
+      { patchKeys: ['sponsorshipDocuments', 'deletedSponsorshipDocuments'] }
+    );
     return existing;
   }
 
@@ -3615,11 +3649,14 @@ class CmsStoreEngine {
     const deletedId = String(id).trim();
     const deletedList = Array.from(new Set([...(this.data?.deletedSponsorshipDocuments || []), deletedId]));
     const existing = this.getSponsorshipDocuments(true).filter(d => String(d.id).toLowerCase() !== deletedId.toLowerCase());
-    this.saveData({
-      ...this.data,
-      sponsorshipDocuments: existing,
-      deletedSponsorshipDocuments: deletedList
-    });
+    this.saveData(
+      {
+        ...this.data,
+        sponsorshipDocuments: existing,
+        deletedSponsorshipDocuments: deletedList
+      },
+      { patchKeys: ['sponsorshipDocuments', 'deletedSponsorshipDocuments'] }
+    );
     return existing;
   }
 
@@ -3634,7 +3671,7 @@ class CmsStoreEngine {
       };
     });
     existing.sort((a, b) => (Number(a.displayOrder) || 0) - (Number(b.displayOrder) || 0));
-    this.saveData({ ...this.data, sponsorshipDocuments: existing });
+    this.saveData({ ...this.data, sponsorshipDocuments: existing }, { patchKeys: ['sponsorshipDocuments'] });
     return existing;
   }
 
@@ -3681,7 +3718,7 @@ class CmsStoreEngine {
       ...current,
       ...updates
     };
-    this.saveData({ ...this.data, sponsorshipPageContent: updated });
+    this.saveData({ ...this.data, sponsorshipPageContent: updated }, { patchKeys: ['sponsorshipPageContent'] });
     return updated;
   }
 }

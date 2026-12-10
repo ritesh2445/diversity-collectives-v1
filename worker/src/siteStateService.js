@@ -1033,28 +1033,41 @@ async function readPartsFromManifest(db, manifest, onlyLogicalKeys = null) {
   }
 
   const fetchedByPartKey = new Map();
-  for (let i = 0; i < queryBatches.length; i += 2) {
-    const wave = queryBatches.slice(i, i + 2);
-    const results = await Promise.all(
-      wave.map(async (batch) => {
-        const placeholders = batch.map(() => '?').join(', ');
-        const sql = `SELECT part_key, part_json FROM site_state_parts WHERE part_key IN (${placeholders})`;
-        const args = batch.map((b) => b.partKey);
-        if (db?._tursoHttp) {
-          const [res] = await tursoPipelineExecute(
-            db._tursoHttp,
-            [{ sql, args }],
-            `manifest-parts-${i}`,
-            { timeoutMs: 8000, maxAttempts: 3 }
-          );
-          return res;
+  if (db?._tursoHttp) {
+    // Bundle up to 2 query batches per Turso pipeline HTTP request (<= 128 KB response) to stay well under Worker subrequest limits
+    for (let i = 0; i < queryBatches.length; i += 2) {
+      const wave = queryBatches.slice(i, i + 2);
+      const statements = wave.map((batch) => ({
+        sql: `SELECT part_key, part_json FROM site_state_parts WHERE part_key IN (${batch.map(() => '?').join(', ')})`,
+        args: batch.map((b) => b.partKey)
+      }));
+      const results = await tursoPipelineExecute(
+        db._tursoHttp,
+        statements,
+        `manifest-parts-${i}`,
+        { timeoutMs: 10000, maxAttempts: 3 }
+      );
+      for (const res of results) {
+        for (const row of res?.rows || []) {
+          fetchedByPartKey.set(row.part_key, String(row.part_json ?? ''));
         }
-        return db.execute({ sql, args });
-      })
-    );
-    for (const res of results) {
-      for (const row of res?.rows || []) {
-        fetchedByPartKey.set(row.part_key, String(row.part_json ?? ''));
+      }
+    }
+  } else {
+    for (let i = 0; i < queryBatches.length; i += 2) {
+      const wave = queryBatches.slice(i, i + 2);
+      const results = await Promise.all(
+        wave.map(async (batch) => {
+          const placeholders = batch.map(() => '?').join(', ');
+          const sql = `SELECT part_key, part_json FROM site_state_parts WHERE part_key IN (${placeholders})`;
+          const args = batch.map((b) => b.partKey);
+          return db.execute({ sql, args });
+        })
+      );
+      for (const res of results) {
+        for (const row of res?.rows || []) {
+          fetchedByPartKey.set(row.part_key, String(row.part_json ?? ''));
+        }
       }
     }
   }
@@ -1123,16 +1136,28 @@ async function writePartsForVersion(db, version, logicalStringMap) {
     }
   }
 
-  for (let i = 0; i < rowsToWrite.length; i += 4) {
-    const batch = rowsToWrite.slice(i, i + 4);
-    await Promise.all(
-      batch.map((r) =>
-        db.execute({
+  for (let i = 0; i < rowsToWrite.length; i += 6) {
+    const batch = rowsToWrite.slice(i, i + 6);
+    if (db?._tursoHttp) {
+      await tursoPipelineExecute(
+        db._tursoHttp,
+        batch.map((r) => ({
           sql: `INSERT OR REPLACE INTO site_state_parts (part_key, part_json, updated_at) VALUES (?, ?, ?)`,
           args: [r.partKey, r.partJson, nowIso]
-        })
-      )
-    );
+        })),
+        `write-parts-${i}`,
+        { timeoutMs: 12000, maxAttempts: 3 }
+      );
+    } else {
+      await Promise.all(
+        batch.map((r) =>
+          db.execute({
+            sql: `INSERT OR REPLACE INTO site_state_parts (part_key, part_json, updated_at) VALUES (?, ?, ?)`,
+            args: [r.partKey, r.partJson, nowIso]
+          })
+        )
+      );
+    }
   }
 
   return manifestEntries;

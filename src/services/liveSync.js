@@ -722,38 +722,35 @@ export async function publishAdminSitePatch(patch) {
     return { success: true, syncedToServer: false, localOnly: true };
   }
 
-  // Include local staff image overrides in outgoing CMS patch so other domains receive them
+  // Only attach local staff image overrides when this patch is actually updating staff or staffImageOverrides.
+  // Never inject 380+ KB of staffImageOverrides (or unrelated cardThemes) into scoped patches like Events,
+  // which previously bloated payload size, tripped Worker subrequest limits, and caused 403s for restricted editors.
   let effectivePatch = patch;
-  if (patch && patch.cmsData && typeof patch.cmsData === 'object') {
+  if (
+    patch &&
+    patch.cmsData &&
+    typeof patch.cmsData === 'object' &&
+    (Object.prototype.hasOwnProperty.call(patch.cmsData, 'staff') ||
+      Object.prototype.hasOwnProperty.call(patch.cmsData, 'staffImageOverrides'))
+  ) {
     let localOverrides = {};
     try {
       if (typeof localStorage !== 'undefined') {
         localOverrides = JSON.parse(localStorage.getItem('dcvc_staff_image_overrides') || '{}') || {};
       }
     } catch {}
-    effectivePatch = {
-      ...patch,
-      cmsData: {
-        ...patch.cmsData,
-        staffImageOverrides: {
-          ...(patch.cmsData.staffImageOverrides || {}),
-          ...localOverrides
+    if (Object.keys(localOverrides).length > 0 || patch.cmsData.staffImageOverrides) {
+      effectivePatch = {
+        ...patch,
+        cmsData: {
+          ...patch.cmsData,
+          staffImageOverrides: {
+            ...(patch.cmsData.staffImageOverrides || {}),
+            ...localOverrides
+          }
         }
-      }
-    };
-  }
-
-  // Include card category themes in outgoing patch if not explicitly overridden
-  if (!effectivePatch.cardThemes && typeof localStorage !== 'undefined') {
-    try {
-      const storedThemes = localStorage.getItem(STORAGE_KEYS.CARD_THEMES);
-      if (storedThemes) {
-        effectivePatch = {
-          ...effectivePatch,
-          cardThemes: JSON.parse(storedThemes)
-        };
-      }
-    } catch {}
+      };
+    }
   }
 
   const token = getAdminSessionToken();
