@@ -33,7 +33,9 @@ import { getStoredToken } from '../services/adminClient.js';
 const ADMIN_API_BASE = (
   import.meta.env?.VITE_API_URL ||
   import.meta.env?.VITE_API_BASE_URL ||
-  'https://dcvc-api.diversity-collective-vc.workers.dev/api'
+  (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)
+    ? '/api'
+    : 'https://dcvc-api.diversity-collective-vc.workers.dev/api')
 ).replace(/\/+$/, '');
 
 function parseServerAppointmentRow(row) {

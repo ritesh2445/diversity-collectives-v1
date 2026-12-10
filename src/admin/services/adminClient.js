@@ -83,6 +83,7 @@ export async function adminLogin(email, password, mfaCode = '') {
   try {
     const res = await fetch(`${API_BASE}/admin/auth/login`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password, mfaCode })
     });
@@ -120,6 +121,7 @@ export async function adminLoginWithOtpVerify(tempToken, code, email) {
   try {
     const res = await fetch(`${API_BASE}/admin/auth/otp/verify`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tempToken, code, email })
     });
@@ -139,6 +141,7 @@ export async function adminLoginWithGoogle(options = {}) {
   try {
     const res = await fetch(`${API_BASE}/admin/auth/google`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(options)
     });
@@ -1638,7 +1641,7 @@ export async function exportDataCsv(exportType) {
   try {
     const token = getStoredToken();
     const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
-    const res = await fetch(`${API_BASE}/admin/export/${exportType}`, { headers });
+    const res = await fetch(`${API_BASE}/admin/export/${exportType}`, { credentials: 'include', headers });
     if (!res.ok) throw new Error('Export request failed: ' + res.statusText);
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);

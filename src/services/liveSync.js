@@ -45,6 +45,9 @@ export function getApiBase() {
   } catch {
     // Node/SSR test environment
   }
+  if (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)) {
+    return '/api';
+  }
   return 'https://dcvc-api.diversity-collective-vc.workers.dev/api';
 }
 

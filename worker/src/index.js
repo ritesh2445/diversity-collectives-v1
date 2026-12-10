@@ -5505,6 +5505,7 @@ export default {
         if (pathname === '/api/admin/auth/me' && request.method === 'GET') {
           return jsonResponse({
             success: true,
+            token,
             user: {
               id: authUser.id || authUser.userId,
               email: authUser.email,
@@ -6295,8 +6296,8 @@ export default {
               details: { version: updated.version, changedKeys },
               ip: clientIp
             }).catch(() => { });
-            if (waitUntil) waitUntil(auditPromise);
-            else await auditPromise;
+            // Await audit log insert before returning so Admin Activity Log immediately reflects the new entry
+            await auditPromise;
 
             // Pre-warm edgeCache for part=core at the new version so visitors get instant updates
             const edgeCache = typeof caches !== 'undefined' ? caches.default : null;

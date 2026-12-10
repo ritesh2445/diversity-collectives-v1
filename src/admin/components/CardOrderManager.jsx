@@ -17,7 +17,6 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { cmsStore } from '../../services/cmsStore';
-import { publishAdminSitePatch } from '../../services/liveSync';
 
 export default function CardOrderManager() {
   const [collection, setCollection] = useState('programs'); // 'programs' | 'events' | 'resources' | 'board' | 'milestones'
@@ -107,11 +106,13 @@ export default function CardOrderManager() {
       cmsStore.saveMemoryLane(items);
     }
 
-    const result = await publishAdminSitePatch({ cmsData: cmsStore.getData() });
+    const result = await cmsStore.waitForLastPublish();
     setSaveStatus(
-      result.syncedToServer
+      result?.syncedToServer
         ? `Order of ${collection} published live (v${result.version}) — instant across all open tabs!`
-        : `Order of ${collection} updated in this browser.`
+        : (result?.error
+            ? `Saved locally, but server sync failed: ${result.error}`
+            : `Order of ${collection} updated in this browser.`)
     );
     setTimeout(() => setSaveStatus(''), 4000);
   };

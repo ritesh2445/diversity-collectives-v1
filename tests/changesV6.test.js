@@ -450,4 +450,19 @@ test('Event add/cancel/delete & weekly schedule publish scoped patches, pass res
   // Verify Worker writePartsForVersion uses tursoPipelineExecute batching
   const siteStateServiceSrc = readRepoFile('worker/src/siteStateService.js');
   assert.match(siteStateServiceSrc, /write-parts-\$\{i\}/);
+
+  // Verify same-origin /api routing in browser so HttpOnly dcvc_admin_session cookie works after page reload
+  assert.match(liveSyncSrc, /window\.location && \/\^https\?:\$\/i\.test\(window\.location\.protocol\)[\s\S]{0,40}return '\/api'/);
+  const featuresStudioSrc = readRepoFile('src/admin/components/SiteFeaturesStudio.jsx');
+  assert.match(featuresStudioSrc, /window\.location && \/\^https\?:\$\/i\.test\(window\.location\.protocol\)[\s\S]{0,60}'\/api'/);
+
+  // Verify Worker /api/admin/auth/me hydrates in-memory token and PUT /api/admin/site-state awaits auditPromise
+  const workerSrc = readRepoFile('worker/src/index.js');
+  assert.match(workerSrc, /if \(pathname === '\/api\/admin\/auth\/me' && request\.method === 'GET'\)[\s\S]{0,120}token,/);
+  assert.match(workerSrc, /await auditPromise;/);
+
+  // Verify Admin.jsx hydrates token on /auth/me and surfaces unauthorized/error in sync badge
+  const adminSrc = readRepoFile('src/pages/Admin.jsx');
+  assert.match(adminSrc, /if \(data\.token\) \{\s*setToken\(data\.token\);\s*setStoredToken\(data\.token\);/);
+  assert.match(adminSrc, /Session Expired · Sign In/);
 });

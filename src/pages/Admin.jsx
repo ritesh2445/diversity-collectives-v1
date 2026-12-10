@@ -405,7 +405,8 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       if (!e?.detail) return;
       setLiveSyncStatus((prev) => ({
         status: e.detail.status || prev.status,
-        version: e.detail.version ?? prev.version
+        version: e.detail.version ?? prev.version,
+        error: e.detail.error || ''
       }));
     };
     window.addEventListener(SYNC_EVENTS.STATUS_CHANGED, onSyncStatus);
@@ -1505,6 +1506,10 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       });
       if (res.ok) {
         const data = await res.json();
+        if (data.token) {
+          setToken(data.token);
+          setStoredToken(data.token);
+        }
         setUser(data.user);
         if (typeof sessionStorage !== 'undefined' && data.user) {
           sessionStorage.setItem('dcvc_admin_user', JSON.stringify(data.user));
@@ -3973,25 +3978,31 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
               className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                 liveSyncStatus.status === 'saving'
                   ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : liveSyncStatus.status === 'local_only'
+                  : liveSyncStatus.status === 'unauthorized' || liveSyncStatus.status === 'local_only' || liveSyncStatus.status === 'error'
                   ? 'bg-rose-50 text-rose-700 border-rose-200'
                   : 'bg-emerald-50 text-emerald-800 border-emerald-200'
               }`}
-              title="All Admin edits sync live to the database and open website tabs without page refresh"
+              title={
+                liveSyncStatus.error
+                  ? `Sync error: ${liveSyncStatus.error}`
+                  : 'All Admin edits sync live to the database and open website tabs without page refresh'
+              }
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   liveSyncStatus.status === 'saving'
                     ? 'bg-amber-500 animate-pulse'
-                    : liveSyncStatus.status === 'local_only'
+                    : liveSyncStatus.status === 'unauthorized' || liveSyncStatus.status === 'local_only' || liveSyncStatus.status === 'error'
                     ? 'bg-rose-500'
                     : 'bg-emerald-500'
                 }`}
               />
               {liveSyncStatus.status === 'saving'
                 ? 'Syncing...'
-                : liveSyncStatus.status === 'local_only'
-                ? 'Preview Only'
+                : liveSyncStatus.status === 'unauthorized'
+                ? 'Session Expired · Sign In'
+                : liveSyncStatus.status === 'local_only' || liveSyncStatus.status === 'error'
+                ? 'Sync Failed · Not Saved Live'
                 : liveSyncStatus.version > 0
                 ? `Live Synced · v${liveSyncStatus.version}`
                 : 'Live Sync Ready'}
