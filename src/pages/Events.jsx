@@ -683,6 +683,11 @@ export default function Events() {
                           <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-2xs ${listingMeta.badgeClass}`}>
                             {listingMeta.label}
                           </span>
+                          {evt.isCancelled && (
+                            <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white shadow-2xs shrink-0">
+                              Cancelled
+                            </span>
+                          )}
                           <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-2xs ${catBadge}`}>
                             {evt.category}
                           </span>

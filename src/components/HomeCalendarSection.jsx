@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin, ArrowRight } from 'lucide-react';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin, ArrowRight, AlertTriangle } from 'lucide-react';
 import { parseEventDate, classifyCalendarListing, CALENDAR_LISTING_META, getLocalizedMonthName, getLocalizedMonthAbbr, getLocalizedWeekdays } from '../utils/eventDates';
 import { translationService } from '../services/translationService';
 
@@ -267,9 +267,16 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
                       className={`block p-4 rounded-2xl border-2 border-l-4 transition-all duration-200 space-y-2.5 group cursor-pointer shadow-xs hover:shadow-md hover:-translate-y-0.5 ${cardTheme.border} ${cardTheme.bg}`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-2xs ${cardTheme.pill}`}>
-                          {meta.label}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-2xs ${cardTheme.pill}`}>
+                            {meta.label}
+                          </span>
+                          {evt.isCancelled && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-600 text-white shadow-2xs">
+                              Cancelled
+                            </span>
+                          )}
+                        </div>
                         <span className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full shrink-0 inline-flex items-center gap-1 transition-colors ${cardTheme.cta}`}>
                           <span>Details</span>
                           <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
@@ -279,6 +286,13 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
                       <h5 className="font-display font-extrabold text-slate-950 text-base leading-snug group-hover:text-[#5A1E65] transition-colors break-words">
                         {evt.title}
                       </h5>
+
+                      {evt.isCancelled && evt.cancellationNotice && (
+                        <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                          <span className="break-words leading-snug">{evt.cancellationNotice}</span>
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap gap-2 pt-0.5">
                         {evt.time && (

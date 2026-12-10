@@ -238,11 +238,16 @@ export default function EventDetail() {
 
         {/* Cancellation Alert Banner */}
         {event.isCancelled && (
-          <div className="mb-8 p-5 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-900 flex items-center gap-3">
-            <AlertTriangle className="w-6 h-6 text-rose-600 flex-shrink-0" />
-            <div>
-              <span className="font-display font-black text-sm uppercase tracking-wide block">Notice: Event Cancelled or Rescheduled</span>
-              <span className="text-xs">Please contact {event.contactEmail || orgInfo.email} for revised event dates and questions.</span>
+          <div className="mb-8 p-5 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-900 flex items-start gap-3 shadow-xs">
+            <AlertTriangle className="w-6 h-6 text-rose-600 flex-shrink-0 mt-0.5" />
+            <div className="space-y-1 min-w-0">
+              <span className="font-display font-black text-sm uppercase tracking-wide block">
+                Notice: Event Cancelled or Rescheduled
+              </span>
+              <p className="text-xs sm:text-sm font-semibold text-rose-900 whitespace-pre-line break-words leading-relaxed">
+                {event.cancellationNotice?.trim() ||
+                  `Please contact ${event.contactEmail || orgInfo.email} for revised event dates and questions.`}
+              </p>
             </div>
           </div>
         )}

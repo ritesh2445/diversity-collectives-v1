@@ -465,4 +465,8 @@ test('Event add/cancel/delete & weekly schedule publish scoped patches, pass res
   const adminSrc = readRepoFile('src/pages/Admin.jsx');
   assert.match(adminSrc, /if \(data\.token\) \{\s*setToken\(data\.token\);\s*setStoredToken\(data\.token\);/);
   assert.match(adminSrc, /Session Expired · Sign In/);
+
+  // Verify EventDetail displays the exact custom cancellationNotice when an event is cancelled
+  const eventDetailSrc = readRepoFile('src/pages/EventDetail.jsx');
+  assert.match(eventDetailSrc, /event\.cancellationNotice\?\.trim\(\)/);
 });
