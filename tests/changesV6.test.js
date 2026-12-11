@@ -509,3 +509,44 @@ test('Navigation Bar Button Names editor syncs live to Header and preserves tran
   assert.equal(cmsStore.getSettings().navLabels.donate, 'Give Today');
   cmsStore.saveSettings({ navLabels: prevSettings?.navLabels || {} });
 });
+
+test('Google Voice phone number, voicemail audio attachment email, and Call & Leave Voicemail modal button', async () => {
+  const { buildLiveOrgInfo } = await import('../src/hooks/useCmsLive.js');
+  const { sanitizeCmsData } = await import('../worker/src/siteStateService.js');
+
+  const liveOrg = buildLiveOrgInfo({
+    googleVoicePhone: '(805) 555-0199',
+    voicemailNotificationEmail: 'voice@diversitycollective.org, info@diversitycollective.org',
+    voicemailAttachAudio: true
+  });
+  assert.equal(liveOrg.googleVoicePhone, '(805) 555-0199');
+  assert.equal(liveOrg.voicemailNotificationEmail, 'voice@diversitycollective.org, info@diversitycollective.org');
+  assert.equal(liveOrg.voicemailAttachAudio, true);
+
+  const sanitized = sanitizeCmsData({
+    settings: {
+      googleVoicePhone: '(805) 555-0199',
+      voicemailNotificationEmail: 'voice@diversitycollective.org',
+      voicemailAttachAudio: true
+    }
+  });
+  assert.equal(sanitized.settings.googleVoicePhone, '(805) 555-0199');
+  assert.equal(sanitized.settings.voicemailNotificationEmail, 'voice@diversitycollective.org');
+  assert.equal(sanitized.settings.voicemailAttachAudio, true);
+
+  const modalSrc = readRepoFile('src/components/VoicemailModal.jsx');
+  assert.match(modalSrc, /Call &amp; Leave Voicemail/);
+  assert.match(modalSrc, /liveOrg\.googleVoicePhone/);
+  assert.match(modalSrc, /toDialablePhoneHref/);
+
+  const cmsStudioSrc = readRepoFile('src/admin/components/CmsStudio.jsx');
+  assert.match(cmsStudioSrc, /Google Voice Number &amp; Voicemail Forwarding/);
+  assert.match(cmsStudioSrc, /googleVoicePhone/);
+  assert.match(cmsStudioSrc, /voicemailNotificationEmail/);
+  assert.match(cmsStudioSrc, /voicemailAttachAudio/);
+
+  const workerSrc = readRepoFile('worker/src/index.js');
+  assert.match(workerSrc, /async function sendEmail\(\{ apiKey, from, to, replyTo, subject, html, text, attachments \}\)/);
+  assert.match(workerSrc, /voicemailNotificationEmail/);
+  assert.match(workerSrc, /dcvc-voicemail-/);
+});

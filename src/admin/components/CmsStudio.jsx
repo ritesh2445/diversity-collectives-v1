@@ -6208,6 +6208,98 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
             </div>
           </div>
 
+          {/* Google Voice & Voicemail Email Forwarding */}
+          <div className="p-6 rounded-3xl bg-white border-2 border-purple-200 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-100 text-[#5A1E65] text-[10px] font-black uppercase tracking-wider mb-1">
+                  <Mic className="w-3 h-3" />
+                  <span>Google Voice · Resend Audio Attachment</span>
+                </div>
+                <h3 className="font-display text-lg font-bold text-slate-950">
+                  Google Voice Number &amp; Voicemail Forwarding
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Configure your editable Google Voice phone number (powers the one-tap <strong>Call &amp; Leave Voicemail</strong> button inside the voice message modal) and the Gmail/Google Workspace email that receives each web voicemail recording as a direct audio attachment.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => saveSettingsSection('voicemailGoogleVoice', { successMessage: 'Google Voice number & voicemail forwarding settings saved live!' })}
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-black inline-flex items-center gap-2 shadow-sm cursor-pointer shrink-0 transition-all ${
+                  savedSettingsSection === 'voicemailGoogleVoice'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#5A1E65] hover:bg-[#43144A]'
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                <span>{savedSettingsSection === 'voicemailGoogleVoice' ? 'Saved Live!' : 'Save Voicemail Settings'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  Google Voice Phone Number (One-Tap Call Button)
+                </label>
+                <input
+                  type="tel"
+                  value={cmsData.settings?.googleVoicePhone || ''}
+                  onChange={(e) => setCmsData({
+                    ...cmsData,
+                    settings: { ...cmsData.settings, googleVoicePhone: e.target.value }
+                  })}
+                  placeholder={cmsData.settings?.phone || orgInfo.phone || '(805) 644-5428'}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#5A1E65] outline-none"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Shown on the <strong>Call &amp; Leave Voicemail</strong> button inside the voice message modal. Leave blank to fall back to your primary hotline phone number.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  Voicemail Notification Email(s) (Google Voice Gmail / Staff)
+                </label>
+                <input
+                  type="text"
+                  value={cmsData.settings?.voicemailNotificationEmail || ''}
+                  onChange={(e) => setCmsData({
+                    ...cmsData,
+                    settings: { ...cmsData.settings, voicemailNotificationEmail: e.target.value }
+                  })}
+                  placeholder="info@diversitycollective.org, your-googlevoice@gmail.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#5A1E65] outline-none"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Enter one or more comma-separated email addresses (e.g., the Gmail/Workspace inbox linked to Google Voice). Defaults to <code>info@diversitycollective.org</code> if blank.
+                </p>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-purple-50/60 border border-purple-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cmsData.settings?.voicemailAttachAudio !== false}
+                    onChange={(e) => setCmsData({
+                      ...cmsData,
+                      settings: { ...cmsData.settings, voicemailAttachAudio: e.target.checked }
+                    })}
+                    className="mt-0.5 w-4 h-4 accent-[#5A1E65] rounded cursor-pointer"
+                  />
+                  <div>
+                    <span className="text-xs font-extrabold text-slate-900 block">
+                      Attach Recorded Audio File Directly to Voicemail Notification Emails
+                    </span>
+                    <span className="text-[11px] text-slate-600 block mt-0.5">
+                      Includes the visitor&apos;s voice recording (`.webm`/`.mp4`/`.ogg`) as an email attachment so staff can play it directly from Gmail or their phone without signing into Admin first.
+                    </span>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+
           {/* Footer & Social Media Links */}
           <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
             <div>

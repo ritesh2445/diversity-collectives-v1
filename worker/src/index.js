@@ -589,13 +589,14 @@ async function verifyZeffyWebhookRequest(request, rawBody, env, payload) {
 }
 
 // Helper: Resend Email Dispatch
-async function sendEmail({ apiKey, from, to, replyTo, subject, html, text }) {
+async function sendEmail({ apiKey, from, to, replyTo, subject, html, text, attachments }) {
   if (!apiKey) {
     console.warn('⚠️ RESEND_API_KEY not configured. Skipping email dispatch.');
     return { id: 'mock-email-id', mock: true };
   }
 
   const primaryFrom = from || 'Diversity Collective <noreply@diversitycollective.org>';
+  const cleanAttachments = Array.isArray(attachments) && attachments.length > 0 ? attachments : undefined;
 
   let res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -609,7 +610,8 @@ async function sendEmail({ apiKey, from, to, replyTo, subject, html, text }) {
       ...(replyTo ? { reply_to: replyTo } : {}),
       subject,
       html,
-      ...(text ? { text } : {})
+      ...(text ? { text } : {}),
+      ...(cleanAttachments ? { attachments: cleanAttachments } : {})
     })
   });
 
@@ -631,7 +633,8 @@ async function sendEmail({ apiKey, from, to, replyTo, subject, html, text }) {
           to: Array.isArray(to) ? to : [to],
           subject: `[Dev Preview] ${subject}`,
           html,
-          ...(text ? { text } : {})
+          ...(text ? { text } : {}),
+          ...(cleanAttachments ? { attachments: cleanAttachments } : {})
         })
       });
       if (!res.ok) {
@@ -2950,21 +2953,63 @@ export default {
         const durationFormatted = `${Math.floor(durationSeconds / 60)}m ${durationSeconds % 60}s`;
         const adminUrl = `${env.FRONTEND_BASE_URL || 'https://diversitycollective.org'}/admin`;
 
+        // Resolve configurable voicemail notification email(s) & audio attachment preference from live CMS settings
+        let voicemailSettings = {};
+        if (db) {
+          try {
+            const stagedCore = await readSiteStateStaged(db, { part: 'core' });
+            voicemailSettings = stagedCore?.state?.cmsData?.settings || {};
+          } catch {}
+        }
+
+        const rawRecipients = String(voicemailSettings.voicemailNotificationEmail || '').trim();
+        const parsedRecipients = rawRecipients
+          ? rawRecipients
+              .split(/[,;\s]+/)
+              .map((addr) => addr.trim().toLowerCase())
+              .filter((addr) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr))
+          : [];
+        const targetRecipients = parsedRecipients.length > 0
+          ? Array.from(new Set(parsedRecipients))
+          : [env.DCVC_STAFF_EMAIL || 'info@diversitycollective.org'];
+
+        const shouldAttachAudio = voicemailSettings.voicemailAttachAudio !== false && Boolean(audioBase64) && audioBytes.length <= 9 * 1024 * 1024;
+        const safeSenderSlug = (name || 'visitor').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'visitor';
+        const emailAttachments = shouldAttachAudio
+          ? [
+              {
+                filename: `dcvc-voicemail-${safeSenderSlug}-${id}.${ext}`,
+                content: audioBase64,
+                content_type: audioMimeType
+              }
+            ]
+          : undefined;
+
+        const escapeHtml = (str) => String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+        const safeNameHtml = escapeHtml(name);
+        const safeEmailHtml = escapeHtml(email);
+        const safeSubjectHtml = escapeHtml(subject);
+
         try {
           await sendEmail({
             apiKey: env.RESEND_API_KEY,
             from: env.RESEND_FROM_EMAIL || 'Diversity Collective <noreply@diversitycollective.org>',
-            to: env.DCVC_STAFF_EMAIL || 'info@diversitycollective.org',
+            to: targetRecipients,
             replyTo: email,
             subject: `[New Voicemail] Voice message from ${name} (${durationFormatted})`,
+            attachments: emailAttachments,
             html: `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 16px;">
                 <h2 style="color: #5A1E65; margin-top: 0;">New Community Voicemail Received</h2>
-                <p style="color: #475569; font-size: 14px;">A visitor left a voice message on the Diversity Collective website:</p>
+                <p style="color: #475569; font-size: 14px;">A visitor left a voice message on the Diversity Collective website.${shouldAttachAudio ? ' <strong>The audio recording is attached directly to this email.</strong>' : ''}</p>
                 <div style="background: #ffffff; padding: 16px; border-radius: 12px; border: 1px solid #e2e8f0; margin: 16px 0; font-size: 13px; line-height: 1.6;">
-                  <p style="margin: 4px 0;"><strong>Sender Name:</strong> ${name}</p>
-                  <p style="margin: 4px 0;"><strong>Sender Email:</strong> <a href="mailto:${email}" style="color: #7e22ce;">${email}</a></p>
-                  ${subject ? `<p style="margin: 4px 0;"><strong>Subject:</strong> ${subject}</p>` : ''}
+                  <p style="margin: 4px 0;"><strong>Sender Name:</strong> ${safeNameHtml}</p>
+                  <p style="margin: 4px 0;"><strong>Sender Email:</strong> <a href="mailto:${safeEmailHtml}" style="color: #7e22ce;">${safeEmailHtml}</a></p>
+                  ${safeSubjectHtml ? `<p style="margin: 4px 0;"><strong>Subject:</strong> ${safeSubjectHtml}</p>` : ''}
                   <p style="margin: 4px 0;"><strong>Audio Duration:</strong> ${durationFormatted}</p>
                   <p style="margin: 4px 0;"><strong>Submission ID:</strong> <code>${id}</code></p>
                 </div>
