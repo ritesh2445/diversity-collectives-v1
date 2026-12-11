@@ -378,15 +378,36 @@ export default function ProgramDetail() {
             </div>
 
             <div className="pt-2 flex flex-wrap items-center gap-4">
-              {program.contactEmail && (
-                <a
-                  href={`mailto:${program.contactEmail}`}
-                  className="btn-primary py-3.5 px-7 text-sm font-bold inline-flex items-center gap-2 shadow-md hover:shadow-xl"
-                >
-                  <Mail className="w-4 h-4" />
-                  <span>Contact Program Lead</span>
-                </a>
-              )}
+              {(() => {
+                const rawLeadLink = (program.contactButtonUrl || '').trim();
+                const leadHref = rawLeadLink || (program.contactEmail ? `mailto:${program.contactEmail}` : '');
+                const leadLabel = (program.contactButtonLabel || '').trim() || 'Contact Program Lead';
+                if (!leadHref) return null;
+                const isInternal = leadHref.startsWith('/');
+                const isExternal = /^https?:\/\//i.test(leadHref);
+                if (isInternal) {
+                  return (
+                    <Link
+                      to={leadHref}
+                      className="btn-primary py-3.5 px-7 text-sm font-bold inline-flex items-center gap-2 shadow-md hover:shadow-xl"
+                    >
+                      <Mail className="w-4 h-4 shrink-0" />
+                      <span>{leadLabel}</span>
+                    </Link>
+                  );
+                }
+                return (
+                  <a
+                    href={leadHref}
+                    {...(isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                    className="btn-primary py-3.5 px-7 text-sm font-bold inline-flex items-center gap-2 shadow-md hover:shadow-xl"
+                  >
+                    <Mail className="w-4 h-4 shrink-0" />
+                    <span>{leadLabel}</span>
+                    {isExternal && <ArrowUpRight className="w-4 h-4 shrink-0" />}
+                  </a>
+                );
+              })()}
               <a
                 href={orgInfo.address.googleMapsUrl}
                 target="_blank"

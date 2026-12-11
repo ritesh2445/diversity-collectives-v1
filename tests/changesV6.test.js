@@ -550,3 +550,28 @@ test('Google Voice phone number, voicemail audio attachment email, and Call & Le
   assert.match(workerSrc, /voicemailNotificationEmail/);
   assert.match(workerSrc, /dcvc-voicemail-/);
 });
+
+test('Program Contact Program Lead button label and custom link are editable in Admin and rendered on ProgramDetail', async () => {
+  const { sanitizeCmsData } = await import('../worker/src/siteStateService.js');
+  const sanitized = sanitizeCmsData({
+    programs: [
+      {
+        slug: 'rainbow-umbrella',
+        title: 'Rainbow Umbrella',
+        contactButtonLabel: 'Join Youth Group',
+        contactButtonUrl: 'https://example.org/youth-signup',
+        contactEmail: 'youth@diversitycollective.org'
+      }
+    ]
+  });
+  assert.equal(sanitized.programs[0].contactButtonLabel, 'Join Youth Group');
+  assert.equal(sanitized.programs[0].contactButtonUrl, 'https://example.org/youth-signup');
+
+  const detailSrc = readRepoFile('src/pages/ProgramDetail.jsx');
+  assert.match(detailSrc, /program\.contactButtonLabel/);
+  assert.match(detailSrc, /program\.contactButtonUrl/);
+
+  const cmsStudioSrc = readRepoFile('src/admin/components/CmsStudio.jsx');
+  assert.match(cmsStudioSrc, /formData\.contactButtonLabel/);
+  assert.match(cmsStudioSrc, /formData\.contactButtonUrl/);
+});
