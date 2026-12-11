@@ -33,6 +33,7 @@ export function buildLiveOrgInfo(settings) {
     bannerAlertActive: s.bannerAlertActive !== false,
     bannerAlertText: typeof s.bannerAlertText === 'string' ? s.bannerAlertText : '',
     bannerAlertLink: s.bannerAlertLink || '/events',
+    navLabels: s.navLabels && typeof s.navLabels === 'object' && !Array.isArray(s.navLabels) ? s.navLabels : {},
     address: {
       ...(orgInfo.address || {}),
       ...(typeof s.address === 'object' && s.address ? s.address : {}),

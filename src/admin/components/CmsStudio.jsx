@@ -58,6 +58,7 @@ import {
 import ImagePicker from './ImagePicker.jsx';
 import MultiImagePicker from './MultiImagePicker.jsx';
 import AutoSlideImage from '../../components/AutoSlideImage.jsx';
+import { DEFAULT_NAV_LABELS } from '../../components/Header.jsx';
 import PictureFolderManager from './PictureFolderManager.jsx';
 import StyleCustomizer from './StyleCustomizer.jsx';
 import NewsWritingPad from './NewsWritingPad.jsx';
@@ -1702,13 +1703,14 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     }
   };
 
-  const saveSettingsSection = (sectionKey, { validateHours = false, successMessage = 'Site settings saved!' } = {}) => {
+  const saveSettingsSection = async (sectionKey, { validateHours = false, successMessage = 'Site settings saved!' } = {}, settingsOverride = null) => {
     if (!isAuthorizedAdmin) {
       showToast('Unauthorized: Only administrators with the Admin role can update operating hours and site settings.', 'error');
       return;
     }
+    const nextSettings = settingsOverride || cmsData.settings || {};
     if (validateHours) {
-      const rawHours = cmsData.settings?.hours?.trim();
+      const rawHours = nextSettings?.hours?.trim();
       if (!rawHours || rawHours.length < 4) {
         setHoursValidationError('Operating hours cannot be blank. Please enter operating hours or specify closed days.');
         showToast('Validation failed: Please specify valid operating hours.', 'error');
@@ -1717,8 +1719,13 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       setHoursValidationError('');
     }
     try {
-      saveCmsSettings(cmsData.settings || {});
+      saveCmsSettings(nextSettings);
       refreshData();
+      const syncRes = await waitForCmsPublish();
+      if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+        showToast(`Saved locally, but server sync failed (${syncRes.error || 'please sign in again'}). Live site not updated yet.`, 'error');
+        return;
+      }
       setSavedSettingsSection(sectionKey);
       setTimeout(() => {
         setSavedSettingsSection((prev) => (prev === sectionKey ? null : prev));
@@ -5394,6 +5401,146 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
           ====================================================================== */}
       {activeSubTab === 'settings' && (
         <div className="space-y-6">
+          {/* Navigation Bar Button Names Editor (Desktop & Mobile — Translation-Safe) */}
+          <div className="p-6 rounded-3xl bg-white border-2 border-purple-200 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-100 text-[#5A1E65] text-[10px] font-black uppercase tracking-wider mb-1.5">
+                  <Globe className="w-3 h-3" />
+                  <span>Desktop &amp; Mobile Header · Translation-Safe</span>
+                </div>
+                <h3 className="font-display text-xl font-bold text-slate-950">
+                  Navigation Bar Button Names
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Rename any desktop or mobile navigation button—including <strong>More</strong> and <strong>Donate</strong>. Leave a field at its default to use the built-in multi-language dictionary; custom names are automatically translated by the language engine.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextSettings = { ...(cmsData.settings || {}), navLabels: {} };
+                    setCmsData((prev) => ({ ...prev, settings: nextSettings }));
+                    saveSettingsSection(
+                      'navLabels',
+                      { successMessage: 'Navigation bar button names reset to defaults & synced live!' },
+                      nextSettings
+                    );
+                  }}
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Defaults</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveSettingsSection('navLabels', { successMessage: 'Navigation bar button names published live!' })}
+                  className={`px-5 py-2.5 rounded-xl text-white text-xs font-black inline-flex items-center gap-2 shadow-md cursor-pointer transition-all ${
+                    savedSettingsSection === 'navLabels'
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-[#5A1E65] hover:bg-purple-900'
+                  }`}
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{savedSettingsSection === 'navLabels' ? 'Saved Live!' : 'Publish Navbar Names'}</span>
+                </button>
+              </div>
+            </div>
+
+            {[
+              {
+                groupTitle: 'Primary Top Bar Buttons (Desktop & Mobile)',
+                fields: [
+                  { key: 'about', label: 'About (/about)' },
+                  { key: 'programs', label: 'Programs (/programs)' },
+                  { key: 'community', label: 'Community (/community)' },
+                  { key: 'training', label: 'Trainings (/training)' },
+                  { key: 'events', label: 'Events (/events)' },
+                  { key: 'resources', label: 'Resources (/resources)' },
+                  { key: 'more', label: '"More" Dropdown Button' }
+                ]
+              },
+              {
+                groupTitle: '"More" Menu & Mobile Drawer Links',
+                fields: [
+                  { key: 'directory', label: 'Directory (/directory)' },
+                  { key: 'volunteer', label: 'Volunteer (/volunteer)' },
+                  { key: 'sponsorships', label: 'Sponsorships (/sponsorships)' },
+                  { key: 'news', label: 'News (/news)' },
+                  { key: 'gallery', label: 'Gallery (/gallery)' },
+                  { key: 'podcasts', label: 'Podcasts & Media (/media)' },
+                  { key: 'contact', label: 'Get in Touch (/contact)' }
+                ]
+              },
+              {
+                groupTitle: 'Action & Mobile Drawer Buttons',
+                fields: [
+                  { key: 'donate', label: 'Header Donate Button' },
+                  { key: 'donateMobile', label: 'Mobile Drawer Donate Button' },
+                  { key: 'home', label: 'Mobile Drawer Home Link' },
+                  { key: 'contactDirections', label: 'Mobile Contact & Directions' },
+                  { key: 'getSupport', label: 'Wide-Screen Get Support CTA' },
+                  { key: 'quickExit', label: 'Quick Exit Label' },
+                  { key: 'search', label: 'Search Button Label' }
+                ]
+              }
+            ].map((group) => (
+              <div key={group.groupTitle} className="space-y-2.5">
+                <h4 className="text-[11px] font-black uppercase tracking-wider text-[#5A1E65]">
+                  {group.groupTitle}
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {group.fields.map((field) => {
+                    const currentVal = cmsData.settings?.navLabels?.[field.key] ?? DEFAULT_NAV_LABELS[field.key];
+                    const isCustomized =
+                      typeof cmsData.settings?.navLabels?.[field.key] === 'string' &&
+                      cmsData.settings.navLabels[field.key].trim() !== '' &&
+                      cmsData.settings.navLabels[field.key].trim().toLowerCase() !== DEFAULT_NAV_LABELS[field.key].toLowerCase();
+                    return (
+                      <div
+                        key={field.key}
+                        className={`p-3 rounded-2xl border transition-colors ${
+                          isCustomized ? 'bg-purple-50/70 border-purple-300' : 'bg-slate-50/80 border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <label className="text-[11px] font-bold text-slate-700 truncate">
+                            {field.label}
+                          </label>
+                          {isCustomized && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-purple-200 text-[#5A1E65] shrink-0">
+                              Custom
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={currentVal}
+                          placeholder={DEFAULT_NAV_LABELS[field.key]}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCmsData((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...(prev.settings || {}),
+                                navLabels: {
+                                  ...(prev.settings?.navLabels || {}),
+                                  [field.key]: val
+                                }
+                              }
+                            }));
+                          }}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:border-[#5A1E65]"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
           {/* Universal All-Pages Section Copy Editor */}
           <div className="p-6 rounded-3xl bg-white border-2 border-purple-200 shadow-sm space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">

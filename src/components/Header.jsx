@@ -36,6 +36,43 @@ import AutoFitText from './ui/AutoFitText';
 import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 import '../services/cmsStore';
 
+export const DEFAULT_NAV_LABELS = {
+  about: 'About',
+  programs: 'Programs',
+  community: 'Community',
+  training: 'Trainings',
+  events: 'Events',
+  resources: 'Resources',
+  more: 'More',
+  directory: 'Directory',
+  volunteer: 'Volunteer',
+  sponsorships: 'Sponsorships',
+  news: 'News',
+  gallery: 'Gallery',
+  podcasts: 'Podcasts & Media',
+  contact: 'Get in Touch',
+  donate: 'Donate',
+  donateMobile: 'Make a Tax-Deductible Donation',
+  home: 'Home',
+  getSupport: 'Get Support',
+  quickExit: 'Quick Exit',
+  search: 'Search',
+  contactDirections: 'Contact & Directions'
+};
+
+export function resolveHeaderNavLabel(customNavLabels, key, i18nKey, defaultLabel) {
+  const custom =
+    customNavLabels && typeof customNavLabels[key] === 'string'
+      ? customNavLabels[key].trim()
+      : '';
+  // Preserve verified instant dictionary translations when unchanged;
+  // render custom admin labels as normal DOM text so TranslationEngine translates them dynamically.
+  if (custom && custom.toLowerCase() !== String(defaultLabel || '').trim().toLowerCase()) {
+    return custom;
+  }
+  return translationService.t(i18nKey, defaultLabel);
+}
+
 export default function Header() {
   const liveOrg = useLiveOrgInfo();
   const [scrolled, setScrolled] = useState(false);
@@ -137,27 +174,31 @@ export default function Header() {
     window.location.replace("https://www.google.com");
   };
 
+  const navLabels = liveOrg.navLabels || {};
+  const navText = (key, i18nKey) =>
+    resolveHeaderNavLabel(navLabels, key, i18nKey, DEFAULT_NAV_LABELS[key] || '');
+
   const primaryNavItems = [
-    { label: translationService.t('nav_about', 'About'), to: "/about", icon: Info, desc: translationService.t('nav_desc_about', "Mission, history & 10-year leadership") },
-    { label: translationService.t('nav_programs', 'Programs'), to: "/programs", icon: Sparkles, desc: translationService.t('nav_desc_programs', "Free HIV/STI testing & youth groups") },
-    { label: translationService.t('nav_community', 'Community'), to: "/community", icon: Users, desc: translationService.t('nav_desc_community', "Affirming peer circles & gatherings") },
-    { label: translationService.t('nav_training', 'Trainings'), to: "/training", icon: Sparkles, desc: translationService.t('nav_desc_training', "P.R.I.D.E. cultural competency & workshops") },
-    { label: translationService.t('nav_events', 'Events'), to: "/events", icon: Calendar, desc: translationService.t('nav_desc_events', "Pride prom, galas & workshops") },
-    { label: translationService.t('nav_resources', 'Resources'), to: "/resources", icon: Compass, desc: translationService.t('nav_desc_resources', "Crisis lines & regional mutual aid") }
+    { label: navText('about', 'nav_about'), to: "/about", icon: Info, desc: translationService.t('nav_desc_about', "Mission, history & 10-year leadership") },
+    { label: navText('programs', 'nav_programs'), to: "/programs", icon: Sparkles, desc: translationService.t('nav_desc_programs', "Free HIV/STI testing & youth groups") },
+    { label: navText('community', 'nav_community'), to: "/community", icon: Users, desc: translationService.t('nav_desc_community', "Affirming peer circles & gatherings") },
+    { label: navText('training', 'nav_training'), to: "/training", icon: Sparkles, desc: translationService.t('nav_desc_training', "P.R.I.D.E. cultural competency & workshops") },
+    { label: navText('events', 'nav_events'), to: "/events", icon: Calendar, desc: translationService.t('nav_desc_events', "Pride prom, galas & workshops") },
+    { label: navText('resources', 'nav_resources'), to: "/resources", icon: Compass, desc: translationService.t('nav_desc_resources', "Crisis lines & regional mutual aid") }
   ];
 
   const { enabled: volunteerEnabled } = useVolunteerPathwayState();
 
   const secondaryNavItems = [
-    { label: translationService.t('nav_directory', 'Directory'), to: "/directory", icon: Compass, desc: translationService.t('nav_desc_directory', "LGBTQ+ affirming business network") },
+    { label: navText('directory', 'nav_directory'), to: "/directory", icon: Compass, desc: translationService.t('nav_desc_directory', "LGBTQ+ affirming business network") },
     ...(volunteerEnabled
-      ? [{ label: translationService.t('nav_volunteer', 'Volunteer'), to: "/volunteer", icon: HandHeart, desc: translationService.t('nav_desc_volunteer', "Get involved, support events & community care") }]
+      ? [{ label: navText('volunteer', 'nav_volunteer'), to: "/volunteer", icon: HandHeart, desc: translationService.t('nav_desc_volunteer', "Get involved, support events & community care") }]
       : []),
-    { label: translationService.t('nav_sponsorships', 'Sponsorships'), to: "/sponsorships", icon: HeartHandshake, desc: translationService.t('nav_desc_sponsorships', "Corporate partnerships & packets") },
-    { label: translationService.t('nav_news', 'News'), to: "/news", icon: Info, desc: translationService.t('nav_desc_news', "Stories, updates & advocacy") },
-    { label: translationService.t('nav_gallery', 'Gallery'), to: "/gallery", icon: Sparkles, desc: translationService.t('nav_desc_gallery', "Celebration & memories") },
-    { label: translationService.t('nav_podcasts', 'Podcasts & Media'), to: "/media", icon: Mic, desc: translationService.t('nav_desc_podcasts', "Conversations, stories & community media") },
-    { label: translationService.t('nav_contact', 'Get in Touch'), to: "/contact", icon: PhoneCall, desc: translationService.t('nav_desc_contact', "Reach our team, voicemails & location") }
+    { label: navText('sponsorships', 'nav_sponsorships'), to: "/sponsorships", icon: HeartHandshake, desc: translationService.t('nav_desc_sponsorships', "Corporate partnerships & packets") },
+    { label: navText('news', 'nav_news'), to: "/news", icon: Info, desc: translationService.t('nav_desc_news', "Stories, updates & advocacy") },
+    { label: navText('gallery', 'nav_gallery'), to: "/gallery", icon: Sparkles, desc: translationService.t('nav_desc_gallery', "Celebration & memories") },
+    { label: navText('podcasts', 'nav_podcasts'), to: "/media", icon: Mic, desc: translationService.t('nav_desc_podcasts', "Conversations, stories & community media") },
+    { label: navText('contact', 'nav_contact'), to: "/contact", icon: PhoneCall, desc: translationService.t('nav_desc_contact', "Reach our team, voicemails & location") }
   ];
 
   const allNavItems = [...primaryNavItems, ...secondaryNavItems];
@@ -283,7 +324,7 @@ export default function Header() {
                       : ''
                     }`}
                 >
-                  <span data-no-autofit="true">{translationService.t('nav_more', 'More')}</span>
+                  <span data-no-autofit="true">{navText('more', 'nav_more')}</span>
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${moreOpen ? 'rotate-180' : ''}`} />
                 </button>
 
@@ -336,7 +377,7 @@ export default function Header() {
                 aria-label="Search across Diversity Collective website"
               >
                 <Search className="w-3.5 h-3.5 text-[#5A1E65] flex-shrink-0" />
-                <span className="hidden min-[1800px]:inline text-xs font-bold ml-1.5">{translationService.t('nav_search', 'Search')}</span>
+                <span className="hidden min-[1800px]:inline text-xs font-bold ml-1.5">{navText('search', 'nav_search')}</span>
               </button>
 
               {/* Quick Events Calendar Button (Desktop & Tablet) */}
@@ -374,7 +415,7 @@ export default function Header() {
                 aria-label="Quick Exit"
               >
                 <Shield className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-600 flex-shrink-0" />
-                <span className="hidden min-[1800px]:inline ml-1">{translationService.t('nav_quick_exit', 'Quick Exit')}</span>
+                <span className="hidden min-[1800px]:inline ml-1">{navText('quickExit', 'nav_quick_exit')}</span>
               </button>
 
               {/* Get Support (Large desktop screens 1900px+; Programs is in main navigation) */}
@@ -383,7 +424,7 @@ export default function Header() {
                 className="nav-support-btn hidden min-[1900px]:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold hover:text-[#5A1E65] border border-slate-200 hover:border-purple-300 rounded-full transition-colors shadow-2xs flex-shrink-0 whitespace-nowrap"
               >
                 <LifeBuoy className="w-3.5 h-3.5 text-[#5A1E65]" />
-                <span>{translationService.t('nav_get_support', 'Get Support')}</span>
+                <span>{navText('getSupport', 'nav_get_support')}</span>
               </Link>
 
               {/* Official Donate Action - Big, Prominent Warm Gold Pill (Never Cropped) */}
@@ -392,7 +433,7 @@ export default function Header() {
                 className="nav-donate-btn inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 md:px-6 py-2 sm:py-2.5 text-xs sm:text-sm md:text-base font-black tracking-wide hover:brightness-95 border-2 border-amber-400 rounded-full shadow-md shadow-amber-400/35 hover:shadow-lg hover:shadow-amber-400/50 hover:-translate-y-0.5 active:translate-y-0 transition-all flex-shrink-0 min-w-0 max-w-[140px] sm:max-w-none z-10"
               >
                 <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-5 md:h-5 fill-current flex-shrink-0" />
-                <span className="font-black truncate">{translationService.t('nav_donate', 'Donate')}</span>
+                <span className="font-black truncate">{navText('donate', 'nav_donate')}</span>
               </Link>
 
               {/* Mobile & Tablet Menu Toggle Button */}
@@ -536,7 +577,7 @@ export default function Header() {
                     <Home className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className={`font-bold text-sm block truncate ${location.pathname === '/' ? 'text-white' : 'text-slate-900 group-hover:text-[#5A1E65]'}`}>Home</span>
+                    <span className={`font-bold text-sm block truncate ${location.pathname === '/' ? 'text-white' : 'text-slate-900 group-hover:text-[#5A1E65]'}`}>{navText('home', 'nav_home')}</span>
                     <span className={`text-[11px] block mt-0.5 truncate ${location.pathname === '/' ? 'text-white/90 font-medium' : 'text-slate-500'}`}>Sanctuary homepage & announcements</span>
                   </div>
                 </div>
@@ -594,7 +635,7 @@ export default function Header() {
                     <MapPin className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className={`font-bold text-sm block truncate ${location.pathname === '/contact' ? 'text-white' : 'text-slate-900 group-hover:text-teal-800'}`}>Contact & Directions</span>
+                    <span className={`font-bold text-sm block truncate ${location.pathname === '/contact' ? 'text-white' : 'text-slate-900 group-hover:text-teal-800'}`}>{navText('contactDirections', 'nav_contact_directions')}</span>
                     <span className={`text-[11px] block mt-0.5 truncate ${location.pathname === '/contact' ? 'text-white/90 font-medium' : 'text-slate-500'}`}>2471 Portola Road, Suite 100, Ventura</span>
                   </div>
                 </div>
@@ -633,7 +674,7 @@ export default function Header() {
               >
                 <Heart className="w-5 h-5 fill-current shrink-0" />
                 <AutoFitText maxChars={24}>
-                  <span>{translationService.t('nav_donate_tax_deductible', 'Make a Tax-Deductible Donation')}</span>
+                  <span>{navText('donateMobile', 'nav_donate_tax_deductible')}</span>
                 </AutoFitText>
               </Link>
 

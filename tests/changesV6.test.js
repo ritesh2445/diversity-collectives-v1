@@ -470,3 +470,42 @@ test('Event add/cancel/delete & weekly schedule publish scoped patches, pass res
   const eventDetailSrc = readRepoFile('src/pages/EventDetail.jsx');
   assert.match(eventDetailSrc, /event\.cancellationNotice\?\.trim\(\)/);
 });
+
+test('Navigation Bar Button Names editor syncs live to Header and preserves translation engine', async () => {
+  const { buildLiveOrgInfo } = await import('../src/hooks/useCmsLive.js');
+  const { cmsStore } = await import('../src/services/cmsStore.js');
+
+  const customNav = {
+    about: 'Our Story',
+    more: 'Explore',
+    donate: 'Give Today',
+    programs: 'Programs' // unchanged default
+  };
+  const liveOrg = buildLiveOrgInfo({ navLabels: customNav });
+  assert.deepEqual(liveOrg.navLabels, customNav, 'buildLiveOrgInfo must expose settings.navLabels');
+
+  // Verify Header wires resolveHeaderNavLabel & DEFAULT_NAV_LABELS for desktop + mobile buttons
+  const headerSrc = readRepoFile('src/components/Header.jsx');
+  assert.match(headerSrc, /export const DEFAULT_NAV_LABELS/);
+  assert.match(headerSrc, /export function resolveHeaderNavLabel/);
+  assert.match(headerSrc, /navText\('more',\s*'nav_more'\)/);
+  assert.match(headerSrc, /navText\('donate',\s*'nav_donate'\)/);
+  assert.match(headerSrc, /navText\('donateMobile',\s*'nav_donate_tax_deductible'\)/);
+
+  // Verify Global Site Settings includes the Navigation Bar Button Names editor & awaits publish
+  const cmsStudioSrc = readRepoFile('src/admin/components/CmsStudio.jsx');
+  assert.match(cmsStudioSrc, /Navigation Bar Button Names/);
+  assert.match(cmsStudioSrc, /Publish Navbar Names/);
+  assert.match(cmsStudioSrc, /saveSettingsSection\('navLabels'/);
+
+  // Verify Worker sanitizeCmsData allows settings.navLabels cleanly (depth <= 6)
+  const { sanitizeCmsData } = await import('../worker/src/siteStateService.js');
+  const sanitized = sanitizeCmsData({ settings: { navLabels: customNav } });
+  assert.deepEqual(sanitized.settings.navLabels, customNav, 'Worker sanitizeCmsData must preserve settings.navLabels');
+
+  // Verify cmsStore.saveSettings saves navLabels and restores cleanly
+  const prevSettings = cmsStore.getSettings();
+  cmsStore.saveSettings({ navLabels: customNav });
+  assert.equal(cmsStore.getSettings().navLabels.donate, 'Give Today');
+  cmsStore.saveSettings({ navLabels: prevSettings?.navLabels || {} });
+});
