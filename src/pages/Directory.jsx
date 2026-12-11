@@ -37,6 +37,7 @@ import DirectoryClaimModal from '../components/DirectoryClaimModal';
 import { cmsStore } from '../services/cmsStore';
 import DirectoryMapView from '../components/DirectoryMapView';
 import { directoryService } from '../services/directoryService';
+import { buildDirectoryCategories } from '../utils/directoryCategories';
 import { usePageMeta } from '../utils/seo';
 
 function getDirectoryCardGradient(category) {
@@ -165,6 +166,16 @@ export default function Directory() {
   });
 
   const [businessesList, setBusinessesList] = useState(getLiveBusinesses);
+  const [savedDirectoryCategories, setSavedDirectoryCategories] = useState(
+    () => cmsStore.getSettings()?.directoryCategories || []
+  );
+
+  useEffect(() => {
+    const unsub = cmsStore.subscribe((data) => {
+      setSavedDirectoryCategories(data?.settings?.directoryCategories || cmsStore.getSettings()?.directoryCategories || []);
+    });
+    return unsub;
+  }, []);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -222,14 +233,14 @@ export default function Directory() {
     // Fetch approved businesses live from cloud API on mount, focus, and live interval
     const fetchCloudDirectory = async () => {
       try {
-        const apiBase = typeof window !== 'undefined' && window.location.origin.includes('localhost')
-          ? 'http://localhost:8787'
+        const apiBase = typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)
+          ? ''
           : 'https://dcvc-api.diversity-collective-vc.workers.dev';
         const allBusinesses = [];
         let cursor = null;
         for (let page = 0; page < 10; page += 1) {
           const qs = cursor ? `limit=50&cursor=${encodeURIComponent(cursor)}` : 'limit=50';
-          const res = await fetch(`${apiBase}/api/directory?${qs}`);
+          const res = await fetch(`${apiBase}/api/directory?${qs}`, { cache: 'no-store' });
           if (!res.ok) break;
           const data = await res.json();
           if (Array.isArray(data.businesses) && data.businesses.length > 0) {
@@ -277,25 +288,29 @@ export default function Directory() {
     };
   }, []);
 
-  const categories = [
-    'All',
-    'Dining & Coffee',
-    'Health & Wellness',
-    'Legal & Financial',
-    'Retail & Gifts',
-    'Fitness & Recreation',
-    'Professional Services'
-  ];
+  const categories = useMemo(
+    () =>
+      buildDirectoryCategories({
+        businesses: businessesList,
+        savedCategories: savedDirectoryCategories,
+        includeAll: true
+      }),
+    [businessesList, savedDirectoryCategories]
+  );
 
-  const cities = [
-    'All',
-    'Ventura',
-    'Oxnard',
-    'Camarillo',
-    'Ojai',
-    'Thousand Oaks',
-    'Simi Valley'
-  ];
+  const cities = useMemo(() => {
+    const base = ['Ventura', 'Oxnard', 'Camarillo', 'Ojai', 'Thousand Oaks', 'Simi Valley'];
+    const seen = new Set(base.map((c) => c.toLowerCase()));
+    const dynamic = [...base];
+    for (const b of businessesList || []) {
+      const c = String(b?.city || '').trim();
+      if (c && !seen.has(c.toLowerCase())) {
+        seen.add(c.toLowerCase());
+        dynamic.push(c);
+      }
+    }
+    return ['All', ...dynamic];
+  }, [businessesList]);
 
   const dateFilters = [
     { label: 'All Launch Dates', value: 'All' },
@@ -369,7 +384,7 @@ export default function Directory() {
       } else if (quickFilter === 'approved') {
         matchesQuick = isApproved;
       } else if (quickFilter === 'lgbtq_owned') {
-        matchesQuick = Boolean(biz.isLGBTQOwned);
+        matchesQuick = Boolean(biz.isLGBTQOwned ?? biz.is_lgbtq_owned);
       } else if (quickFilter === 'top_rated') {
         matchesQuick = stats.ratingCount > 0 && stats.rating >= 4.0;
       } else if (quickFilter === 'most_hyped') {
@@ -925,11 +940,11 @@ export default function Directory() {
                     })()}
 
                     <div className="flex flex-col flex-1">
-                      {/* Category, Price & City Bar */}
-                      <div className="flex items-center justify-between gap-2 text-xs font-bold mb-1.5 h-6">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                      {/* Category, LGBTQ+ Owned Tag & City Bar */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold mb-1.5 min-h-[1.5rem]">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                           <span
-                            className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-2xs truncate"
+                            className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-2xs truncate max-w-full"
                             style={{
                               backgroundColor: `${grad.accent}14`,
                               color: grad.accent,
@@ -938,6 +953,12 @@ export default function Directory() {
                           >
                             {biz.category}
                           </span>
+                          {Boolean(biz.isLGBTQOwned ?? biz.is_lgbtq_owned) && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-gradient-to-r from-fuchsia-100 via-amber-100 to-teal-100 text-purple-950 border border-purple-300 shadow-2xs shrink-0">
+                              <span>🌈</span>
+                              <span>LGBTQ+ Owned</span>
+                            </span>
+                          )}
                         </div>
                         <span className="text-slate-600 font-bold whitespace-nowrap shrink-0">{biz.city}, CA</span>
                       </div>

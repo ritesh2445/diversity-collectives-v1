@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   ArrowLeft, 
@@ -27,6 +27,10 @@ import DynamicSchemaFields, {
   formatCustomFieldsSummary
 } from '../components/DynamicSchemaFields';
 import { usePageMeta } from '../utils/seo';
+import { cmsStore } from '../services/cmsStore';
+import { buildDirectoryCategories, normalizeCategoryLabel } from '../utils/directoryCategories';
+
+const OTHER_CATEGORY_LABEL = 'Other / Custom Category';
 
 const STANDARD_DIRECTORY_FIELDS = [
   'businessName',
@@ -54,7 +58,43 @@ export default function DirectorySubmit() {
   const [uploadedImages, setUploadedImages] = useState([]);
   const [imageUploading, setImageUploading] = useState(false);
   const [cropIndex, setCropIndex] = useState(null);
+  const [customCategory, setCustomCategory] = useState('');
+  const [savedCategories, setSavedCategories] = useState(
+    () => cmsStore.getSettings()?.directoryCategories || []
+  );
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    return cmsStore.subscribe((data) => {
+      setSavedCategories(data?.settings?.directoryCategories || cmsStore.getSettings()?.directoryCategories || []);
+    });
+  }, []);
+
+  const enrichedFields = useMemo(() => {
+    let cachedBiz = [];
+    if (typeof localStorage !== 'undefined') {
+      try {
+        cachedBiz = JSON.parse(localStorage.getItem('dcvc_live_directory_businesses') || '[]') || [];
+      } catch {}
+    }
+    const dynamicCategories = buildDirectoryCategories({
+      businesses: cachedBiz,
+      savedCategories
+    });
+    return (schema?.fields || []).map((field) => {
+      if (field?.id === 'category' && field.type === 'select') {
+        const merged = buildDirectoryCategories({
+          businesses: cachedBiz,
+          savedCategories: [...dynamicCategories, ...(Array.isArray(field.options) ? field.options : [])]
+        });
+        return {
+          ...field,
+          options: [...merged, OTHER_CATEGORY_LABEL]
+        };
+      }
+      return field;
+    });
+  }, [schema?.fields, savedCategories]);
   const [formData, setFormData] = useState(() => ({
     ...buildInitialValues(schema.fields, {
       category: 'Dining & Coffee',
@@ -100,12 +140,24 @@ export default function DirectorySubmit() {
       return;
     }
 
+    const resolvedCategory =
+      formData.category === OTHER_CATEGORY_LABEL
+        ? normalizeCategoryLabel(customCategory)
+        : normalizeCategoryLabel(formData.category);
+
+    if (!resolvedCategory) {
+      setStatus('error');
+      setStatusMsg('Please enter your custom business category.');
+      return;
+    }
+
     const extraFieldsNote = formatCustomFieldsSummary(schema.fields, formData, STANDARD_DIRECTORY_FIELDS);
     const composedDesc = [formData.description || '', extraFieldsNote].filter(Boolean).join('\n\n');
 
     setStatus('loading');
     const res = await submitBusiness({
       ...formData,
+      category: resolvedCategory,
       email: formData.email || formData.ownerEmail || '',
       description: composedDesc,
       cover_url: uploadedImages[0] || '',
@@ -173,11 +225,30 @@ export default function DirectorySubmit() {
               {/* Live Admin-Synchronized Directory Form Fields */}
               <DynamicSchemaFields
                 formId="directory_submit"
-                fields={schema?.fields || []}
+                fields={enrichedFields}
                 values={formData}
                 onChange={handleFieldChange}
                 onToggleOption={handleOptionToggle}
               />
+
+              {formData.category === OTHER_CATEGORY_LABEL && (
+                <div className="p-4 rounded-2xl bg-purple-50/70 border-2 border-purple-200 space-y-1.5">
+                  <label className="block text-xs font-black uppercase tracking-wider text-[#5A1E65]">
+                    Enter Your Business Category *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value)}
+                    placeholder="e.g. Beauty & Salon, Real Estate, Photography, Pet Care..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-purple-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                  />
+                  <p className="text-[11px] text-slate-600">
+                    Once approved, your custom category is automatically added to the Business Directory filter list.
+                  </p>
+                </div>
+              )}
 
               {/* Business Photos / Logo Upload (Optional, up to 4) */}
               <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">

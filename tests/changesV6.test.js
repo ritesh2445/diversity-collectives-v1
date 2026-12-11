@@ -605,3 +605,43 @@ test('Feature Event on Homepage pins big events (e.g. Comedy Show) as the #1 fir
   assert.match(cmsStudioSrc, /Feature First on Homepage/);
   assert.doesNotMatch(cmsStudioSrc, /showFeedback\(/);
 });
+
+test('Directory cards return & display LGBTQ+ Owned badge and support auto-discovered + Admin-created categories', async () => {
+  const { buildDirectoryCategories } = await import('../src/utils/directoryCategories.js');
+
+  const cats = buildDirectoryCategories({
+    businesses: [
+      { name: 'Test Salon', category: 'Beauty & Salon' },
+      { name: 'Test Coffee', category: 'dining & coffee' },
+      { name: 'White Lotus', category: 'Arts & Creative' }
+    ],
+    savedCategories: ['Real Estate', 'Beauty & Salon'],
+    includeAll: true
+  });
+  assert.equal(cats[0], 'All');
+  assert.ok(cats.includes('Beauty & Salon'), 'Auto-discovered category from business must be included');
+  assert.ok(cats.includes('Real Estate'), 'Admin-created custom category must be included');
+  assert.equal(
+    cats.filter((c) => c.toLowerCase() === 'beauty & salon').length,
+    1,
+    'Duplicate categories must be deduplicated case-insensitively'
+  );
+
+  // Worker GET /api/directory MUST select is_lgbtq_owned so cards receive the flag
+  const workerSrc = readRepoFile('worker/src/index.js');
+  assert.match(workerSrc, /SELECT id, slug, name, category,[\s\S]{0,220}is_verified,\s*is_lgbtq_owned,/);
+
+  // Directory.jsx uses buildDirectoryCategories and renders LGBTQ+ Owned on grid cards
+  const dirSrc = readRepoFile('src/pages/Directory.jsx');
+  assert.match(dirSrc, /buildDirectoryCategories/);
+  assert.match(dirSrc, /Boolean\(biz\.isLGBTQOwned \?\? biz\.is_lgbtq_owned\)/);
+
+  // Admin.jsx supports creating custom directory categories + inline custom category in modal
+  const adminSrc = readRepoFile('src/pages/Admin.jsx');
+  assert.match(adminSrc, /handleAddDirectoryCategory/);
+  assert.match(adminSrc, /Create New Custom Category/);
+
+  // DirectorySubmit.jsx allows public visitors to submit a custom category
+  const submitSrc = readRepoFile('src/pages/DirectorySubmit.jsx');
+  assert.match(submitSrc, /Other \/ Custom Category/);
+});

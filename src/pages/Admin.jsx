@@ -74,6 +74,12 @@ import MultiImagePicker from '../admin/components/MultiImagePicker.jsx';
 import VoicemailItemRow from '../components/VoicemailItemRow.jsx';
 import { getSiteStateMeta, SYNC_EVENTS, fetchAndApplyLiveSiteState, applySiteStatePayload } from '../services/liveSync.js';
 import { cmsStore } from '../services/cmsStore.js';
+import {
+  DEFAULT_DIRECTORY_CATEGORIES,
+  CUSTOM_CATEGORY_SENTINEL,
+  normalizeCategoryLabel,
+  buildDirectoryCategories
+} from '../utils/directoryCategories.js';
 import { DEFAULT_HIV_SCREENING_SLOTS } from '../services/siteFeaturesStore.js';
 import { getMediaSuggestions, updateMediaSuggestion, deleteMediaSuggestion, saveCmsResource, deleteCmsResource } from '../admin/services/cmsClient.js';
 import { setStoredToken } from '../admin/services/adminClient.js';
@@ -698,15 +704,100 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     () => cmsStore.getSettings()?.pageCopy?.directory?.headline || 'LGBTQ+ and Ally Business Directory'
   );
   const [directoryTitleSaving, setDirectoryTitleSaving] = useState(false);
+  const [savedDirectoryCategories, setSavedDirectoryCategories] = useState(
+    () => cmsStore.getSettings()?.directoryCategories || []
+  );
+  const [newDirectoryCategory, setNewDirectoryCategory] = useState('');
+  const [directoryCategorySaving, setDirectoryCategorySaving] = useState(false);
+  const [customBizCategoryInput, setCustomBizCategoryInput] = useState('');
 
   useEffect(() => {
     const syncDirTitle = () => {
-      const savedTitle = cmsStore.getSettings()?.pageCopy?.directory?.headline;
-      if (savedTitle) setDirectoryPageTitle(savedTitle);
+      const settings = cmsStore.getSettings() || {};
+      if (settings.pageCopy?.directory?.headline) {
+        setDirectoryPageTitle(settings.pageCopy.directory.headline);
+      }
+      setSavedDirectoryCategories(Array.isArray(settings.directoryCategories) ? settings.directoryCategories : []);
     };
     const unsub = cmsStore.subscribe(syncDirTitle);
     return unsub;
   }, []);
+
+  const [bizFormData, setBizFormData] = useState({
+    name: '',
+    category: 'Dining & Coffee',
+    city: 'Ventura',
+    address: '',
+    phone: '',
+    email: '',
+    website: '',
+    description: '',
+    owner_name: '',
+    owner_email: '',
+    is_featured: false,
+    is_verified: true,
+    is_lgbtq_owned: false,
+    status: 'approved'
+  });
+
+  const allDirectoryCategories = useMemo(
+    () =>
+      buildDirectoryCategories({
+        businesses: directoryBusinesses,
+        savedCategories: savedDirectoryCategories,
+        extraCategory: bizFormData?.category !== CUSTOM_CATEGORY_SENTINEL ? bizFormData?.category : ''
+      }),
+    [directoryBusinesses, savedDirectoryCategories, bizFormData?.category]
+  );
+
+  const persistDirectoryCategories = async (nextCategories, successText) => {
+    setDirectoryCategorySaving(true);
+    try {
+      const cleanList = Array.from(
+        new Map(
+          (nextCategories || [])
+            .map((c) => normalizeCategoryLabel(c))
+            .filter(Boolean)
+            .map((c) => [c.toLowerCase(), c])
+        ).values()
+      );
+      cmsStore.saveSettings({ directoryCategories: cleanList });
+      setSavedDirectoryCategories(cleanList);
+      const syncRes = await cmsStore.waitForLastPublish();
+      if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+        setDirectoryActionMsg({
+          type: 'error',
+          text: `Saved locally, but server sync failed (${syncRes.error || 'please sign in again'}).`
+        });
+      } else if (successText) {
+        setDirectoryActionMsg({ type: 'success', text: successText });
+      }
+    } catch (err) {
+      setDirectoryActionMsg({ type: 'error', text: err?.message || 'Failed to update directory categories.' });
+    } finally {
+      setDirectoryCategorySaving(false);
+    }
+  };
+
+  const handleAddDirectoryCategory = async (e) => {
+    e?.preventDefault?.();
+    const clean = normalizeCategoryLabel(newDirectoryCategory);
+    if (!clean) return;
+    if (allDirectoryCategories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      setDirectoryActionMsg({ type: 'error', text: `Category "${clean}" already exists.` });
+      return;
+    }
+    setNewDirectoryCategory('');
+    await persistDirectoryCategories(
+      [...savedDirectoryCategories, clean],
+      `Added directory category "${clean}" & synced live.`
+    );
+  };
+
+  const handleRemoveDirectoryCategory = async (catToRemove) => {
+    const next = savedDirectoryCategories.filter((c) => c.toLowerCase() !== String(catToRemove).toLowerCase());
+    await persistDirectoryCategories(next, `Removed custom category "${catToRemove}".`);
+  };
 
   const handleSaveDirectoryTitle = async (e) => {
     e?.preventDefault?.();
@@ -743,22 +834,6 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       setDirectoryTitleSaving(false);
     }
   };
-  const [bizFormData, setBizFormData] = useState({
-    name: '',
-    category: 'Dining & Coffee',
-    city: 'Ventura',
-    address: '',
-    phone: '',
-    email: '',
-    website: '',
-    description: '',
-    owner_name: '',
-    owner_email: '',
-    is_featured: false,
-    is_verified: true,
-    is_lgbtq_owned: false,
-    status: 'approved'
-  });
 
   const directoryCounts = useMemo(() => {
     const all = directoryBusinesses.length;
@@ -3323,6 +3398,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
   const handleOpenAddBusiness = () => {
     setEditingBiz(null);
+    setCustomBizCategoryInput('');
     setBizFormData({
       name: '',
       category: 'Dining & Coffee',
@@ -3347,6 +3423,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
   const handleOpenEditBusiness = (biz) => {
     setEditingBiz(biz);
+    setCustomBizCategoryInput('');
     const existingImages = (() => {
       if (Array.isArray(biz.images) && biz.images.length > 0) return biz.images.filter(Boolean);
       if (typeof biz.gallery_images === 'string' && biz.gallery_images.trim()) {
@@ -3390,6 +3467,14 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       alert('Please enter a business name.');
       return;
     }
+    const resolvedCategory =
+      bizFormData.category === CUSTOM_CATEGORY_SENTINEL
+        ? normalizeCategoryLabel(customBizCategoryInput)
+        : normalizeCategoryLabel(bizFormData.category);
+    if (!resolvedCategory) {
+      alert('Please select or enter a business category.');
+      return;
+    }
     setBizModalSaving(true);
     try {
       const isEdit = Boolean(editingBiz);
@@ -3400,6 +3485,7 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
       const payload = {
         ...bizFormData,
+        category: resolvedCategory,
         is_lgbtq_owned: Boolean(bizFormData.is_lgbtq_owned),
         isLGBTQOwned: Boolean(bizFormData.is_lgbtq_owned)
       };
@@ -3412,7 +3498,14 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        // Auto-register any newly created custom category into Global Settings so it appears everywhere immediately
+        const defaultSet = new Set(DEFAULT_DIRECTORY_CATEGORIES.map((c) => c.toLowerCase()));
+        const savedSet = new Set(savedDirectoryCategories.map((c) => c.toLowerCase()));
+        if (!defaultSet.has(resolvedCategory.toLowerCase()) && !savedSet.has(resolvedCategory.toLowerCase())) {
+          persistDirectoryCategories([...savedDirectoryCategories, resolvedCategory]).catch(() => {});
+        }
         setShowBizModal(false);
+        setCustomBizCategoryInput('');
         setDirectoryActionMsg({
           type: 'success',
           text: isEdit ? `Listing "${bizFormData.name}" updated successfully.` : `New listing "${bizFormData.name}" created.`
@@ -5169,6 +5262,79 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
               </div>
             </form>
 
+            {/* Auto & Custom Business Directory Categories Manager */}
+            <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-3">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <label
+                    htmlFor="admin-new-directory-category"
+                    className="block text-[11px] font-black uppercase tracking-wider text-[#5A1E65] mb-1"
+                  >
+                    Directory Categories (Auto-Detected from Listings + Admin Custom Categories)
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Any new category entered on a business listing is added automatically. You can also pre-create categories below.
+                  </p>
+                </div>
+                <form onSubmit={handleAddDirectoryCategory} className="flex items-center gap-2 shrink-0">
+                  <input
+                    id="admin-new-directory-category"
+                    type="text"
+                    value={newDirectoryCategory}
+                    onChange={(e) => setNewDirectoryCategory(e.target.value)}
+                    placeholder="e.g. Beauty & Salon, Real Estate..."
+                    className="px-3 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-400/50 w-56"
+                  />
+                  <button
+                    type="submit"
+                    disabled={directoryCategorySaving || !newDirectoryCategory.trim()}
+                    className="px-3.5 py-2 rounded-xl bg-[#5A1E65] hover:bg-[#43154C] text-white text-xs font-extrabold inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer disabled:opacity-45"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{directoryCategorySaving ? 'Adding...' : 'Add Category'}</span>
+                  </button>
+                </form>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {allDirectoryCategories.map((cat) => {
+                  const isCustomSaved = savedDirectoryCategories.some(
+                    (c) => c.toLowerCase() === cat.toLowerCase()
+                  );
+                  const isAutoDetected =
+                    !DEFAULT_DIRECTORY_CATEGORIES.some((c) => c.toLowerCase() === cat.toLowerCase()) &&
+                    !isCustomSaved;
+                  return (
+                    <span
+                      key={cat}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                        isCustomSaved
+                          ? 'bg-purple-100 text-[#5A1E65] border-purple-300'
+                          : isAutoDetected
+                          ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                          : 'bg-white text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      <span>{cat}</span>
+                      {isAutoDetected && (
+                        <span className="text-[9px] font-black uppercase text-emerald-700">Auto</span>
+                      )}
+                      {isCustomSaved && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDirectoryCategory(cat)}
+                          title={`Remove custom category "${cat}"`}
+                          className="text-purple-700 hover:text-rose-600 cursor-pointer ml-0.5"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Action Feedback Notification Banner */}
             {directoryActionMsg && (
               <div className={`p-3.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 transition-all ${
@@ -5755,16 +5921,28 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                         </label>
                         <select
                           value={bizFormData.category}
-                          onChange={(e) => setBizFormData({ ...bizFormData, category: e.target.value })}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBizFormData({ ...bizFormData, category: val });
+                            if (val !== CUSTOM_CATEGORY_SENTINEL) setCustomBizCategoryInput('');
+                          }}
                           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-400/40 bg-white"
                         >
-                          <option value="Dining & Coffee">Dining & Coffee</option>
-                          <option value="Health & Wellness">Health & Wellness</option>
-                          <option value="Legal & Financial">Legal & Financial</option>
-                          <option value="Retail & Gifts">Retail & Gifts</option>
-                          <option value="Fitness & Recreation">Fitness & Recreation</option>
-                          <option value="Professional Services">Professional Services</option>
+                          {allDirectoryCategories.map((cat) => (
+                            <option key={cat} value={cat}>{cat}</option>
+                          ))}
+                          <option value={CUSTOM_CATEGORY_SENTINEL}>+ Create New Custom Category...</option>
                         </select>
+                        {bizFormData.category === CUSTOM_CATEGORY_SENTINEL && (
+                          <input
+                            type="text"
+                            required
+                            value={customBizCategoryInput}
+                            onChange={(e) => setCustomBizCategoryInput(e.target.value)}
+                            placeholder="Type new category name (auto-added to directory)"
+                            className="mt-2 w-full px-3 py-2 text-xs font-semibold rounded-xl border-2 border-purple-300 bg-purple-50/40 focus:outline-none focus:ring-2 focus:ring-purple-400/40"
+                          />
+                        )}
                       </div>
                     </div>
 

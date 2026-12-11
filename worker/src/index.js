@@ -2329,7 +2329,7 @@ export default {
         await ensureDirectoryMetricsSchema(db);
 
         let query = `
-          SELECT id, slug, name, category, description, address, city, zip, phone, email, website, instagram, hours, logo_url, cover_url, gallery_images, is_featured, is_verified, rating, rating_count, hypes, created_at
+          SELECT id, slug, name, category, description, address, city, zip, phone, email, website, instagram, hours, logo_url, cover_url, gallery_images, is_featured, is_verified, is_lgbtq_owned, rating, rating_count, hypes, created_at
           FROM businesses
           WHERE status = 'approved' 
             AND (website NOT LIKE '%example.com%' AND website NOT LIKE '%.example%')
