@@ -20,7 +20,8 @@ import {
   Search,
   Mic,
   PhoneCall,
-  HandHeart
+  HandHeart,
+  HeartPulse
 } from 'lucide-react';
 import TraditionalAccessibilityIcon from './icons/TraditionalAccessibilityIcon';
 import LanguageSelector from './LanguageSelector';
@@ -42,6 +43,7 @@ export const DEFAULT_NAV_LABELS = {
   community: 'Community',
   training: 'Trainings',
   events: 'Events',
+  stiTesting: 'STI Testing',
   resources: 'Resources',
   more: 'More',
   directory: 'Directory',
@@ -184,12 +186,13 @@ export default function Header() {
     { label: navText('community', 'nav_community'), to: "/community", icon: Users, desc: translationService.t('nav_desc_community', "Affirming peer circles & gatherings") },
     { label: navText('training', 'nav_training'), to: "/training", icon: Sparkles, desc: translationService.t('nav_desc_training', "P.R.I.D.E. cultural competency & workshops") },
     { label: navText('events', 'nav_events'), to: "/events", icon: Calendar, desc: translationService.t('nav_desc_events', "Pride prom, galas & workshops") },
-    { label: navText('resources', 'nav_resources'), to: "/resources", icon: Compass, desc: translationService.t('nav_desc_resources', "Crisis lines & regional mutual aid") }
+    { label: navText('stiTesting', 'nav_sti_testing'), to: "/appointments", icon: HeartPulse, desc: translationService.t('nav_desc_sti_testing', "Free, confidential HIV & STI screenings") }
   ];
 
   const { enabled: volunteerEnabled } = useVolunteerPathwayState();
 
   const secondaryNavItems = [
+    { label: navText('resources', 'nav_resources'), to: "/resources", icon: Compass, desc: translationService.t('nav_desc_resources', "Crisis lines & regional mutual aid") },
     { label: navText('directory', 'nav_directory'), to: "/directory", icon: Compass, desc: translationService.t('nav_desc_directory', "LGBTQ+ affirming business network") },
     ...(volunteerEnabled
       ? [{ label: navText('volunteer', 'nav_volunteer'), to: "/volunteer", icon: HandHeart, desc: translationService.t('nav_desc_volunteer', "Get involved, support events & community care") }]

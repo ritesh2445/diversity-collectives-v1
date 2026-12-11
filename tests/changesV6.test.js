@@ -645,3 +645,22 @@ test('Directory cards return & display LGBTQ+ Owned badge and support auto-disco
   const submitSrc = readRepoFile('src/pages/DirectorySubmit.jsx');
   assert.match(submitSrc, /Other \/ Custom Category/);
 });
+
+test('Header places STI Testing (/appointments) in primary navbar and moves Resources (/resources) under More dropdown', () => {
+  const headerSrc = readRepoFile('src/components/Header.jsx');
+  const primaryMatch = headerSrc.match(/const primaryNavItems = \[([\s\S]*?)\];/);
+  const secondaryMatch = headerSrc.match(/const secondaryNavItems = \[([\s\S]*?)\];/);
+  assert.ok(primaryMatch && secondaryMatch, 'Header must define primaryNavItems and secondaryNavItems');
+
+  assert.match(headerSrc, /stiTesting:\s*'STI Testing'/);
+  assert.match(primaryMatch[1], /navText\('stiTesting',\s*'nav_sti_testing'\)[\s\S]*?to:\s*"\/appointments"/);
+  assert.doesNotMatch(primaryMatch[1], /to:\s*"\/resources"/, 'Resources should no longer be in primaryNavItems');
+  assert.match(secondaryMatch[1], /navText\('resources',\s*'nav_resources'\)[\s\S]*?to:\s*"\/resources"/, 'Resources must be inside More dropdown (secondaryNavItems)');
+
+  const cmsStudioSrc = readRepoFile('src/admin/components/CmsStudio.jsx');
+  assert.match(cmsStudioSrc, /\{\s*key:\s*'stiTesting',\s*label:\s*'STI Testing \(\/appointments\)'\s*\}/);
+
+  const translationSrc = readRepoFile('src/services/translationService.js');
+  assert.match(translationSrc, /nav_sti_testing:\s*'STI Testing'/);
+  assert.match(translationSrc, /nav_sti_testing:\s*'Pruebas de ITS'/);
+});

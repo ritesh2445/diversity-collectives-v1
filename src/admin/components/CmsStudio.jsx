@@ -5507,13 +5507,14 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   { key: 'community', label: 'Community (/community)' },
                   { key: 'training', label: 'Trainings (/training)' },
                   { key: 'events', label: 'Events (/events)' },
-                  { key: 'resources', label: 'Resources (/resources)' },
+                  { key: 'stiTesting', label: 'STI Testing (/appointments)' },
                   { key: 'more', label: '"More" Dropdown Button' }
                 ]
               },
               {
                 groupTitle: '"More" Menu & Mobile Drawer Links',
                 fields: [
+                  { key: 'resources', label: 'Resources (/resources)' },
                   { key: 'directory', label: 'Directory (/directory)' },
                   { key: 'volunteer', label: 'Volunteer (/volunteer)' },
                   { key: 'sponsorships', label: 'Sponsorships (/sponsorships)' },
