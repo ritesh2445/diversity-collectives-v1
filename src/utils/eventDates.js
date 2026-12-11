@@ -453,4 +453,24 @@ export function classifyCalendarListing(evt) {
   return CALENDAR_LISTING_META.event;
 }
 
+/**
+ * Orders upcoming homepage events so events explicitly pinned with
+ * `featuredOnHomepage: true` (e.g. Comedy Show / flagship events) always appear
+ * FIRST in the Homepage Events section, followed by highlighted events, while
+ * preserving the original order of all remaining events.
+ */
+export function sortHomepageEvents(events = []) {
+  if (!Array.isArray(events) || events.length <= 1) return Array.isArray(events) ? events : [];
+  const rank = (evt) => {
+    if (!evt || evt.isCancelled) return 2;
+    if (evt.featuredOnHomepage === true) return 0;
+    if (evt.isHighlighted === true) return 1;
+    return 2;
+  };
+  return events
+    .map((evt, idx) => ({ evt, idx, r: rank(evt) }))
+    .sort((a, b) => (a.r !== b.r ? a.r - b.r : a.idx - b.idx))
+    .map((entry) => entry.evt);
+}
+
 

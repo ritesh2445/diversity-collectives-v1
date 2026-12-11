@@ -575,3 +575,33 @@ test('Program Contact Program Lead button label and custom link are editable in 
   assert.match(cmsStudioSrc, /formData\.contactButtonLabel/);
   assert.match(cmsStudioSrc, /formData\.contactButtonUrl/);
 });
+
+test('Feature Event on Homepage pins big events (e.g. Comedy Show) as the #1 first event in Homepage Events section', async () => {
+  const { sortHomepageEvents } = await import('../src/utils/eventDates.js');
+  const { sanitizeCmsData } = await import('../worker/src/siteStateService.js');
+
+  const input = [
+    { id: 'evt-1', title: 'Weekly Group', isoDate: '2026-12-12', featuredOnHomepage: false, isHighlighted: false },
+    { id: 'evt-2', title: 'Highlighted Mixer', isoDate: '2026-12-18', featuredOnHomepage: false, isHighlighted: true },
+    { id: 'evt-comedy', title: 'Diversity Collective Comedy Show', isoDate: '2027-01-15', featuredOnHomepage: true, highlightBadge: 'Big Event' },
+    { id: 'evt-cancelled', title: 'Cancelled Featured', isoDate: '2026-12-20', featuredOnHomepage: true, isCancelled: true }
+  ];
+
+  const sorted = sortHomepageEvents(input);
+  assert.equal(sorted[0].id, 'evt-comedy', 'featuredOnHomepage event must appear first in Homepage Events section');
+  assert.equal(sorted[1].id, 'evt-2', 'isHighlighted event should appear after featuredOnHomepage');
+  assert.equal(sorted[2].id, 'evt-1', 'regular upcoming events preserve chronological order');
+  assert.equal(sorted[3].id, 'evt-cancelled', 'cancelled events do not take slot #1');
+
+  const sanitized = sanitizeCmsData({ events: [input[2]] });
+  assert.equal(sanitized.events[0].featuredOnHomepage, true);
+
+  const homeSrc = readRepoFile('src/pages/Home.jsx');
+  assert.match(homeSrc, /sortHomepageEvents/);
+  assert.match(homeSrc, /featuredOnHomepage === true/);
+
+  const cmsStudioSrc = readRepoFile('src/admin/components/CmsStudio.jsx');
+  assert.match(cmsStudioSrc, /Feature on Home #1/);
+  assert.match(cmsStudioSrc, /Feature First on Homepage/);
+  assert.doesNotMatch(cmsStudioSrc, /showFeedback\(/);
+});

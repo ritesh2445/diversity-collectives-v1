@@ -1061,7 +1061,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         slug: uniqueSlug,
         status: eventStatus,
         published: eventStatus !== 'draft',
-        showOnHomepage: formData.showOnHomepage !== false,
+        featuredOnHomepage: Boolean(formData.featuredOnHomepage),
+        showOnHomepage: formData.featuredOnHomepage ? true : formData.showOnHomepage !== false,
         hideImage: hideEvtImg,
         signatureLink: formData.signatureLink || (formData.featured ? `/events/${uniqueSlug}` : undefined),
         image: eventImg,
@@ -3608,11 +3609,55 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                 <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
                   <button
                     type="button"
-                    onClick={() => {
-                      const nextVisible = evt.showOnHomepage === false;
-                      saveCmsEvent({ ...evt, showOnHomepage: nextVisible });
+                    onClick={async () => {
+                      const nextPinHome = !evt.featuredOnHomepage;
+                      cmsStore.saveEvent({
+                        ...evt,
+                        originalId: evt.id,
+                        originalSlug: evt.slug,
+                        featuredOnHomepage: nextPinHome,
+                        showOnHomepage: nextPinHome ? true : evt.showOnHomepage !== false,
+                        highlightBadge: evt.highlightBadge || 'Featured Event'
+                      });
                       refreshData();
-                      showToast(nextVisible ? `"${evt.title}" visible on Homepage.` : `"${evt.title}" hidden from Homepage.`);
+                      const syncRes = await waitForCmsPublish();
+                      if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+                        showToast(`Updated locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+                      } else {
+                        showToast(
+                          nextPinHome
+                            ? `"${evt.title}" is now pinned #1 in the Homepage Events section & synced live!`
+                            : `Unpinned "${evt.title}" from #1 on Homepage.`
+                        );
+                      }
+                    }}
+                    className={`px-3 py-2 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      evt.featuredOnHomepage
+                        ? 'bg-[#5A1E65] text-white border-[#5A1E65] shadow-xs hover:bg-purple-900'
+                        : 'bg-purple-50 text-[#5A1E65] border-purple-200 hover:bg-purple-100'
+                    }`}
+                    title="Pin this big event as the FIRST event card in the Homepage Events section"
+                  >
+                    <Pin className={`w-3.5 h-3.5 ${evt.featuredOnHomepage ? 'fill-amber-300 text-amber-300' : ''}`} />
+                    <span>{evt.featuredOnHomepage ? 'Home #1 Pinned' : 'Feature on Home #1'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextVisible = evt.showOnHomepage === false;
+                      saveCmsEvent({
+                        ...evt,
+                        showOnHomepage: nextVisible,
+                        ...(nextVisible ? {} : { featuredOnHomepage: false })
+                      });
+                      refreshData();
+                      const syncRes = await waitForCmsPublish();
+                      if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+                        showToast(`Updated locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+                      } else {
+                        showToast(nextVisible ? `"${evt.title}" visible on Homepage.` : `"${evt.title}" hidden from Homepage.`);
+                      }
                     }}
                     className={`px-2.5 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors ${
                       evt.showOnHomepage === false
@@ -3627,7 +3672,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
 
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       const nextHighlighted = !evt.isHighlighted;
                       cmsStore.saveEvent({
                         ...evt,
@@ -3637,11 +3682,16 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                         highlightBadge: evt.highlightBadge || 'Featured Event'
                       });
                       refreshData();
-                      showFeedback(
-                        nextHighlighted
-                          ? `"${evt.title}" is now a Featured / Highlighted Event!`
-                          : `Removed Featured Highlight from "${evt.title}".`
-                      );
+                      const syncRes = await waitForCmsPublish();
+                      if (syncRes && syncRes.syncedToServer === false && !syncRes.localOnly) {
+                        showToast(`Updated locally, but server sync failed (${syncRes.error || 'please sign in again'}).`, 'error');
+                      } else {
+                        showToast(
+                          nextHighlighted
+                            ? `"${evt.title}" is now a Featured / Highlighted Event & synced live!`
+                            : `Removed Featured Highlight from "${evt.title}".`
+                        );
+                      }
                     }}
                     className={`px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                       evt.isHighlighted
@@ -7536,6 +7586,19 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
+                          checked={Boolean(formData.featuredOnHomepage)}
+                          onChange={(e) => setFormData((prev) => ({
+                            ...prev,
+                            featuredOnHomepage: e.target.checked,
+                            ...(e.target.checked ? { showOnHomepage: true, highlightBadge: prev.highlightBadge || 'Featured Event' } : {})
+                          }))}
+                          className="accent-[#5A1E65]"
+                        />
+                        <span className="text-xs font-black text-[#5A1E65]">📌 Feature First on Homepage (Pin #1 in Homepage Events Section)</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
                           checked={Boolean(formData.isHighlighted)}
                           onChange={(e) => setFormData((prev) => ({
                             ...prev,
@@ -7589,7 +7652,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                       />
                     </div>
 
-                    {formData.isHighlighted && (
+                    {(formData.isHighlighted || formData.featuredOnHomepage) && (
                       <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2">
                         <label className="block text-xs font-extrabold text-amber-950">
                           ★ Featured Highlight Tag / Badge Label

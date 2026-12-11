@@ -53,7 +53,7 @@ import {
 import HeroShowcase from '../components/HeroShowcase';
 import MobileCarousel from '../components/MobileCarousel.jsx';
 import { DEFAULT_PAGE_BLOCKS, upgradeOrNormalizePageLayout } from '../data/siteDefaults';
-import { parseEventDate, getLocalizedMonthAbbr, isUpcomingEvent } from '../utils/eventDates';
+import { parseEventDate, getLocalizedMonthAbbr, isUpcomingEvent, sortHomepageEvents } from '../utils/eventDates';
 import { normalizeScheduleTitleKey } from '../utils/recurringSchedule';
 import { translationService } from '../services/translationService';
 import { submitContact } from '../services/api';
@@ -573,8 +573,9 @@ export default function Home() {
       if (titleKey) seenEventKeys.add(dedupKey);
       return true;
     });
-    if (selectedEventCategory === 'all') return upcomingList;
-    return upcomingList.filter(evt => {
+    const orderedUpcoming = sortHomepageEvents(upcomingList);
+    if (selectedEventCategory === 'all') return orderedUpcoming;
+    return orderedUpcoming.filter(evt => {
       const cat = (evt.category || '').toLowerCase();
       const target = selectedEventCategory.toLowerCase();
       return cat === target || cat.includes(target) || target.includes(cat);
@@ -1584,10 +1585,11 @@ export default function Home() {
               else if (catLower.includes('growth') || catLower.includes('toastmaster')) catBadge = "text-indigo-800 bg-indigo-100/70 border-indigo-200";
               else if (catLower.includes('pride') || catLower.includes('signature') || catLower.includes('walk') || catLower.includes('gala')) catBadge = "text-rose-800 bg-rose-100/70 border-rose-200";
 
+              const isHomeFeatured = (evt.featuredOnHomepage === true || evt.isHighlighted === true) && !evt.isCancelled;
               return (
                 <CardSpotlight
                   key={evt.id}
-                  className={`${['card-vibrant-purple', 'card-vibrant-rose', 'card-vibrant-amber', 'card-vibrant-teal', 'card-vibrant-indigo'][idx % 5]} p-5 sm:p-6 shadow-sm hover:shadow-xl transition-all duration-200 flex-1 h-full flex flex-col justify-between rounded-3xl border-2 border-purple-200/70 overflow-hidden group`}
+                  className={`${['card-vibrant-purple', 'card-vibrant-rose', 'card-vibrant-amber', 'card-vibrant-teal', 'card-vibrant-indigo'][idx % 5]} p-5 sm:p-6 shadow-sm hover:shadow-xl transition-all duration-200 flex-1 h-full flex flex-col justify-between rounded-3xl border-2 ${isHomeFeatured ? 'border-amber-400 ring-2 ring-amber-300/80 shadow-md' : 'border-purple-200/70'} overflow-hidden group`}
                   contentClassName="flex flex-col justify-between h-full"
                   tilt={false}
                   maxTilt={0}
@@ -1598,7 +1600,7 @@ export default function Home() {
                     
                     {/* Event Photography Header (or clean gradient badge header if Admin removed photo) */}
                     {evt.hideImage ? (
-                      <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-gradient-to-r from-purple-900 via-[#5A1E65] to-indigo-900 text-white">
+                      <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-gradient-to-r from-purple-900 via-[#5A1E65] to-indigo-900 text-white flex-wrap">
                         {(() => {
                           const parsed = parseEventDate(evt);
                           const badgeMonth = parsed
@@ -1612,9 +1614,17 @@ export default function Home() {
                             </div>
                           );
                         })()}
-                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${catBadge}`}>
-                          {evt.category}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {isHomeFeatured && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 shadow-xs">
+                              <Star className="w-3 h-3 fill-slate-950 shrink-0" />
+                              <span>{evt.highlightBadge || 'Featured Event'}</span>
+                            </span>
+                          )}
+                          <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${catBadge}`}>
+                            {evt.category}
+                          </span>
+                        </div>
                       </div>
                     ) : (
                       <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-slate-100 shadow-xs border border-purple-200/60">
@@ -1646,9 +1656,15 @@ export default function Home() {
                           })()}
                         </div>
 
-                        {/* Category Chip */}
-                        <div className="absolute top-2.5 right-2.5">
-                          <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs backdrop-blur-md ${catBadge}`}>
+                        {/* Featured & Category Chips */}
+                        <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 pointer-events-none">
+                          {isHomeFeatured ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 shadow-md shrink-0">
+                              <Star className="w-3 h-3 fill-slate-950 shrink-0" />
+                              <span>{evt.highlightBadge || 'Featured Event'}</span>
+                            </span>
+                          ) : <span />}
+                          <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs backdrop-blur-md truncate max-w-[140px] ${catBadge}`}>
                             {evt.category}
                           </span>
                         </div>
