@@ -23,6 +23,7 @@ export const ADMIN_SECTIONS = [
   { id: 'features', label: 'Forms, Slots & Popups', group: 'Operations & Directory', desc: 'Forms builder, flex space, HIV slots & popups' },
   { id: 'donations', label: 'Donations & Email Template', group: 'Operations & Directory', desc: 'Zeffy links, donor email template & manual gifts' },
   { id: 'directory', label: 'Business Directory', group: 'Operations & Directory', desc: 'Approve, edit & moderate business directory' },
+  { id: 'community_exchange', label: 'Community Exchange', group: 'Operations & Directory', desc: 'Review, approve, edit & archive Community Exchange posts' },
   { id: 'inquiries', label: 'Inquiries, Voicemails & Newsletter', group: 'Operations & Directory', desc: 'Contact submissions, voicemails & newsletters' },
   { id: 'status', label: 'Site Status & Countdown', group: 'System', desc: 'Maintenance banner & launch countdown' }
 ];

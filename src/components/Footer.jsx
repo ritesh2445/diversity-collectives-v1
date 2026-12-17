@@ -171,6 +171,7 @@ export default function Footer() {
                 <li><Link to="/directory" className="text-white/90 hover:text-amber-300 transition-colors">LGBTQ+ Business Directory</Link></li>
                 <li><Link to="/training" className="text-white/90 hover:text-amber-300 transition-colors">P.R.I.D.E. Training</Link></li>
                 <li><Link to="/community" className="text-white/90 hover:text-amber-300 transition-colors">Community Peer Groups</Link></li>
+                <li><Link to="/community-exchange" className="text-white/90 hover:text-amber-300 transition-colors">Community Exchange Board</Link></li>
                 <li><Link to="/events" className="text-white/90 hover:text-amber-300 transition-colors">Cultural Calendar & Events</Link></li>
                 <li><Link to="/resources" className="text-white/90 hover:text-amber-300 transition-colors">Support & Crisis Resources</Link></li>
                 <li><Link to="/news" className="text-white/90 hover:text-amber-300 transition-colors">News & Articles</Link></li>

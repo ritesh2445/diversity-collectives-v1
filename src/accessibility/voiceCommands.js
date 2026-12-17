@@ -15,6 +15,7 @@ export const VOICE_ROUTES = [
   { path: '/programs/little-unicorns', label: 'Little Unicorns Kids Group', keywords: ['little unicorns', 'unicorns', 'kids group', 'children', 'kids circle', 'family group'] },
   { path: '/programs/community-resource-center', label: 'Community Resource Center', keywords: ['resource center', 'crc', 'center', 'community center'] },
   { path: '/community', label: 'Community & Peer Groups', keywords: ['community', 'peer groups', 'peer group', 'groups', 'circles', 'peer support', 'gatherings'] },
+  { path: '/community-exchange', label: 'Community Exchange', keywords: ['community exchange', 'exchange', 'mutual aid', 'need help', 'offer help', 'roommate', 'notices'] },
   { path: '/events', label: 'Cultural Calendar & Events', keywords: ['event', 'events', 'calendar', 'cultural calendar', 'gatherings', 'upcoming events', 'schedule'] },
   { path: '/directory', label: 'Affirming Business Directory', keywords: ['directory', 'business directory', 'affirming business', 'businesses', 'local business', 'shops', 'providers'] },
   { path: '/directory/submit', label: 'Submit Business Listing', keywords: ['submit business', 'add business', 'list business', 'new business'] },

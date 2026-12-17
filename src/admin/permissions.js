@@ -21,6 +21,7 @@ export const ADMIN_SECTIONS = [
   { id: 'features', label: 'Forms, Slots & Popups', group: 'Operations & Directory', desc: 'Configure forms builder, flex space, HIV slots & popups' },
   { id: 'donations', label: 'Donations & Email Template', group: 'Operations & Directory', desc: 'Manage Zeffy links, donor thank-you emails & manual gifts' },
   { id: 'directory', label: 'Business Directory', group: 'Operations & Directory', desc: 'Approve, edit & moderate business directory listings' },
+  { id: 'community_exchange', label: 'Community Exchange', group: 'Operations & Directory', desc: 'Review, approve, reject, edit & archive Community Exchange posts' },
   { id: 'inquiries', label: 'Inquiries, Voicemails & Newsletter', group: 'Operations & Directory', desc: 'View form submissions, voicemails & send newsletters' },
   { id: 'status', label: 'Site Status & Countdown', group: 'System', desc: 'Manage live site banner & maintenance timer' }
 ];
@@ -151,6 +152,8 @@ export function canAccessAdminTab(user, tabId) {
       return allowed.has('donations');
     case 'inbox':
       return allowed.has('directory') || allowed.has('inquiries') || allowed.has('podcasts');
+    case 'exchange':
+      return allowed.has('community_exchange');
     case 'gallery':
       return allowed.has('gallery');
     case 'status':
@@ -161,7 +164,7 @@ export function canAccessAdminTab(user, tabId) {
 }
 
 export function getFirstAllowedAdminTab(user) {
-  const ordered = ['hero', 'cms', 'sponsorships', 'inbox', 'gallery', 'donations', 'features', 'appearance', 'status', 'security'];
+  const ordered = ['hero', 'cms', 'sponsorships', 'exchange', 'inbox', 'gallery', 'donations', 'features', 'appearance', 'status', 'security'];
   for (const tab of ordered) {
     if (canAccessAdminTab(user, tab)) return tab;
   }

@@ -22,6 +22,7 @@ const BADGE_STYLES = {
   Training: 'bg-sky-100 text-sky-900 border-sky-200',
   Resource: 'bg-emerald-100 text-emerald-900 border-emerald-200',
   'Community Circle': 'bg-pink-100 text-pink-900 border-pink-200',
+  'Community Exchange': 'bg-purple-100 text-[#5A1E65] border-purple-200',
   News: 'bg-violet-100 text-violet-900 border-violet-200',
   Partner: 'bg-teal-100 text-teal-900 border-teal-200',
   Accessibility: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-200',

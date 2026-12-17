@@ -114,8 +114,28 @@ import {
   templateEventRsvpStaffNotification,
   templateInquiryAcknowledgment,
   templateInquiryStaffNotification,
-  templateAppointmentCancellationConfirmation
+  templateAppointmentCancellationConfirmation,
+  templateCommunityExchangeSubmissionAck,
+  templateCommunityExchangeStaffAlert,
+  templateCommunityExchangeModerationNotice,
+  templateCommunityExchangeResponseToAuthor,
+  templateCommunityExchangeResponseAck
 } from './emailTemplates.js';
+import {
+  listPublicExchangePosts,
+  getPublicExchangePost,
+  getExchangePostForRelay,
+  createExchangePost,
+  listAdminExchangePosts,
+  moderateExchangePost,
+  updateExchangePost,
+  deleteExchangePost,
+  recordExchangeResponse,
+  listExchangePostResponses,
+  getPostTypeLabel,
+  getContactMethodLabel,
+  isValidEmail
+} from './communityExchangeService.js';
 
 // Helper: Response with standard JSON & CORS
 function jsonResponse(data, status = 200, extraHeaders = {}) {
@@ -2685,6 +2705,212 @@ export default {
           message: 'Your listing has been submitted for review and a confirmation email has been sent.',
           reference: id
         }, 201, cors);
+      }
+
+      // =======================================================================
+      // 7B. Community Exchange Public Board & Private Email Relay
+      //     (GET /api/community-exchange, GET /api/community-exchange/:slug,
+      //      POST /api/community-exchange, POST /api/community-exchange/:slug/respond)
+      // =======================================================================
+      if (pathname === '/api/community-exchange' && request.method === 'GET') {
+        const db = getDb(env);
+        const category = url.searchParams.get('category') || '';
+        const postType = url.searchParams.get('type') || url.searchParams.get('postType') || '';
+        const q = url.searchParams.get('q') || '';
+        const page = parseInt(url.searchParams.get('page') || '1', 10) || 1;
+        const limit = parseInt(url.searchParams.get('limit') || '18', 10) || 18;
+
+        const result = await listPublicExchangePosts(db, { category, postType, q, page, limit });
+        return jsonResponse({
+          success: true,
+          ...result
+        }, 200, { ...cors, 'Cache-Control': 'no-store, max-age=0' });
+      }
+
+      if (pathname === '/api/community-exchange' && request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+        const turnstile = await verifyTurnstile(body.turnstileToken, env.TURNSTILE_SECRET_KEY, clientIp, env, { strict: false });
+        if (!turnstile.success) {
+          return errorResponse('Security verification failed.', 400, turnstile.error, cors);
+        }
+
+        const db = getDb(env);
+        const created = await createExchangePost(db, body, { status: 'pending' });
+        if (created.error) {
+          return errorResponse(created.error, 400, null, cors);
+        }
+
+        const frontendUrl = env.FRONTEND_BASE_URL || 'https://diversitycollective.org';
+        const post = created.post;
+        const postTypeLabel = getPostTypeLabel(post.postType);
+        const preferredContactLabel = getContactMethodLabel(post.preferredContactMethod);
+
+        const ackEmail = templateCommunityExchangeSubmissionAck({
+          authorName: post.authorName,
+          title: post.title,
+          postTypeLabel,
+          category: post.category,
+          reference: post.id,
+          frontendBaseUrl: frontendUrl
+        });
+        const staffEmail = templateCommunityExchangeStaffAlert({
+          authorName: post.authorName,
+          contactEmail: post.contactEmail,
+          contactPhone: post.contactPhone,
+          preferredContactLabel,
+          title: post.title,
+          postTypeLabel,
+          category: post.category,
+          location: post.location,
+          description: post.description,
+          reference: post.id,
+          frontendBaseUrl: frontendUrl
+        });
+
+        await Promise.allSettled([
+          sendEmail({
+            apiKey: env.RESEND_API_KEY,
+            from: env.RESEND_FROM_EMAIL,
+            to: post.contactEmail,
+            subject: ackEmail.subject,
+            html: ackEmail.html,
+            text: ackEmail.text
+          }),
+          sendEmail({
+            apiKey: env.RESEND_API_KEY,
+            from: env.RESEND_FROM_EMAIL,
+            to: env.DCVC_STAFF_EMAIL || 'info@diversitycollective.org',
+            replyTo: post.contactEmail,
+            subject: staffEmail.subject,
+            html: staffEmail.html,
+            text: staffEmail.text
+          })
+        ]);
+
+        return jsonResponse({
+          success: true,
+          reference: post.id,
+          slug: post.slug,
+          status: 'pending',
+          message: 'Thank you! Your post has been submitted and is pending moderator approval before appearing on the Community Exchange.'
+        }, 201, cors);
+      }
+
+      if (pathname.startsWith('/api/community-exchange/') && pathname.endsWith('/respond') && request.method === 'POST') {
+        const rawSlug = pathname.replace('/api/community-exchange/', '').replace(/\/respond$/, '');
+        let idOrSlug = rawSlug;
+        try { idOrSlug = decodeURIComponent(rawSlug); } catch (_) {}
+
+        const body = await request.json().catch(() => ({}));
+        const turnstile = await verifyTurnstile(body.turnstileToken, env.TURNSTILE_SECRET_KEY, clientIp, env, { strict: false });
+        if (!turnstile.success) {
+          return errorResponse('Security verification failed.', 400, turnstile.error, cors);
+        }
+
+        const responderName = String(body.name || body.responderName || '').trim().slice(0, 120);
+        const responderEmail = String(body.email || body.responderEmail || '').trim().toLowerCase();
+        const responderPhone = String(body.phone || body.responderPhone || '').trim().slice(0, 40);
+        const message = String(body.message || '').trim().slice(0, 3000);
+
+        if (!responderName) {
+          return errorResponse('Please enter your name.', 400, null, cors);
+        }
+        if (!isValidEmail(responderEmail)) {
+          return errorResponse('Please enter a valid email address so the post author can reply to you.', 400, null, cors);
+        }
+        if (message.length < 10) {
+          return errorResponse('Please write a message of at least 10 characters.', 400, null, cors);
+        }
+
+        const db = getDb(env);
+        if (db && clientIp) {
+          const rateKey = `exchange_respond:${clientIp}`;
+          const rateRes = await checkPersistentRateLimit(db, rateKey);
+          if (!rateRes.allowed) {
+            return errorResponse(`Too many responses sent recently. Please try again in ${rateRes.remainingMins || 15} minute(s).`, 429, null, cors);
+          }
+          await recordPersistentFailure(db, rateKey, 12, 15 * 60 * 1000);
+        }
+
+        const postRow = await getExchangePostForRelay(db, idOrSlug);
+        if (!postRow) {
+          return errorResponse('This Community Exchange post was not found or is no longer active.', 404, null, cors);
+        }
+
+        const frontendUrl = String(env.FRONTEND_BASE_URL || 'https://diversitycollective.org').replace(/\/+$/, '');
+        const postUrl = `${frontendUrl}/community-exchange/${encodeURIComponent(postRow.slug || postRow.id)}`;
+
+        const authorMail = templateCommunityExchangeResponseToAuthor({
+          authorName: postRow.author_name || 'Community Member',
+          postTitle: postRow.title,
+          responderName,
+          responderEmail,
+          responderPhone,
+          message,
+          postUrl
+        });
+        const responderMail = templateCommunityExchangeResponseAck({
+          responderName,
+          postTitle: postRow.title,
+          authorName: postRow.author_name || 'the post author',
+          postUrl
+        });
+
+        let emailDelivered = false;
+        try {
+          await sendEmail({
+            apiKey: env.RESEND_API_KEY,
+            from: env.RESEND_FROM_EMAIL,
+            to: postRow.contact_email,
+            replyTo: responderEmail,
+            subject: authorMail.subject,
+            html: authorMail.html,
+            text: authorMail.text
+          });
+          emailDelivered = true;
+        } catch (err) {
+          console.warn('[CommunityExchange] Relay email to post author failed:', err.message);
+        }
+
+        await sendEmail({
+          apiKey: env.RESEND_API_KEY,
+          from: env.RESEND_FROM_EMAIL,
+          to: responderEmail,
+          subject: responderMail.subject,
+          html: responderMail.html,
+          text: responderMail.text
+        }).catch(() => {});
+
+        const responseId = await recordExchangeResponse(db, {
+          postId: postRow.id,
+          responderName,
+          responderEmail,
+          responderPhone,
+          message,
+          emailSent: emailDelivered
+        });
+
+        return jsonResponse({
+          success: true,
+          reference: responseId,
+          message: 'Your response has been privately emailed to the post author. Their personal contact details remain protected.'
+        }, 201, cors);
+      }
+
+      if (pathname.startsWith('/api/community-exchange/') && request.method === 'GET') {
+        const rawSlug = pathname.replace('/api/community-exchange/', '');
+        let idOrSlug = rawSlug;
+        try { idOrSlug = decodeURIComponent(rawSlug); } catch (_) {}
+
+        const db = getDb(env);
+        const post = await getPublicExchangePost(db, idOrSlug);
+        if (!post) {
+          return errorResponse('Community Exchange post not found or not published.', 404, null, cors);
+        }
+        return jsonResponse({
+          success: true,
+          post
+        }, 200, { ...cors, 'Cache-Control': 'no-store, max-age=0' });
       }
 
       // =======================================================================
@@ -7226,6 +7452,175 @@ export default {
           }
 
           return jsonResponse({ success: true, message: `Correction request ${corrId} set to ${status}.` }, 200, cors);
+        }
+
+        // 15.8B Community Exchange Admin Management & Moderation
+        if (pathname === '/api/admin/community-exchange' && request.method === 'GET') {
+          if (!requireSectionAccess(authUser, 'community_exchange', ['admin', 'approver', 'editor', 'read_only'], { write: false })) {
+            return errorResponse('Forbidden: Community Exchange access required.', 403, null, cors);
+          }
+          const db = getDb(env);
+          const status = url.searchParams.get('status') || 'all';
+          const q = url.searchParams.get('q') || '';
+          const postType = url.searchParams.get('type') || '';
+          const result = await listAdminExchangePosts(db, { status, q, postType });
+          return jsonResponse({ success: true, ...result }, 200, cors);
+        }
+
+        if (pathname === '/api/admin/community-exchange' && request.method === 'POST') {
+          if (!requireSectionAccess(authUser, 'community_exchange', ['admin', 'approver', 'editor'])) {
+            return errorResponse('Forbidden: Community Exchange write access required.', 403, null, cors);
+          }
+          const body = await request.json().catch(() => ({}));
+          const db = getDb(env);
+          const desiredStatus = ['pending', 'approved', 'rejected', 'archived'].includes(body.status)
+            ? body.status
+            : 'approved';
+          const created = await createExchangePost(db, body, {
+            status: desiredStatus,
+            reviewedBy: authUser.email
+          });
+          if (created.error) {
+            return errorResponse(created.error, 400, null, cors);
+          }
+          if (db) {
+            await logAdminAction(db, {
+              userId: authUser.id,
+              userEmail: authUser.email,
+              action: 'create_exchange_post',
+              targetType: 'community_exchange',
+              targetId: created.id,
+              details: { title: created.post.title, status: desiredStatus, category: created.post.category },
+              ip: clientIp
+            });
+          }
+          return jsonResponse({
+            success: true,
+            post: created.post,
+            message: `Community Exchange post "${created.post.title}" saved (${desiredStatus}).`
+          }, 201, cors);
+        }
+
+        if (pathname.startsWith('/api/admin/community-exchange/') && pathname.endsWith('/responses') && request.method === 'GET') {
+          if (!requireSectionAccess(authUser, 'community_exchange', ['admin', 'approver', 'editor', 'read_only'], { write: false })) {
+            return errorResponse('Forbidden: Community Exchange access required.', 403, null, cors);
+          }
+          const postId = decodeURIComponent(pathname.replace('/api/admin/community-exchange/', '').replace(/\/responses$/, ''));
+          const db = getDb(env);
+          const responses = await listExchangePostResponses(db, postId);
+          return jsonResponse({ success: true, responses }, 200, cors);
+        }
+
+        if (pathname.startsWith('/api/admin/community-exchange/') && pathname.endsWith('/moderate') && request.method === 'POST') {
+          if (!requireSectionAccess(authUser, 'community_exchange', ['admin', 'approver'])) {
+            return errorResponse('Forbidden: Community Exchange moderation access required.', 403, null, cors);
+          }
+          const postId = decodeURIComponent(pathname.replace('/api/admin/community-exchange/', '').replace(/\/moderate$/, ''));
+          const body = await request.json().catch(() => ({}));
+          const db = getDb(env);
+          const res = await moderateExchangePost(db, postId, {
+            status: body.status,
+            adminNotes: body.adminNotes,
+            reviewedBy: authUser.email
+          });
+          if (res.notFound) return errorResponse(res.error, 404, null, cors);
+          if (res.error) return errorResponse(res.error, 400, null, cors);
+
+          if (db) {
+            await logAdminAction(db, {
+              userId: authUser.id,
+              userEmail: authUser.email,
+              action: `moderate_exchange_${body.status}`,
+              targetType: 'community_exchange',
+              targetId: postId,
+              details: { status: body.status, adminNotes: body.adminNotes || '' },
+              ip: clientIp
+            });
+          }
+
+          if (body.notifyAuthor !== false && (body.status === 'approved' || body.status === 'rejected') && res.post?.contactEmail) {
+            const frontendUrl = String(env.FRONTEND_BASE_URL || 'https://diversitycollective.org').replace(/\/+$/, '');
+            const postUrl = `${frontendUrl}/community-exchange/${encodeURIComponent(res.post.slug || res.post.id)}`;
+            const tpl = templateCommunityExchangeModerationNotice({
+              authorName: res.post.authorName,
+              title: res.post.title,
+              status: body.status,
+              adminNotes: body.adminNotes || '',
+              postUrl
+            });
+            await sendEmail({
+              apiKey: env.RESEND_API_KEY,
+              from: env.RESEND_FROM_EMAIL,
+              to: res.post.contactEmail,
+              subject: tpl.subject,
+              html: tpl.html,
+              text: tpl.text
+            }).catch(() => {});
+          }
+
+          return jsonResponse({
+            success: true,
+            post: res.post,
+            message: `Post "${res.post?.title || postId}" updated to ${body.status}.`
+          }, 200, cors);
+        }
+
+        if (pathname.startsWith('/api/admin/community-exchange/') && request.method === 'PUT') {
+          if (!requireSectionAccess(authUser, 'community_exchange', ['admin', 'approver', 'editor'])) {
+            return errorResponse('Forbidden: Community Exchange write access required.', 403, null, cors);
+          }
+          const postId = decodeURIComponent(pathname.replace('/api/admin/community-exchange/', ''));
+          const body = await request.json().catch(() => ({}));
+          const db = getDb(env);
+          const res = await updateExchangePost(db, postId, body, authUser.email);
+          if (res.notFound) return errorResponse(res.error, 404, null, cors);
+          if (res.error) return errorResponse(res.error, 400, null, cors);
+
+          if (db) {
+            await logAdminAction(db, {
+              userId: authUser.id,
+              userEmail: authUser.email,
+              action: 'edit_exchange_post',
+              targetType: 'community_exchange',
+              targetId: postId,
+              details: { title: res.post.title, status: res.post.status, category: res.post.category },
+              ip: clientIp
+            });
+          }
+
+          return jsonResponse({
+            success: true,
+            post: res.post,
+            message: `Community Exchange post "${res.post.title}" updated.`
+          }, 200, cors);
+        }
+
+        if (pathname.startsWith('/api/admin/community-exchange/') && request.method === 'DELETE') {
+          if (!requireSectionAccess(authUser, 'community_exchange', ['admin', 'approver', 'editor'])) {
+            return errorResponse('Forbidden: Community Exchange delete access required.', 403, null, cors);
+          }
+          const postId = decodeURIComponent(pathname.replace('/api/admin/community-exchange/', ''));
+          const db = getDb(env);
+          const res = await deleteExchangePost(db, postId);
+          if (res.notFound) return errorResponse(res.error, 404, null, cors);
+          if (res.error) return errorResponse(res.error, 400, null, cors);
+
+          if (db) {
+            await logAdminAction(db, {
+              userId: authUser.id,
+              userEmail: authUser.email,
+              action: 'delete_exchange_post',
+              targetType: 'community_exchange',
+              targetId: postId,
+              details: { deletedAt: new Date().toISOString() },
+              ip: clientIp
+            });
+          }
+
+          return jsonResponse({
+            success: true,
+            message: 'Community Exchange post permanently deleted.'
+          }, 200, cors);
         }
 
         // 15.9 Operational Inquiries List (GET /api/admin/inquiries)

@@ -269,6 +269,15 @@ export function buildLiveSiteIndex(customSnapshot = null) {
       keywords: ['volunteer', 'get involved', 'help', 'live scan', 'mentor', 'pride crew']
     },
     {
+      id: 'page-community-exchange',
+      type: 'Community Exchange',
+      title: 'Community Exchange — Mutual Support & Local Notices',
+      subtitle: 'Ask for Help, Offer Assistance & Share Local Opportunities',
+      snippet: 'Browse moderated community support requests (housing/roommates, job fairs, skill shares, mutual aid) or submit a post with private email relay.',
+      url: '/community-exchange',
+      keywords: ['community exchange', 'roommate', 'job fair', 'employment', 'mutual aid', 'need help', 'can help', 'notice', 'recommendations', 'housing']
+    },
+    {
       id: 'page-directory',
       type: 'Directory',
       title: 'LGBTQ+ Affirming Business & Provider Directory',

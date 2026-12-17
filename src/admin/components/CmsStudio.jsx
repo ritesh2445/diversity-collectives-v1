@@ -5505,6 +5505,7 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   { key: 'about', label: 'About (/about)' },
                   { key: 'programs', label: 'Programs (/programs)' },
                   { key: 'community', label: 'Community (/community)' },
+                  { key: 'communityExchange', label: 'Community Exchange (/community-exchange)' },
                   { key: 'training', label: 'Trainings (/training)' },
                   { key: 'events', label: 'Events (/events)' },
                   { key: 'stiTesting', label: 'STI Testing (/appointments)' },

@@ -41,6 +41,7 @@ export const DEFAULT_NAV_LABELS = {
   about: 'About',
   programs: 'Programs',
   community: 'Community',
+  communityExchange: 'Community Exchange',
   training: 'Trainings',
   events: 'Events',
   stiTesting: 'STI Testing',
@@ -79,13 +80,17 @@ export default function Header() {
   const liveOrg = useLiveOrgInfo();
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [communityOpen, setCommunityOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [currentLang, setCurrentLang] = useState(() => translationService.getLanguage());
   const location = useLocation();
+  const communityDropdownRef = useRef(null);
   const moreDropdownRef = useRef(null);
   const mobileMenuTriggerRef = useRef(null);
+  const lastCommunityHoverOpenRef = useRef(0);
+  const lastMoreHoverOpenRef = useRef(0);
 
   useEffect(() => {
     const unsub = translationService.subscribe((lang) => {
@@ -102,13 +107,33 @@ export default function Header() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Close mobile drawer, search modal, calendar, and dropdown upon route change
+  // Close mobile drawer, search modal, calendar, and dropdowns upon route change
   useEffect(() => {
     setMobileMenuOpen(false);
+    setCommunityOpen(false);
     setMoreOpen(false);
     setSearchOpen(false);
     setCalendarOpen(false);
   }, [location.pathname]);
+
+  // Close Community dropdown when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!communityOpen) return;
+    const handleClickOutside = (e) => {
+      if (communityDropdownRef.current && !communityDropdownRef.current.contains(e.target)) {
+        setCommunityOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setCommunityOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [communityOpen]);
 
   // Close "More" dropdown when clicking outside or pressing Escape
   useEffect(() => {
@@ -180,10 +205,25 @@ export default function Header() {
   const navText = (key, i18nKey) =>
     resolveHeaderNavLabel(navLabels, key, i18nKey, DEFAULT_NAV_LABELS[key] || '');
 
+  const communityNavSubItems = [
+    {
+      label: navText('community', 'nav_community'),
+      to: "/community",
+      icon: Users,
+      desc: translationService.t('nav_desc_community', "Affirming peer circles & gatherings")
+    },
+    {
+      label: navText('communityExchange', 'nav_community_exchange'),
+      to: "/community-exchange",
+      icon: HandHeart,
+      desc: translationService.t('nav_desc_community_exchange', "Ask for help, offer support & local notices")
+    }
+  ];
+
   const primaryNavItems = [
     { label: navText('about', 'nav_about'), to: "/about", icon: Info, desc: translationService.t('nav_desc_about', "Mission, history & 10-year leadership") },
     { label: navText('programs', 'nav_programs'), to: "/programs", icon: Sparkles, desc: translationService.t('nav_desc_programs', "Free HIV/STI testing & youth groups") },
-    { label: navText('community', 'nav_community'), to: "/community", icon: Users, desc: translationService.t('nav_desc_community', "Affirming peer circles & gatherings") },
+    { label: navText('community', 'nav_community'), to: "/community", icon: Users, desc: translationService.t('nav_desc_community', "Affirming peer circles & gatherings"), subItems: communityNavSubItems },
     { label: navText('training', 'nav_training'), to: "/training", icon: Sparkles, desc: translationService.t('nav_desc_training', "P.R.I.D.E. cultural competency & workshops") },
     { label: navText('events', 'nav_events'), to: "/events", icon: Calendar, desc: translationService.t('nav_desc_events', "Pride prom, galas & workshops") },
     { label: navText('stiTesting', 'nav_sti_testing'), to: "/appointments", icon: HeartPulse, desc: translationService.t('nav_desc_sti_testing', "Free, confidential HIV & STI screenings") }
@@ -204,11 +244,18 @@ export default function Header() {
     { label: navText('contact', 'nav_contact'), to: "/contact", icon: PhoneCall, desc: translationService.t('nav_desc_contact', "Reach our team, voicemails & location") }
   ];
 
-  const allNavItems = [...primaryNavItems, ...secondaryNavItems];
+  const allNavItems = [
+    ...primaryNavItems.flatMap((item) => (Array.isArray(item.subItems) ? item.subItems : [item])),
+    ...secondaryNavItems
+  ];
 
-  const isSecondaryActive = secondaryNavItems.some(
-    (item) => location.pathname === item.to || (item.to !== '/' && location.pathname.startsWith(item.to))
-  );
+  const isRouteActive = (targetPath) =>
+    location.pathname === targetPath ||
+    (targetPath !== '/' && location.pathname.startsWith(`${targetPath}/`));
+
+  const isSecondaryActive = secondaryNavItems.some((item) => isRouteActive(item.to));
+
+  const isCommunityActive = isRouteActive('/community') || isRouteActive('/community-exchange');
 
   return (
     <>
@@ -297,8 +344,111 @@ export default function Header() {
             <nav id="main-navigation" className="hidden xl:flex flex-1 flex-wrap items-center justify-center gap-x-1 gap-y-1 xl:gap-x-1.5 2xl:gap-x-2 min-w-0 mx-2 lg:mx-3" aria-label="Main Navigation">
               {/* Primary Pillars */}
               {primaryNavItems.map((item) => {
-                const isActive = location.pathname === item.to ||
-                  (item.to !== '/' && location.pathname.startsWith(item.to));
+                if (item.subItems) {
+                  return (
+                    <div
+                      key={item.to}
+                      ref={communityDropdownRef}
+                      className="relative shrink-0"
+                      data-no-autofit="true"
+                      onMouseEnter={() => {
+                        if (!communityOpen) lastCommunityHoverOpenRef.current = Date.now();
+                        setCommunityOpen(true);
+                      }}
+                      onMouseLeave={() => setCommunityOpen(false)}
+                    >
+                      <div
+                        className={`nav-bar-btn shrink-0 rounded-full transition-all inline-flex items-center whitespace-nowrap ${
+                          isCommunityActive || communityOpen
+                            ? 'nav-bar-btn-active shadow-md shadow-purple-500/20'
+                            : ''
+                        }`}
+                      >
+                        <Link
+                          to="/community"
+                          onClick={() => setCommunityOpen(false)}
+                          className="pl-2.5 2xl:pl-3 pr-1 py-1.5 2xl:py-2 text-xs 2xl:text-sm font-bold whitespace-nowrap inline-block"
+                        >
+                          {item.label}
+                        </Link>
+                        <button
+                          type="button"
+                          data-no-autofit="true"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (communityOpen && Date.now() - lastCommunityHoverOpenRef.current < 350) {
+                              return;
+                            }
+                            setCommunityOpen((prev) => !prev);
+                          }}
+                          aria-expanded={communityOpen}
+                          aria-haspopup="true"
+                          aria-label="Toggle Community options"
+                          className="pr-2 pl-0.5 py-1.5 2xl:py-2 inline-flex items-center cursor-pointer"
+                        >
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${communityOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      </div>
+
+                      {communityOpen && (
+                        <div
+                          data-no-autofit="true"
+                          className="absolute left-0 mt-2 w-72 sm:w-80 min-w-[18rem] rounded-2xl bg-white/95 backdrop-blur-xl border border-purple-200 shadow-2xl p-2.5 z-50 animate-in fade-in duration-100 origin-top-left"
+                        >
+                          <div className="space-y-1">
+                            {item.subItems.map((sub) => {
+                              const SubIcon = sub.icon;
+                              const subActive =
+                                location.pathname === sub.to ||
+                                (sub.to !== '/' && location.pathname.startsWith(`${sub.to}/`));
+                              return (
+                                <Link
+                                  key={sub.to}
+                                  to={sub.to}
+                                  data-no-autofit="true"
+                                  onClick={() => setCommunityOpen(false)}
+                                  className={`w-full flex items-start gap-2.5 p-2.5 rounded-xl transition-colors duration-150 group cursor-pointer ${
+                                    subActive
+                                      ? 'bg-[#5A1E65] text-white font-bold shadow-xs'
+                                      : 'text-slate-800 hover:bg-purple-50 hover:text-[#5A1E65]'
+                                  }`}
+                                >
+                                  <div
+                                    className={`p-1.5 rounded-lg shrink-0 mt-0.5 ${
+                                      subActive
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-purple-100/70 text-[#5A1E65] group-hover:bg-[#5A1E65] group-hover:text-white transition-colors'
+                                    }`}
+                                  >
+                                    <SubIcon className="w-3.5 h-3.5" />
+                                  </div>
+                                  <div className="flex flex-col min-w-0 pr-1">
+                                    <span
+                                      className={`text-xs font-bold leading-snug break-words ${
+                                        subActive ? 'text-white' : 'text-slate-900 group-hover:text-[#5A1E65]'
+                                      }`}
+                                    >
+                                      {sub.label}
+                                    </span>
+                                    <span
+                                      className={`text-[11px] leading-snug mt-0.5 line-clamp-2 break-words ${
+                                        subActive ? 'text-white/80' : 'text-slate-500'
+                                      }`}
+                                    >
+                                      {sub.desc}
+                                    </span>
+                                  </div>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                const isActive = isRouteActive(item.to);
                 return (
                   <Link
                     key={item.to}
@@ -318,8 +468,16 @@ export default function Header() {
                 <button
                   type="button"
                   data-no-autofit="true"
-                  onClick={() => setMoreOpen(!moreOpen)}
-                  onMouseEnter={() => setMoreOpen(true)}
+                  onClick={() => {
+                    if (moreOpen && Date.now() - lastMoreHoverOpenRef.current < 350) {
+                      return;
+                    }
+                    setMoreOpen(!moreOpen);
+                  }}
+                  onMouseEnter={() => {
+                    if (!moreOpen) lastMoreHoverOpenRef.current = Date.now();
+                    setMoreOpen(true);
+                  }}
                   aria-expanded={moreOpen}
                   aria-haspopup="true"
                   className={`nav-bar-btn shrink-0 px-2 2xl:px-2.5 py-1.5 text-xs 2xl:text-sm font-bold rounded-full transition-colors duration-150 whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${isSecondaryActive || moreOpen
@@ -340,8 +498,7 @@ export default function Header() {
                     <div className="space-y-1">
                       {secondaryNavItems.map((item) => {
                         const ItemIcon = item.icon;
-                        const isActive = location.pathname === item.to ||
-                          (item.to !== '/' && location.pathname.startsWith(item.to));
+                        const isActive = isRouteActive(item.to);
                         return (
                           <Link
                             key={item.to}
@@ -589,8 +746,7 @@ export default function Header() {
 
               {allNavItems.map((item) => {
                 const ItemIcon = item.icon;
-                const isActive = location.pathname === item.to ||
-                  (item.to !== '/' && location.pathname.startsWith(item.to));
+                const isActive = isRouteActive(item.to);
                 return (
                   <Link
                     key={item.to}

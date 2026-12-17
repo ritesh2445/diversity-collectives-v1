@@ -514,7 +514,49 @@ export const SCHEMA_STATEMENTS = [
     sent_at TEXT DEFAULT (datetime('now'))
   )`,
 
-  `CREATE INDEX IF NOT EXISTS idx_group_broadcasts_slug_date ON community_group_broadcasts (group_slug, sent_at DESC)`
+  `CREATE INDEX IF NOT EXISTS idx_group_broadcasts_slug_date ON community_group_broadcasts (group_slug, sent_at DESC)`,
+
+  // 19. Community Exchange (Independent Notice & Mutual Support Board)
+  `CREATE TABLE IF NOT EXISTS community_exchange_posts (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    category TEXT NOT NULL,
+    post_type TEXT NOT NULL CHECK(post_type IN ('need_help', 'can_help', 'notice')),
+    location TEXT,
+    image_url TEXT,
+    preferred_contact_method TEXT NOT NULL DEFAULT 'email_relay',
+    contact_notes TEXT,
+    author_name TEXT NOT NULL,
+    contact_email TEXT NOT NULL,
+    contact_phone TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected', 'archived')),
+    admin_notes TEXT,
+    response_count INTEGER DEFAULT 0,
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+  )`,
+
+  `CREATE INDEX IF NOT EXISTS idx_exchange_posts_status_created ON community_exchange_posts (status, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_exchange_posts_slug ON community_exchange_posts (slug)`,
+  `CREATE INDEX IF NOT EXISTS idx_exchange_posts_category_type ON community_exchange_posts (status, category, post_type)`,
+
+  `CREATE TABLE IF NOT EXISTS community_exchange_responses (
+    id TEXT PRIMARY KEY,
+    post_id TEXT NOT NULL,
+    responder_name TEXT NOT NULL,
+    responder_email TEXT NOT NULL,
+    responder_phone TEXT,
+    message TEXT NOT NULL,
+    email_sent INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY(post_id) REFERENCES community_exchange_posts(id) ON DELETE CASCADE
+  )`,
+
+  `CREATE INDEX IF NOT EXISTS idx_exchange_responses_post ON community_exchange_responses (post_id, created_at DESC)`
 ];
 
 export const INITIAL_SEEDS = [

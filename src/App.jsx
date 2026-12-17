@@ -60,6 +60,8 @@ const Sponsorships = lazyWithRetry(() => import('./pages/Sponsorships'));
 const Programs = lazyWithRetry(() => import('./pages/Programs'));
 const ProgramDetail = lazyWithRetry(() => import('./pages/ProgramDetail'));
 const Community = lazyWithRetry(() => import('./pages/Community'));
+const CommunityExchange = lazyWithRetry(() => import('./pages/CommunityExchange'));
+const CommunityExchangeDetail = lazyWithRetry(() => import('./pages/CommunityExchangeDetail'));
 const Events = lazyWithRetry(() => import('./pages/Events'));
 const EventDetail = lazyWithRetry(() => import('./pages/EventDetail'));
 const SpecialEngagementDetail = lazyWithRetry(() => import('./pages/SpecialEngagementDetail'));
@@ -290,6 +292,8 @@ function AppLayout() {
               <Route path="/programs" element={<Programs />} />
               <Route path="/programs/:slug" element={<ProgramDetail />} />
               <Route path="/community" element={<Community />} />
+              <Route path="/community-exchange" element={<CommunityExchange />} />
+              <Route path="/community-exchange/:id" element={<CommunityExchangeDetail />} />
               <Route path="/resources" element={<Resources />} />
               <Route path="/resources/submit" element={<ResourceSubmit />} />
               <Route path="/appointments" element={<AppointmentBooking />} />

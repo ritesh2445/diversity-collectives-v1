@@ -56,7 +56,8 @@ import {
   Pause,
   Lightbulb,
   History,
-  RotateCcw
+  RotateCcw,
+  HandHeart
 } from 'lucide-react';
 import { businessDirectorySeed } from '../data/dcvcData';
 import { usePageMeta } from '../utils/seo';
@@ -66,6 +67,7 @@ const CmsStudio = lazy(() => import('../admin/components/CmsStudio.jsx'));
 const SiteFeaturesStudio = lazy(() => import('../admin/components/SiteFeaturesStudio.jsx'));
 const SiteThemeStudio = lazy(() => import('../admin/components/SiteThemeStudio.jsx'));
 const CardOrderManager = lazy(() => import('../admin/components/CardOrderManager.jsx'));
+const CommunityExchangeManager = lazy(() => import('../admin/components/CommunityExchangeManager.jsx'));
 import AdminQuickSearch from '../admin/components/AdminQuickSearch.jsx';
 const SiteStatusManager = lazy(() => import('../admin/components/SiteStatusManager.jsx'));
 const DonationSettingsStudio = lazy(() => import('../admin/components/DonationSettingsStudio.jsx'));
@@ -543,10 +545,11 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
   const [pwdStatus, setPwdStatus] = useState(null);
   const [logoutAllLoading, setLogoutAllLoading] = useState(false);
 
-  // Active Tab: 'hero' | 'appearance' | 'cms' | 'inbox' | 'gallery' | 'logs' | 'security'
+  // Active Tab: 'hero' | 'appearance' | 'cms' | 'exchange' | 'inbox' | 'gallery' | 'logs' | 'security'
   const [activeTab, setActiveTab] = useState('hero');
   const [appearanceSubTab, setAppearanceSubTab] = useState('theme'); // 'theme' | 'cards'
   const [inboxSubTab, setInboxSubTab] = useState('directory'); // 'directory' | 'inquiries' | 'newsletter'
+  const [exchangePendingCount, setExchangePendingCount] = useState(0);
 
   // Activity Logs & 5-Step Undo State
   const [auditLogs, setAuditLogs] = useState([]);
@@ -1001,6 +1004,18 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     if (activeTab === 'gallery' && canAccessAdminTab(user, 'gallery')) fetchAdminGallery();
     if (activeTab === 'security' && user.role === 'admin') fetchTeamUsers();
     if (activeTab === 'logs') fetchAuditLogs();
+    if (canAccessAdminTab(user, 'exchange')) {
+      const exchangeApiBase = typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol) ? '/api' : API_BASE_URL;
+      fetch(`${exchangeApiBase}/admin/community-exchange?status=pending`, {
+        credentials: 'include',
+        headers: buildAuthHeaders()
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.counts) setExchangePendingCount(Number(data.counts.pending || 0));
+        })
+        .catch(() => {});
+    }
   }, [user, activeTab, inboxSubTab, inquiryType]);
 
   // Keep undo availability count in sync after live state changes
@@ -4260,6 +4275,26 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
             {canAccessInboxSubTab(user, 'directory') && pendingBusinesses.length > 0 && (
               <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-900 font-bold">
                 {pendingBusinesses.length}
+              </span>
+            )}
+          </button>
+          )}
+
+          {canAccessAdminTab(user, 'exchange') && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('exchange')}
+            className={`py-3 px-4 text-xs font-extrabold border-b-2 flex items-center gap-2 whitespace-nowrap cursor-pointer transition-all ${
+              activeTab === 'exchange'
+                ? 'border-[#5A1E65] text-[#5A1E65] bg-purple-50/50'
+                : 'border-transparent text-slate-600 hover:text-slate-950'
+            }`}
+          >
+            <HandHeart className="w-4 h-4" />
+            <span>Community Exchange</span>
+            {exchangePendingCount > 0 && (
+              <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-900 font-bold">
+                {exchangePendingCount}
               </span>
             )}
           </button>
@@ -8310,6 +8345,17 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
         )}
 
           </div>
+        )}
+
+        {/* ================================================================= */}
+        {/* TAB 4B: COMMUNITY EXCHANGE MODERATION & MANAGEMENT                */}
+        {/* ================================================================= */}
+        {activeTab === 'exchange' && canAccessAdminTab(user, 'exchange') && (
+          <CommunityExchangeManager
+            buildAuthHeaders={buildAuthHeaders}
+            user={user}
+            onPendingCountChange={setExchangePendingCount}
+          />
         )}
 
         {/* ================================================================= */}

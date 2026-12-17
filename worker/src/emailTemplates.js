@@ -1194,5 +1194,244 @@ export function templateAppointmentCancellationConfirmation({ name = 'Community 
   };
 }
 
+export function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function templateCommunityExchangeSubmissionAck({
+  authorName = 'Community Member',
+  title = '',
+  postTypeLabel = 'Community Post',
+  category = '',
+  reference = '',
+  frontendBaseUrl = 'https://diversitycollective.org'
+}) {
+  const safeName = escapeHtml(authorName);
+  const safeTitle = escapeHtml(title);
+  const safeType = escapeHtml(postTypeLabel);
+  const safeCategory = escapeHtml(category);
+  const safeRef = escapeHtml(reference);
+  const boardUrl = `${String(frontendBaseUrl || 'https://diversitycollective.org').replace(/\/+$/, '')}/community-exchange`;
+
+  const contentHtml = `
+    <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #334155;">
+      Hi <strong>${safeName}</strong>,
+    </p>
+    <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+      Thank you for contributing to the <strong>DCVC Community Exchange</strong>. Your post has been received and queued for review by our team before becoming publicly visible.
+    </p>
+    <div style="background-color: #faf5ff; border: 1px solid #e9d5ff; border-radius: 12px; padding: 16px 18px; margin: 18px 0; font-size: 14px; color: #1e293b;">
+      <p style="margin: 0 0 6px 0;"><strong>Post Title:</strong> ${safeTitle}</p>
+      <p style="margin: 0 0 6px 0;"><strong>Post Type:</strong> ${safeType}</p>
+      <p style="margin: 0 0 6px 0;"><strong>Category:</strong> ${safeCategory}</p>
+      ${safeRef ? `<p style="margin: 0; font-size: 12px; color: #64748b;"><strong>Reference ID:</strong> ${safeRef}</p>` : ''}
+    </div>
+    <p style="font-size: 13px; line-height: 1.6; color: #475569;">
+      Your private email and phone number are never displayed on the public board. Once approved, neighbors can respond through our private relay form and their messages will be forwarded right to your inbox.
+    </p>
+  `;
+
+  return {
+    subject: `Community Exchange Submission Received: ${title}`,
+    html: baseEmailWrapper({
+      title: 'Community Exchange Post Received',
+      headerSubtitle: 'Pending Moderator Approval',
+      contentHtml,
+      actionButton: { text: 'Visit Community Exchange', url: boardUrl }
+    }),
+    text: `Hi ${authorName},\n\nThank you for submitting "${title}" (${postTypeLabel} · ${category}) to the DCVC Community Exchange.\n\nYour post is pending review by Diversity Collective staff before becoming publicly visible. Your email and phone number are never shown publicly.\n\nReference ID: ${reference}\nBoard: ${boardUrl}\n\nWarmly,\nDiversity Collective Ventura County`
+  };
+}
+
+export function templateCommunityExchangeStaffAlert({
+  authorName = 'Community Member',
+  contactEmail = '',
+  contactPhone = '',
+  preferredContactLabel = 'Private Email Relay',
+  title = '',
+  postTypeLabel = 'Community Post',
+  category = '',
+  location = '',
+  description = '',
+  reference = '',
+  frontendBaseUrl = 'https://diversitycollective.org'
+}) {
+  const safeName = escapeHtml(authorName);
+  const safeEmail = escapeHtml(contactEmail);
+  const safePhone = escapeHtml(contactPhone);
+  const safeMethod = escapeHtml(preferredContactLabel);
+  const safeTitle = escapeHtml(title);
+  const safeType = escapeHtml(postTypeLabel);
+  const safeCategory = escapeHtml(category);
+  const safeLoc = escapeHtml(location);
+  const safeDesc = escapeHtml(description);
+  const safeRef = escapeHtml(reference);
+  const adminUrl = `${String(frontendBaseUrl || 'https://diversitycollective.org').replace(/\/+$/, '')}/admin`;
+
+  const contentHtml = `
+    <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #334155;">
+      A new Community Exchange submission is waiting for moderator review and approval.
+    </p>
+    <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin: 16px 0; font-size: 14px; color: #1e293b;">
+      <p style="margin: 0 0 6px 0;"><strong>Post Type:</strong> ${safeType}</p>
+      <p style="margin: 0 0 6px 0;"><strong>Category:</strong> ${safeCategory}</p>
+      <p style="margin: 0 0 6px 0;"><strong>Title:</strong> ${safeTitle}</p>
+      ${safeLoc ? `<p style="margin: 0 0 6px 0;"><strong>Location:</strong> ${safeLoc}</p>` : ''}
+      <p style="margin: 0 0 6px 0;"><strong>Author Display Name:</strong> ${safeName}</p>
+      <p style="margin: 0 0 6px 0;"><strong>Private Email:</strong> ${safeEmail}</p>
+      ${safePhone ? `<p style="margin: 0 0 6px 0;"><strong>Private Phone:</strong> ${safePhone}</p>` : ''}
+      <p style="margin: 0 0 6px 0;"><strong>Preferred Contact:</strong> ${safeMethod}</p>
+      ${safeRef ? `<p style="margin: 0; font-size: 12px; color: #64748b;"><strong>Post ID:</strong> ${safeRef}</p>` : ''}
+    </div>
+    <div style="background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; font-size: 14px; line-height: 1.6; color: #1e293b; white-space: pre-wrap;">${safeDesc}</div>
+  `;
+
+  return {
+    subject: `[Community Exchange Review] ${postTypeLabel}: ${title}`,
+    html: baseEmailWrapper({
+      title: 'New Community Exchange Post',
+      headerSubtitle: 'Requires Admin Approval Before Publishing',
+      contentHtml,
+      actionButton: { text: 'Review in Admin Panel', url: adminUrl }
+    }),
+    text: `New Community Exchange submission awaiting approval:\n\nType: ${postTypeLabel}\nCategory: ${category}\nTitle: ${title}\nLocation: ${location || 'Not specified'}\nAuthor: ${authorName} (${contactEmail}${contactPhone ? `, ${contactPhone}` : ''})\nPreferred Contact: ${preferredContactLabel}\n\n${description}\n\nReview in Admin Panel: ${adminUrl}`
+  };
+}
+
+export function templateCommunityExchangeModerationNotice({
+  authorName = 'Community Member',
+  title = '',
+  status = 'approved',
+  adminNotes = '',
+  postUrl = 'https://diversitycollective.org/community-exchange'
+}) {
+  const safeName = escapeHtml(authorName);
+  const safeTitle = escapeHtml(title);
+  const safeNotes = escapeHtml(adminNotes);
+  const isApproved = status === 'approved';
+  const isRejected = status === 'rejected';
+  const heading = isApproved
+    ? 'Your Community Exchange Post is Live'
+    : isRejected
+      ? 'Update on Your Community Exchange Submission'
+      : 'Your Community Exchange Post Status Updated';
+
+  const contentHtml = `
+    <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #334155;">
+      Hi <strong>${safeName}</strong>,
+    </p>
+    <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+      ${isApproved
+        ? `Great news! Your Community Exchange post <strong>"${safeTitle}"</strong> has been reviewed and approved. It is now visible to the Ventura County community.`
+        : isRejected
+          ? `Thank you for submitting <strong>"${safeTitle}"</strong>. After review, this submission was not approved for publication on the Community Exchange board.`
+          : `Your Community Exchange post <strong>"${safeTitle}"</strong> has been updated to status: <strong>${escapeHtml(status)}</strong>.`
+      }
+    </p>
+    ${safeNotes ? `
+      <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px 16px; margin: 16px 0; font-size: 13px; color: #334155;">
+        <strong>Moderator Note:</strong><br />${safeNotes}
+      </div>
+    ` : ''}
+  `;
+
+  return {
+    subject: `${heading}: ${title}`,
+    html: baseEmailWrapper({
+      title: heading,
+      headerSubtitle: 'DCVC Community Exchange Moderation',
+      contentHtml,
+      actionButton: isApproved ? { text: 'View Your Post', url: postUrl } : null
+    }),
+    text: `Hi ${authorName},\n\n${isApproved ? `Your post "${title}" has been approved and is now live at: ${postUrl}` : `Your post "${title}" status was updated to ${status}.`}${adminNotes ? `\n\nModerator Note: ${adminNotes}` : ''}\n\nWarmly,\nDiversity Collective Ventura County`
+  };
+}
+
+export function templateCommunityExchangeResponseToAuthor({
+  authorName = 'Community Member',
+  postTitle = '',
+  responderName = 'A Neighbor',
+  responderEmail = '',
+  responderPhone = '',
+  message = '',
+  postUrl = 'https://diversitycollective.org/community-exchange'
+}) {
+  const safeAuthor = escapeHtml(authorName);
+  const safeTitle = escapeHtml(postTitle);
+  const safeResponder = escapeHtml(responderName);
+  const safeResponderEmail = escapeHtml(responderEmail);
+  const safeResponderPhone = escapeHtml(responderPhone);
+  const safeMessage = escapeHtml(message);
+
+  const contentHtml = `
+    <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #334155;">
+      Hi <strong>${safeAuthor}</strong>,
+    </p>
+    <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+      Someone responded to your Community Exchange post: <strong>"${safeTitle}"</strong>.
+    </p>
+    <div style="background-color: #faf5ff; border: 1px solid #e9d5ff; border-radius: 12px; padding: 16px 18px; margin: 16px 0; font-size: 14px; color: #1e293b;">
+      <p style="margin: 0 0 6px 0;"><strong>From:</strong> ${safeResponder}</p>
+      <p style="margin: 0 0 6px 0;"><strong>Reply Email:</strong> <a href="mailto:${safeResponderEmail}" style="color: #5A1E65; font-weight: 700;">${safeResponderEmail}</a></p>
+      ${safeResponderPhone ? `<p style="margin: 0;"><strong>Phone (shared privately with you):</strong> ${safeResponderPhone}</p>` : ''}
+    </div>
+    <div style="background-color: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; font-size: 14px; line-height: 1.65; color: #0f172a; white-space: pre-wrap;">${safeMessage}</div>
+    <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px 16px; margin: 18px 0; font-size: 12px; color: #166534;">
+      <strong>Community Safety Reminder:</strong> Simply reply directly to this email to reach ${safeResponder}. Your email address remains completely hidden on the public board. When meeting in person, consider choosing a well-lit public location or our Ventura Community Resource Center.
+    </div>
+  `;
+
+  return {
+    subject: `New Community Exchange Response to: ${postTitle}`,
+    html: baseEmailWrapper({
+      title: 'New Response to Your Post',
+      headerSubtitle: 'DCVC Community Exchange Private Relay',
+      contentHtml,
+      actionButton: { text: 'View Post on Board', url: postUrl }
+    }),
+    text: `Hi ${authorName},\n\n${responderName} responded to your Community Exchange post "${postTitle}".\n\nFrom: ${responderName}\nEmail: ${responderEmail}${responderPhone ? `\nPhone: ${responderPhone}` : ''}\n\nMessage:\n${message}\n\nYou can reply directly to this email to connect with ${responderName}. Your contact info was never displayed publicly.\n\nView Post: ${postUrl}`
+  };
+}
+
+export function templateCommunityExchangeResponseAck({
+  responderName = 'Friend',
+  postTitle = '',
+  authorName = 'the post author',
+  postUrl = 'https://diversitycollective.org/community-exchange'
+}) {
+  const safeResponder = escapeHtml(responderName);
+  const safeTitle = escapeHtml(postTitle);
+  const safeAuthor = escapeHtml(authorName);
+
+  const contentHtml = `
+    <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #334155;">
+      Hi <strong>${safeResponder}</strong>,
+    </p>
+    <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+      Thank you for reaching out! Your message regarding <strong>"${safeTitle}"</strong> has been privately relayed via email to <strong>${safeAuthor}</strong>.
+    </p>
+    <p style="font-size: 13px; line-height: 1.6; color: #475569;">
+      To protect everyone's privacy, personal contact info is never posted publicly. ${safeAuthor} has received your message and can reply directly to your email if they'd like to connect.
+    </p>
+  `;
+
+  return {
+    subject: `Response Delivered: ${postTitle} · Community Exchange`,
+    html: baseEmailWrapper({
+      title: 'Response Safely Delivered',
+      headerSubtitle: 'DCVC Community Exchange',
+      contentHtml,
+      actionButton: { text: 'Back to Community Exchange', url: postUrl }
+    }),
+    text: `Hi ${responderName},\n\nYour response to "${postTitle}" has been privately forwarded to ${authorName}. They can reply directly to your email.\n\nPost: ${postUrl}\n\nWarmly,\nDiversity Collective Ventura County`
+  };
+}
+
+
 
 

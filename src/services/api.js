@@ -682,3 +682,93 @@ export async function submitEventRsvp(data) {
 // Alias for test and workflow compatibility
 export { submitBusiness as submitBusinessListing };
 
+function getExchangeApiBase() {
+  if (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)) {
+    return '/api';
+  }
+  return API_BASE_URL;
+}
+
+/**
+ * Fetch approved public Community Exchange posts with optional filters
+ */
+export async function fetchCommunityExchangePosts({ category = '', postType = '', q = '', page = 1, limit = 18 } = {}) {
+  const params = new URLSearchParams();
+  if (category && category !== 'All') params.set('category', category);
+  if (postType && postType !== 'all') params.set('type', postType);
+  if (q && q.trim()) params.set('q', q.trim());
+  params.set('page', String(page));
+  params.set('limit', String(limit));
+
+  const res = await fetch(`${getExchangeApiBase()}/community-exchange?${params.toString()}`, {
+    method: 'GET',
+    cache: 'no-store'
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json.error || 'Failed to load Community Exchange posts.');
+  }
+  return json;
+}
+
+/**
+ * Fetch single approved Community Exchange post by slug or id
+ */
+export async function fetchCommunityExchangePost(idOrSlug) {
+  if (!idOrSlug) throw new Error('Post identifier is required.');
+  const res = await fetch(`${getExchangeApiBase()}/community-exchange/${encodeURIComponent(idOrSlug)}`, {
+    method: 'GET',
+    cache: 'no-store'
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json.error || 'Community Exchange post not found.');
+  }
+  return json;
+}
+
+/**
+ * Submit a new Community Exchange post (saved pending moderator approval)
+ */
+export async function submitCommunityExchangePost(payload) {
+  const res = await fetch(`${getExchangeApiBase()}/community-exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {})
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      success: false,
+      error: json.error || json.details || 'Could not submit Community Exchange post.'
+    };
+  }
+  return {
+    success: true,
+    ...json
+  };
+}
+
+/**
+ * Send a private response / offer of help on an approved Community Exchange post
+ */
+export async function respondToCommunityExchangePost(idOrSlug, payload) {
+  const res = await fetch(`${getExchangeApiBase()}/community-exchange/${encodeURIComponent(idOrSlug)}/respond`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {})
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      success: false,
+      error: json.error || json.details || 'Could not send your response right now.'
+    };
+  }
+  return {
+    success: true,
+    ...json
+  };
+}
+
+
