@@ -293,15 +293,15 @@ export default function Community() {
         </div>
 
         {/* Filter Pills with Stable Interaction */}
-        <div className="flex flex-wrap items-center gap-2.5 pt-8">
+        <div className="flex flex-wrap items-center gap-2 pt-8">
           {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setSelectedFilter(cat)}
-              className={`px-4 py-2 text-xs font-bold rounded-full transition-all cursor-pointer border-2 ${
+              className={`px-4 py-2 text-xs font-extrabold rounded-full transition-all cursor-pointer border-2 ${
                 selectedFilter === cat
-                  ? 'bg-slate-950 text-white border-purple-500 shadow-md'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300 hover:bg-purple-50/30'
+                  ? 'bg-gradient-to-r from-[#5A1E65] via-purple-700 to-indigo-700 text-white border-purple-500 shadow-md shadow-purple-500/20 scale-[1.02]'
+                  : 'bg-white/90 text-slate-700 border-purple-100 hover:border-purple-300 hover:bg-purple-50/60 hover:text-[#5A1E65]'
               }`}
             >
               {cat}
@@ -313,17 +313,54 @@ export default function Community() {
       {/* Community Groups Grid in Stable Spotlight Cards */}
       <section className="container-clean py-16">
         <MobileCarousel cols={2} autoScrollMs={0} className="items-stretch" cardClassName="h-full flex flex-col">
-          {filteredGroups.map((group) => {
+          {filteredGroups.map((group, idx) => {
             const enriched = getCommunityGroupData(group.name);
             const annCount = enriched?.announcements?.length || 0;
             const blogCount = enriched?.blogPosts?.length || 0;
             const groupImg = group.image || (Array.isArray(group.images) && group.images[0]) || '/images/community-gathering.jpg';
+            const cardThemes = [
+              {
+                topBar: 'from-[#5A1E65] via-purple-600 to-fuchsia-500',
+                surface: 'bg-gradient-to-br from-purple-50/85 via-white to-fuchsia-50/75',
+                border: 'border-purple-200/90 hover:border-purple-400',
+                eyebrow: 'text-[#5A1E65]',
+                scheduleBox: 'bg-white/90 border-purple-200/80',
+                icon: 'text-[#5A1E65]'
+              },
+              {
+                topBar: 'from-indigo-600 via-blue-600 to-sky-500',
+                surface: 'bg-gradient-to-br from-indigo-50/85 via-white to-sky-50/75',
+                border: 'border-indigo-200/90 hover:border-indigo-400',
+                eyebrow: 'text-indigo-800',
+                scheduleBox: 'bg-white/90 border-indigo-200/80',
+                icon: 'text-indigo-700'
+              },
+              {
+                topBar: 'from-teal-600 via-emerald-500 to-cyan-500',
+                surface: 'bg-gradient-to-br from-teal-50/85 via-white to-emerald-50/75',
+                border: 'border-teal-200/90 hover:border-teal-400',
+                eyebrow: 'text-teal-800',
+                scheduleBox: 'bg-white/90 border-teal-200/80',
+                icon: 'text-teal-700'
+              },
+              {
+                topBar: 'from-rose-600 via-pink-500 to-amber-500',
+                surface: 'bg-gradient-to-br from-rose-50/85 via-white to-amber-50/75',
+                border: 'border-rose-200/90 hover:border-rose-400',
+                eyebrow: 'text-rose-800',
+                scheduleBox: 'bg-white/90 border-rose-200/80',
+                icon: 'text-rose-700'
+              }
+            ];
+            const theme = cardThemes[idx % cardThemes.length];
 
             return (
               <div
                 key={group.id || group.slug || group.name}
-                className="bg-white rounded-3xl border border-slate-200/90 hover:border-purple-300 shadow-xs hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 flex flex-col h-full min-h-[600px] sm:min-h-[640px] w-full overflow-hidden group"
+                className={`relative ${theme.surface} rounded-3xl border-2 ${theme.border} shadow-md hover:shadow-2xl hover:shadow-purple-900/10 hover:-translate-y-1 transition-all duration-300 flex flex-col h-full min-h-[600px] sm:min-h-[640px] w-full overflow-hidden group`}
               >
+                {/* Top Brand Color Accent Strip */}
+                <div className={`h-1.5 w-full bg-gradient-to-r ${theme.topBar} shrink-0`} aria-hidden="true" />
                 {/* Featured Picture: adapts cleanly inside 16:10 frame without unintended cropping */}
                 <div className="relative w-full aspect-[16/10] overflow-hidden bg-slate-900 shrink-0 flex items-center justify-center">
                   <img
@@ -361,7 +398,7 @@ export default function Community() {
                 <div className="p-6 sm:p-7 flex flex-col flex-1 gap-4">
                   {/* Title & Tagline (Uniform Min Height) */}
                   <div className="min-h-[5.5rem]">
-                    <span className="text-[11px] font-black uppercase tracking-wider block mb-1 text-[#5A1E65]">
+                    <span className={`text-[11px] font-black uppercase tracking-wider block mb-1 ${theme.eyebrow}`}>
                       {group.isDcvcProgram && group.isCommunityGroup
                         ? 'DCVC PROGRAM & PEER CIRCLE'
                         : group.isDcvcProgram
@@ -390,15 +427,15 @@ export default function Community() {
                   </p>
 
                   {/* Schedule & Location Box (Uniform height) */}
-                  <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-100/90 space-y-2 text-xs sm:text-sm shadow-2xs min-h-[5.5rem] flex flex-col justify-center">
+                  <div className={`p-4 rounded-2xl border space-y-2 text-xs sm:text-sm shadow-2xs min-h-[5.5rem] flex flex-col justify-center ${theme.scheduleBox}`}>
                     <div className="flex items-start gap-2.5">
-                      <Clock className="w-4 h-4 text-[#5A1E65] shrink-0 mt-0.5" />
+                      <Clock className={`w-4 h-4 shrink-0 mt-0.5 ${theme.icon}`} />
                       <span className="text-slate-700 font-medium line-clamp-2">
                         <strong className="text-slate-900">Meets:</strong> {group.frequency}
                       </span>
                     </div>
                     <div className="flex items-start gap-2.5">
-                      <MapPin className="w-4 h-4 text-[#5A1E65] shrink-0 mt-0.5" />
+                      <MapPin className={`w-4 h-4 shrink-0 mt-0.5 ${theme.icon}`} />
                       <span className="text-slate-700 font-medium line-clamp-1">
                         <strong className="text-slate-900">Location:</strong> {group.location}
                       </span>
