@@ -354,10 +354,16 @@ export default function Community() {
             ];
             const theme = cardThemes[idx % cardThemes.length];
 
+            const fullDesc = String(group.description || '').trim();
+            const isLongDesc = fullDesc.length > 135;
+            const previewDesc = isLongDesc
+              ? `${fullDesc.slice(0, 130).replace(/\s+\S*$/, '')}…`
+              : fullDesc;
+
             return (
               <div
                 key={group.id || group.slug || group.name}
-                className={`relative ${theme.surface} rounded-3xl border-2 ${theme.border} shadow-md hover:shadow-2xl hover:shadow-purple-900/10 hover:-translate-y-1 transition-all duration-300 flex flex-col flex-1 h-full min-h-[660px] sm:min-h-[690px] lg:min-h-[710px] w-full overflow-hidden group`}
+                className={`relative ${theme.surface} rounded-3xl border-2 ${theme.border} shadow-md hover:shadow-2xl hover:shadow-purple-900/10 hover:-translate-y-1 transition-all duration-300 flex flex-col h-[650px] sm:h-[670px] lg:h-[690px] w-full overflow-hidden group`}
               >
                 {/* Top Brand Color Accent Strip */}
                 <div className={`h-1.5 w-full bg-gradient-to-r ${theme.topBar} shrink-0`} aria-hidden="true" />
@@ -395,17 +401,17 @@ export default function Community() {
                 </div>
 
                 {/* Content Body */}
-                <div className="p-5 sm:p-6 flex flex-col flex-1 gap-3.5">
-                  {/* Title & Tagline (Never cropped) */}
-                  <div className="min-h-[4.75rem] shrink-0">
-                    <span className={`text-[11px] font-black uppercase tracking-wider block mb-1 ${theme.eyebrow}`}>
+                <div className="p-5 sm:p-6 flex flex-col flex-1 min-h-0 gap-3">
+                  {/* Title & Tagline (Strict uniform height) */}
+                  <div className="h-[5rem] sm:h-[5.25rem] shrink-0 overflow-hidden">
+                    <span className={`text-[11px] font-black uppercase tracking-wider block mb-1 truncate ${theme.eyebrow}`}>
                       {group.isDcvcProgram && group.isCommunityGroup
                         ? 'DCVC PROGRAM & PEER CIRCLE'
                         : group.isDcvcProgram
                           ? 'DCVC PROGRAM'
                           : 'AFFIRMING COMMUNITY GROUP'}
                     </span>
-                    <h2 className="font-display text-xl sm:text-2xl font-black text-slate-900 group-hover:text-[#5A1E65] transition-colors tracking-tight leading-snug break-words">
+                    <h2 className="font-display text-xl sm:text-2xl font-black text-slate-900 group-hover:text-[#5A1E65] transition-colors tracking-tight leading-tight line-clamp-2">
                       {group.programLink ? (
                         <Link to={group.programLink} className="hover:text-[#5A1E65] transition-colors">
                           {group.name}
@@ -415,28 +421,42 @@ export default function Community() {
                       )}
                     </h2>
                     {group.tagline && (
-                      <p className="text-xs font-semibold text-purple-800/80 mt-0.5 leading-snug">
+                      <p className="text-xs font-semibold text-purple-800/80 mt-0.5 line-clamp-1">
                         {group.tagline}
                       </p>
                     )}
                   </div>
 
-                  {/* Description (Full text visible — never cropped) */}
-                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed flex-1">
-                    {group.description}
-                  </p>
+                  {/* Description with inline "More" button when long (keeps every card identical height) */}
+                  <div className="h-[4.5rem] sm:h-[4.75rem] shrink-0 overflow-hidden">
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                      {previewDesc}
+                      {isLongDesc && (
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDetails(group, 'details')}
+                            className="inline font-extrabold text-[#5A1E65] hover:text-purple-900 underline underline-offset-2 cursor-pointer"
+                          >
+                            More
+                          </button>
+                        </>
+                      )}
+                    </p>
+                  </div>
 
-                  {/* Schedule & Location Box (Never cropped) */}
-                  <div className={`px-3.5 py-3 rounded-2xl border space-y-1.5 text-xs sm:text-sm shadow-2xs shrink-0 flex flex-col justify-center ${theme.scheduleBox}`}>
+                  {/* Schedule & Location Box (Strict uniform height) */}
+                  <div className={`px-3.5 py-3 rounded-2xl border space-y-1.5 text-xs sm:text-sm shadow-2xs h-[5.25rem] shrink-0 overflow-hidden flex flex-col justify-center ${theme.scheduleBox}`}>
                     <div className="flex items-start gap-2">
                       <Clock className={`w-4 h-4 shrink-0 mt-0.5 ${theme.icon}`} />
-                      <span className="text-slate-700 font-medium leading-snug">
+                      <span className="text-slate-700 font-medium line-clamp-1">
                         <strong className="text-slate-900">Meets:</strong> {group.frequency}
                       </span>
                     </div>
                     <div className="flex items-start gap-2">
                       <MapPin className={`w-4 h-4 shrink-0 mt-0.5 ${theme.icon}`} />
-                      <span className="text-slate-700 font-medium leading-snug">
+                      <span className="text-slate-700 font-medium line-clamp-1">
                         <strong className="text-slate-900">Location:</strong> {group.location}
                       </span>
                     </div>
