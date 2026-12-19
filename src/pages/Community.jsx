@@ -589,57 +589,69 @@ export default function Community() {
           MODAL 1: COMPREHENSIVE GROUP DETAILS, ANNOUNCEMENTS & BLOG
           ==================================================================== */}
       {activeGroupModal && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-[99995] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-purple-100 overflow-hidden animate-in zoom-in-95 duration-200">
-            
-            {/* Modal Header */}
-            <div className="p-6 bg-gradient-to-r from-purple-50 via-slate-50 to-amber-50/40 border-b border-slate-200 flex items-start justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                  <span className="text-[10px] font-black uppercase text-[#5A1E65] bg-white px-2.5 py-0.5 rounded-full border border-purple-200">
-                    {activeGroupModal.category}
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[99995] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border-2 border-purple-300/80 overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Top Pride Rainbow Accent Ribbon */}
+            <div className="h-1.5 w-full pride-rainbow-bar shrink-0" aria-hidden="true" />
+
+            {/* Vibrant Gradient Modal Header */}
+            <div className="p-5 sm:p-6 bg-gradient-to-r from-[#4A1456] via-[#5A1E65] to-indigo-900 text-white flex items-start justify-between gap-4 relative overflow-hidden shrink-0">
+              <div className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-fuchsia-500/20 blur-2xl pointer-events-none" aria-hidden="true" />
+              <div className="relative z-10 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-950 bg-amber-300 px-2.5 py-0.5 rounded-full shadow-xs inline-flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" />
+                    <span>{activeGroupModal.category}</span>
                   </span>
-                  <span className="text-[10px] font-bold text-slate-500 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
-                    {activeGroupModal.ages}
-                  </span>
+                  {activeGroupModal.ages && (
+                    <span className="text-[10px] font-bold text-purple-100 bg-white/15 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/25">
+                      {activeGroupModal.ages}
+                    </span>
+                  )}
                 </div>
-                <h3 className="font-display text-2xl font-black text-slate-950 tracking-tight">
+                <h3 className="font-display text-2xl sm:text-3xl font-black text-white tracking-tight leading-tight">
                   {activeGroupModal.name}
                 </h3>
+                {activeGroupModal.tagline && (
+                  <p className="text-xs sm:text-sm text-purple-200 font-medium mt-1">
+                    {activeGroupModal.tagline}
+                  </p>
+                )}
               </div>
 
               <button
                 type="button"
                 onClick={() => setActiveGroupModal(null)}
-                className="p-2 rounded-full hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
+                className="relative z-10 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 transition-colors cursor-pointer shrink-0"
                 title="Close"
+                aria-label="Close details modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Navigation Tabs (Details / Announcements / Blog) */}
-            <div className="flex items-center px-6 bg-slate-100/70 border-b border-slate-200 gap-2 overflow-x-auto">
+            {/* Vibrant Pill Navigation Tabs (Details / Announcements / Blog) */}
+            <div className="flex items-center px-5 py-2.5 bg-gradient-to-r from-purple-50 via-indigo-50/70 to-fuchsia-50/70 border-b border-purple-200/80 gap-2 overflow-x-auto shrink-0">
               <button
                 type="button"
                 onClick={() => setModalActiveTab('details')}
-                className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                className={`py-2 px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                   modalActiveTab === 'details'
-                    ? 'border-[#5A1E65] text-[#5A1E65] bg-white shadow-2xs rounded-t-xl'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                    ? 'bg-gradient-to-r from-[#5A1E65] to-purple-700 text-white shadow-sm'
+                    : 'bg-white/80 text-slate-700 hover:bg-purple-100 hover:text-[#5A1E65] border border-purple-200/60'
                 }`}
               >
                 <Info className="w-3.5 h-3.5" />
-                <span>Overview & Guidelines</span>
+                <span>Overview &amp; Guidelines</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setModalActiveTab('announcements')}
-                className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                className={`py-2 px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                   modalActiveTab === 'announcements'
-                    ? 'border-[#5A1E65] text-[#5A1E65] bg-white shadow-2xs rounded-t-xl'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                    ? 'bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-sm'
+                    : 'bg-white/80 text-slate-700 hover:bg-amber-100 hover:text-amber-950 border border-purple-200/60'
                 }`}
               >
                 <Bell className="w-3.5 h-3.5" />
@@ -649,54 +661,80 @@ export default function Community() {
               <button
                 type="button"
                 onClick={() => setModalActiveTab('blog')}
-                className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                className={`py-2 px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                   modalActiveTab === 'blog'
-                    ? 'border-[#5A1E65] text-[#5A1E65] bg-white shadow-2xs rounded-t-xl'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                    ? 'bg-gradient-to-r from-teal-600 to-indigo-600 text-white shadow-sm'
+                    : 'bg-white/80 text-slate-700 hover:bg-teal-100 hover:text-teal-950 border border-purple-200/60'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>Stories & Blog ({activeGroupModal.blogPosts?.length || 0})</span>
+                <span>Stories &amp; Blog ({activeGroupModal.blogPosts?.length || 0})</span>
               </button>
             </div>
 
             {/* Modal Content Body */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-grow leading-relaxed">
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-grow leading-relaxed bg-gradient-to-b from-purple-50/40 via-white to-indigo-50/35">
               
               {/* TAB 1: DETAILS */}
               {modalActiveTab === 'details' && (
-                <div className="space-y-5 text-xs text-slate-700">
-                  <div>
-                    <h4 className="font-bold text-slate-900 text-sm mb-1">About This Peer Circle</h4>
-                    <p className="leading-relaxed font-medium">
+                <div className="space-y-4 text-xs sm:text-sm text-slate-700">
+                  {/* About Card */}
+                  <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-purple-50/90 via-white to-fuchsia-50/70 border-2 border-purple-200/80 shadow-2xs space-y-2">
+                    <h4 className="font-display font-black text-[#5A1E65] text-sm sm:text-base flex items-center gap-2">
+                      <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-[#5A1E65] to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <Heart className="w-3.5 h-3.5" />
+                      </span>
+                      <span>About This Program &amp; Peer Circle</span>
+                    </h4>
+                    <p className="leading-relaxed font-medium text-slate-800">
                       {activeGroupModal.overview || activeGroupModal.description}
                     </p>
                   </div>
 
-                  <div className="p-4 bg-purple-50/60 rounded-2xl border border-purple-200 space-y-2">
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-[#5A1E65] flex-shrink-0" />
-                      <span className="font-bold text-slate-900">Meeting Frequency:</span>
-                      <span className="font-semibold text-slate-700">{activeGroupModal.frequency}</span>
+                  {/* Schedule & Location Dual Vibrant Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-white to-sky-50/80 border-2 border-indigo-200/80 shadow-2xs flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <Clock className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-indigo-800 block">
+                          Meeting Frequency
+                        </span>
+                        <span className="font-bold text-slate-900 text-xs sm:text-sm block mt-0.5 leading-snug">
+                          {activeGroupModal.frequency}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-[#5A1E65] flex-shrink-0" />
-                      <span className="font-bold text-slate-900">Meeting Location:</span>
-                      <span className="font-semibold text-slate-700">{activeGroupModal.location}</span>
+
+                    <div className="p-4 rounded-2xl bg-gradient-to-br from-teal-50/90 via-white to-emerald-50/80 border-2 border-teal-200/80 shadow-2xs flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-600 to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <MapPin className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-teal-800 block">
+                          Meeting Location
+                        </span>
+                        <span className="font-bold text-slate-900 text-xs sm:text-sm block mt-0.5 leading-snug">
+                          {activeGroupModal.location}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  {activeGroupModal.guidelines && (
-                    <div className="space-y-2">
-                      <h4 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                        <Shield className="w-4 h-4 text-emerald-600" />
-                        <span>Community Agreements & Safe Space Guidelines</span>
+                  {activeGroupModal.guidelines && activeGroupModal.guidelines.length > 0 && (
+                    <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-50/85 via-white to-teal-50/75 border-2 border-emerald-200/80 shadow-2xs space-y-3">
+                      <h4 className="font-display font-black text-emerald-950 text-sm sm:text-base flex items-center gap-2">
+                        <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                          <Shield className="w-3.5 h-3.5" />
+                        </span>
+                        <span>Community Agreements &amp; Safe Space Guidelines</span>
                       </h4>
-                      <ul className="space-y-1.5 pl-2">
+                      <ul className="space-y-2">
                         {activeGroupModal.guidelines.map((g, idx) => (
-                          <li key={idx} className="flex items-start gap-2 font-medium">
-                            <span className="text-emerald-600 font-bold">✓</span>
-                            <span>{g}</span>
+                          <li key={idx} className="flex items-start gap-2.5 font-medium text-slate-800 bg-white/85 px-3 py-2 rounded-xl border border-emerald-100">
+                            <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 font-black text-xs flex items-center justify-center shrink-0 mt-0.5">✓</span>
+                            <span className="leading-snug">{g}</span>
                           </li>
                         ))}
                       </ul>
@@ -714,28 +752,28 @@ export default function Community() {
                       .map((ann) => (
                         <div 
                           key={ann.id} 
-                          className={`p-5 rounded-2xl border space-y-2 ${
+                          className={`p-5 rounded-2xl border-2 space-y-2 shadow-xs ${
                             ann.isPinned || ann.pinned 
-                              ? 'bg-purple-50/70 border-purple-200 shadow-2xs' 
-                              : 'bg-amber-50/60 border-amber-200'
+                              ? 'bg-gradient-to-br from-purple-50/95 via-white to-fuchsia-50/80 border-purple-200' 
+                              : 'bg-gradient-to-br from-amber-50/90 via-white to-rose-50/75 border-amber-200'
                           }`}
                         >
                           <div className="flex items-center justify-between text-[11px] font-bold">
-                            <span className={ann.isPinned || ann.pinned ? 'text-purple-800 flex items-center gap-1' : 'text-amber-800'}>
+                            <span className={`px-2.5 py-0.5 rounded-full ${ann.isPinned || ann.pinned ? 'bg-purple-100 text-purple-900' : 'bg-amber-100 text-amber-900'}`}>
                               {ann.isPinned || ann.pinned ? '📌 Pinned Update' : '📢 Community Update'}
                             </span>
                             <span className="text-slate-500">{ann.date || ''}</span>
                           </div>
-                          <h4 className="font-display font-black text-slate-950 text-sm">
+                          <h4 className="font-display font-black text-slate-950 text-base">
                             {ann.title}
                           </h4>
-                          <p className="text-xs text-slate-700 leading-relaxed font-medium whitespace-pre-line">
+                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium whitespace-pre-line">
                             {ann.content}
                           </p>
                         </div>
                       ))
                   ) : (
-                    <div className="text-center py-10 text-slate-400 text-xs">
+                    <div className="text-center py-10 px-6 rounded-2xl bg-gradient-to-br from-amber-50/80 via-white to-purple-50/70 border-2 border-dashed border-purple-200 text-slate-600 text-xs sm:text-sm font-medium">
                       No active announcements posted at this time. Check back soon!
                     </div>
                   )}
@@ -744,12 +782,12 @@ export default function Community() {
 
               {/* TAB 3: COMMUNITY BLOG */}
               {modalActiveTab === 'blog' && (
-                <div className="space-y-6">
+                <div className="space-y-5">
                   {activeGroupModal.blogPosts && activeGroupModal.blogPosts.length > 0 ? (
                     activeGroupModal.blogPosts.map((post) => (
-                      <article key={post.id} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+                      <article key={post.id} className="p-5 bg-gradient-to-br from-teal-50/70 via-white to-indigo-50/60 rounded-2xl border-2 border-teal-200/80 shadow-xs space-y-3">
                         {(post.coverImage || post.image) && (
-                          <div className="w-full h-44 rounded-xl overflow-hidden mb-3 bg-slate-100">
+                          <div className="w-full h-44 rounded-xl overflow-hidden mb-3 bg-slate-100 border border-purple-100">
                             <img 
                               src={post.coverImage || post.image} 
                               alt={post.title} 
@@ -758,32 +796,32 @@ export default function Community() {
                             />
                           </div>
                         )}
-                        <div className="flex items-center justify-between text-[11px] text-purple-700 font-bold">
-                          <span>By {post.author || 'DCVC Community'}</span>
-                          <span>{post.date || ''} {post.readTime ? `· ${post.readTime}` : ''}</span>
+                        <div className="flex items-center justify-between text-[11px] text-teal-800 font-bold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-900">By {post.author || 'DCVC Community'}</span>
+                          <span className="text-slate-600">{post.date || ''} {post.readTime ? `· ${post.readTime}` : ''}</span>
                         </div>
-                        <h4 className="font-display font-black text-slate-950 text-base">
+                        <h4 className="font-display font-black text-slate-950 text-base sm:text-lg">
                           {post.title}
                         </h4>
                         {post.excerpt && (
-                          <p className="text-xs font-semibold text-purple-900/80 italic">
+                          <p className="text-xs font-semibold text-purple-900/85 italic">
                             {post.excerpt}
                           </p>
                         )}
                         {post.content?.includes('<') ? (
                           <div 
-                            className="prose prose-sm text-xs text-slate-700 leading-relaxed font-medium space-y-2"
+                            className="prose prose-sm text-xs sm:text-sm text-slate-700 leading-relaxed font-medium space-y-2"
                             dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content) }}
                           />
                         ) : (
-                          <p className="text-xs text-slate-700 leading-relaxed font-medium whitespace-pre-line">
+                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium whitespace-pre-line">
                             {post.content}
                           </p>
                         )}
                       </article>
                     ))
                   ) : (
-                    <div className="text-center py-10 text-slate-400 text-xs">
+                    <div className="text-center py-10 px-6 rounded-2xl bg-gradient-to-br from-teal-50/80 via-white to-indigo-50/70 border-2 border-dashed border-teal-200 text-slate-600 text-xs sm:text-sm font-medium">
                       No community reflections published yet. Members can submit stories to info@diversitycollective.org!
                     </div>
                   )}
@@ -793,20 +831,32 @@ export default function Community() {
             </div>
 
             {/* Modal Footer CTAs */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+            <div className="p-4 bg-gradient-to-r from-purple-50 via-white to-emerald-50/60 border-t border-purple-200/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-100/90 border border-emerald-300 text-emerald-950 text-xs font-extrabold shadow-2xs">
                 Open Drop-in Circle · No registration or RSVP required
               </span>
 
-              {activeGroupModal.contact && activeGroupModal.contact.trim() && activeGroupModal.contact.trim().toLowerCase() !== 'info@diversitycollective.org' && (
-                <a
-                  href={`mailto:${activeGroupModal.contact}?subject=Inquiry%20Regarding%20${encodeURIComponent(activeGroupModal.name)}`}
-                  className="btn-secondary py-2.5 px-4 text-xs font-bold inline-flex items-center gap-1.5 bg-white"
-                >
-                  <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
-                  <span>Email Facilitator</span>
-                </a>
-              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                {activeGroupModal.programLink && (
+                  <Link
+                    to={activeGroupModal.programLink}
+                    onClick={() => setActiveGroupModal(null)}
+                    className="py-2 px-4 rounded-xl bg-gradient-to-r from-[#5A1E65] to-purple-700 hover:from-purple-900 hover:to-fuchsia-800 !text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition-all"
+                  >
+                    <span>View Full Program</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+                {activeGroupModal.contact && activeGroupModal.contact.trim() && activeGroupModal.contact.trim().toLowerCase() !== 'info@diversitycollective.org' && (
+                  <a
+                    href={`mailto:${activeGroupModal.contact}?subject=Inquiry%20Regarding%20${encodeURIComponent(activeGroupModal.name)}`}
+                    className="btn-secondary py-2 px-4 text-xs font-bold inline-flex items-center gap-1.5 bg-white"
+                  >
+                    <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
+                    <span>Email Facilitator</span>
+                  </a>
+                )}
+              </div>
             </div>
 
           </div>
