@@ -876,7 +876,7 @@ export default function Directory() {
                       const thumbSrc = uploadedCover || brandLogo || '/images/community-gathering.jpg';
 
                       return (
-                    <div className={`w-full aspect-[16/9] rounded-2xl overflow-hidden border border-slate-200/80 relative shadow-inner ${
+                    <div className={`w-full h-[160px] sm:h-[175px] shrink-0 rounded-2xl overflow-hidden border border-slate-200/80 relative shadow-inner ${
                       isLogoFallback ? 'bg-gradient-to-br from-purple-50 via-white to-amber-50/70' : 'bg-slate-900'
                     }`}>
                       {!isLogoFallback && (
@@ -939,10 +939,10 @@ export default function Directory() {
                       );
                     })()}
 
-                    <div className="flex flex-col flex-1">
-                      {/* Category, LGBTQ+ Owned Tag & City Bar */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold mb-1.5 min-h-[1.5rem]">
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <div className="flex flex-col flex-1 min-h-0">
+                      {/* Category, LGBTQ+ Owned Tag & City Bar (strict single-line uniform slot) */}
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold mb-1.5 h-6 overflow-hidden shrink-0">
+                        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
                           <span
                             className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-2xs truncate max-w-full"
                             style={{
@@ -954,7 +954,7 @@ export default function Directory() {
                             {biz.category}
                           </span>
                           {Boolean(biz.isLGBTQOwned ?? biz.is_lgbtq_owned) && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-gradient-to-r from-fuchsia-100 via-amber-100 to-teal-100 text-purple-950 border border-purple-300 shadow-2xs shrink-0">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-gradient-to-r from-fuchsia-100 via-amber-100 to-teal-100 text-purple-950 border border-purple-300 shadow-2xs shrink-0 whitespace-nowrap">
                               <span>🌈</span>
                               <span>LGBTQ+ Owned</span>
                             </span>
@@ -963,8 +963,8 @@ export default function Directory() {
                         <span className="text-slate-600 font-bold whitespace-nowrap shrink-0">{biz.city}, CA</span>
                       </div>
 
-                      <div className="min-h-[3.25rem] flex items-center min-w-0">
-                        <h3 className="font-display text-lg sm:text-xl font-black text-slate-950 tracking-tight group-hover:text-[#5A1E65] transition-colors leading-snug break-words">
+                      <div className="h-[3.25rem] flex items-center min-w-0 shrink-0 overflow-hidden">
+                        <h3 className="font-display text-lg sm:text-xl font-black text-slate-950 tracking-tight group-hover:text-[#5A1E65] transition-colors leading-snug line-clamp-2 break-words">
                           <Link to={`/directory/${biz.slug}`}>
                             {biz.name}
                           </Link>
@@ -1034,16 +1034,34 @@ export default function Directory() {
                         )}
                       </div>
 
-                      {/* Description in overlap-safe flexible card container */}
-                      <div className="mt-2.5 p-3.5 rounded-2xl bg-white/90 border border-slate-200/80 shadow-2xs min-h-[4.85rem] flex items-center">
-                        <p className="text-xs text-slate-700 leading-relaxed font-serif italic line-clamp-3 break-words">
-                          &ldquo;{biz.description}&rdquo;
-                        </p>
-                      </div>
+                      {/* Description in strict uniform-height card container with inline More link */}
+                      {(() => {
+                        const rawDesc = String(biz.description || '').trim();
+                        const isLong = rawDesc.length > 98;
+                        const shortDesc = isLong ? `${rawDesc.slice(0, 92).replace(/\s+\S*$/, '')}…` : rawDesc;
+                        return (
+                          <div className="mt-2.5 p-3 rounded-2xl bg-white/90 border border-slate-200/80 shadow-2xs h-[4.85rem] shrink-0 overflow-hidden flex items-center">
+                            <p className="text-xs text-slate-700 leading-relaxed font-serif italic break-words">
+                              &ldquo;{shortDesc}&rdquo;
+                              {isLong && (
+                                <>
+                                  {' '}
+                                  <Link
+                                    to={`/directory/${biz.slug}`}
+                                    className="not-italic font-sans font-extrabold text-[#5A1E65] hover:underline"
+                                  >
+                                    More
+                                  </Link>
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        );
+                      })()}
                     </div>
 
-                    {/* Tags (wrap cleanly without clipping or overlapping) */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1 min-h-[1.75rem]">
+                    {/* Tags (strict single-row uniform height) */}
+                    <div className="flex items-center gap-1.5 pt-1 h-[1.75rem] shrink-0 overflow-hidden">
                       {(Array.isArray(biz.tags) ? biz.tags.slice(0, 3) : []).map((tag) => (
                         <span
                           key={tag}
@@ -1113,7 +1131,7 @@ export default function Directory() {
               );
 
               return (
-                <div key={biz.id} className="h-full flex flex-col">
+                <div key={biz.id} className="h-[600px] sm:h-[620px] lg:h-[635px] flex flex-col">
                   {isApproved ? (
                     <div className="p-[2.5px] rounded-[26px] rainbow-edge-glow-wrapper transition-all duration-300 h-full flex flex-col">
                       {cardContent}
