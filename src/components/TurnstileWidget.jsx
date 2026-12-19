@@ -177,10 +177,10 @@ export default function TurnstileWidget({
   // If verified, display reassuring completion badge
   if (isVerified) {
     return (
-      <div className={`turnstile-verified w-full max-w-full my-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-50/90 border border-emerald-200 text-xs font-bold text-emerald-950 flex items-center justify-between gap-3 shadow-xs transition-all animate-fadeIn ${className}`}>
-        <div className="flex items-center gap-2">
+      <div className={`turnstile-verified w-full max-w-full overflow-hidden my-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-50/90 border border-emerald-200 text-xs font-bold text-emerald-950 flex flex-wrap items-center justify-between gap-2 shadow-xs transition-all animate-fadeIn ${className}`}>
+        <div className="flex items-center gap-2 min-w-0">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Security Verification Complete</span>
+          <span className="break-words">Security Verification Complete</span>
         </div>
         <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-200/60 whitespace-nowrap">
           Protected

@@ -101,7 +101,7 @@ export default function AutoBroadcastPopup() {
       <div
         role="dialog"
         aria-label={activePopup.badge || 'Community Announcement'}
-        className="fixed bottom-20 left-2 right-auto max-w-[calc(100vw-88px)] sm:bottom-6 sm:left-6 sm:right-auto sm:w-[320px] sm:max-w-[330px] z-50 animate-fadeIn"
+        className="fixed bottom-20 left-2 right-auto max-w-[calc(100vw-88px)] sm:bottom-24 sm:left-6 sm:right-auto sm:w-[320px] sm:max-w-[330px] z-50 animate-fadeIn"
       >
         {/* Compact, sleek broadcast notification */}
         <div

@@ -211,12 +211,12 @@ export default function BookingCalendarPicker({
       </div>
 
       {/* Selected date confirmation banner */}
-      <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-200 text-xs text-[#5A1E65] font-semibold flex items-center justify-between">
-        <span className="flex items-center gap-1.5 truncate">
+      <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-200 text-xs text-[#5A1E65] font-semibold flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 min-w-0">
           <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Selected: <strong>{formatDisplayDate(selectedDate) || selectedDate}</strong></span>
+          <span className="break-words">Selected: <strong>{formatDisplayDate(selectedDate) || selectedDate}</strong></span>
         </span>
-        <span className="text-[10px] font-bold bg-white px-2 py-0.5 rounded-md border border-purple-200 shrink-0 ml-2">
+        <span className="text-[10px] font-bold bg-white px-2 py-0.5 rounded-md border border-purple-200 shrink-0">
           {mode === 'hiv' ? '3:00 PM – 7:00 PM' : '1:00 PM – 5:00 PM'}
         </span>
       </div>
