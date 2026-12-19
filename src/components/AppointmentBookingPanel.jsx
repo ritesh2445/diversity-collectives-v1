@@ -18,7 +18,8 @@ import {
   subscribeToSiteFeatures,
   getSlotAvailability,
   bookTimeSlot,
-  DEFAULT_FORM_SCHEMAS
+  DEFAULT_FORM_SCHEMAS,
+  APPOINTMENT_TYPES
 } from '../services/siteFeaturesStore';
 import { fetchAndApplyLiveSiteState } from '../services/liveSync';
 import BookingCalendarPicker from './BookingCalendarPicker';
@@ -36,6 +37,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
   }, [features]);
 
   const [selectedDate, setSelectedDate] = useState(initialClinicDate);
+  const [appointmentType, setAppointmentType] = useState('sti'); // 'sti' | 'prep'
   const [selectedSlot, setSelectedSlot] = useState('');
   const [dbSlotCounts, setDbSlotCounts] = useState(null);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
@@ -125,15 +127,17 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
     [schema]
   );
   const isBookingClosed = features.hivScreening?.bookingStatus === 'closed';
-  const slots = getSlotAvailability('hiv', selectedDate, features, dbSlotCounts);
+  const appointmentTypeInfo = APPOINTMENT_TYPES.find((t) => t.id === appointmentType) || APPOINTMENT_TYPES[0];
+  const allSlots = getSlotAvailability('hiv', selectedDate, features, dbSlotCounts, appointmentType);
+  const slots = useMemo(() => allSlots.filter((s) => s.isAllowedForType), [allSlots]);
 
-  // If a background refresh marks the currently selected slot as booked/closed, deselect it immediately
+  // If a background refresh or appointment-type switch marks the selected slot as unavailable/ineligible, deselect it immediately
   useEffect(() => {
     if (!selectedSlot) return;
     const match = slots.find((s) => s.slot === selectedSlot);
-    if (match && (match.isFull || match.isClosed)) {
+    if (!match || match.isFull || match.isClosed) {
       setSelectedSlot('');
-      if (status !== 'success') {
+      if (match && status !== 'success') {
         setStatus('error');
         setStatusMsg('That time slot was just booked. Please select another available time.');
       }
@@ -195,9 +199,15 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
     setStatus('loading');
     const emailVal = String(fieldValues.email || '').trim();
     const phoneVal = String(fieldValues.phone || '').trim();
+    const serviceLabel = appointmentTypeInfo.label;
+    const bookingSubject = appointmentType === 'prep'
+      ? `PrEP Navigation Slot: ${selectedDate} (${selectedSlot})`
+      : `STI Screening Slot: ${selectedDate} (${selectedSlot})`;
 
     const res = await submitInquiry({
       type: 'appointment',
+      appointmentType,
+      service: serviceLabel,
       name: fieldValues.name || 'Confidential Client',
       email: emailVal,
       phone: phoneVal,
@@ -206,9 +216,10 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
       voicemailConsent: fieldValues.voicemailConsent,
       smsConsent: fieldValues.smsConsent,
       emailConsent: fieldValues.emailConsent,
-      subject: `STI and HIV Screening Slot: ${selectedDate} (${selectedSlot})`,
+      subject: bookingSubject,
       message: [
-        'Service: Comprehensive STI and HIV Screenings',
+        `Appointment Type: ${serviceLabel}`,
+        `Service: ${serviceLabel}`,
         `Preferred Name (Confidential): ${fieldValues.name || 'Confidential Client'}`,
         `Phone Number: ${phoneVal}`,
         `Can we leave you a voicemail?: ${fieldValues.voicemailConsent}`,
@@ -226,6 +237,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
       bookTimeSlot('hiv', {
         date: selectedDate,
         slot: selectedSlot,
+        appointmentType,
         name: fieldValues.name || 'Confidential Client',
         contact: emailVal || phoneVal,
         phone: phoneVal,
@@ -233,7 +245,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
         voicemailConsent: fieldValues.voicemailConsent,
         smsConsent: fieldValues.smsConsent,
         emailConsent: fieldValues.emailConsent,
-        service: 'Comprehensive STI and HIV Screenings',
+        service: serviceLabel,
         notes: fieldValues.notes || ''
       });
       await refreshAvailability(selectedDate);
@@ -241,10 +253,11 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
         reference: res.data?.reference || '',
         email: emailVal,
         date: selectedDate,
-        slot: selectedSlot
+        slot: selectedSlot,
+        appointmentType: serviceLabel
       });
       setStatus('success');
-      setStatusMsg(`Your confidential Comprehensive STI and HIV Screenings appointment for ${selectedDate} (${selectedSlot}) is confirmed.`);
+      setStatusMsg(`Your confidential ${serviceLabel} appointment for ${selectedDate} (${selectedSlot}) is confirmed.`);
       setSelectedSlot('');
       setFieldValues({});
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
@@ -495,9 +508,55 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
 
             {/* Real Interactive Calendar Picker & Live Slot Selector */}
             <div className="space-y-4">
+              {/* Step 1: Appointment Type Toggle */}
+              <div>
+                <span className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
+                  1. Choose Appointment Type *
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Appointment Type">
+                  {APPOINTMENT_TYPES.map((opt) => {
+                    const isSelected = appointmentType === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => {
+                          setAppointmentType(opt.id);
+                          setStatus('idle');
+                          setStatusMsg('');
+                        }}
+                        className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                          isSelected
+                            ? opt.id === 'prep'
+                              ? 'bg-indigo-950 text-white border-indigo-600 shadow-md'
+                              : 'bg-[#5A1E65] text-white border-[#5A1E65] shadow-md'
+                            : 'bg-white text-slate-800 border-slate-200 hover:border-purple-300 hover:bg-purple-50/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display font-black text-sm">{opt.label}</span>
+                          <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            isSelected ? 'border-amber-300 bg-amber-300' : 'border-slate-300 bg-white'
+                          }`}>
+                            {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-slate-950" />}
+                          </span>
+                        </div>
+                        <p className={`text-[11px] mt-1 font-medium ${isSelected ? 'text-purple-100' : 'text-slate-600'}`}>
+                          {opt.id === 'prep'
+                            ? 'Confidential PrEP education, counseling & care linkage'
+                            : 'Free confidential HIV & STI testing with certified counselors'}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#5A1E65]" /> 1. Select Official DCVC Clinic Date *
+                  <Calendar className="w-3.5 h-3.5 text-[#5A1E65]" /> 2. Select Official DCVC Clinic Date *
                 </label>
                 <BookingCalendarPicker
                   selectedDate={selectedDate}
@@ -513,12 +572,17 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
               <div className="pt-2">
                 <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[#5A1E65]" /> 2. Select Screening Time Slot *
+                    <Clock className="w-3.5 h-3.5 text-[#5A1E65]" /> 3. Select {appointmentTypeInfo.label} Time Slot *
                   </span>
                   <span className="text-[11px] text-purple-900 font-semibold lowercase">
                     (Clinic runs 3:00 PM – 7:00 PM)
                   </span>
                 </label>
+                {slots.length === 0 ? (
+                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs font-semibold">
+                    No time slots are currently configured for <strong>{appointmentTypeInfo.label}</strong>. Please switch appointment type or call (805) 644-5428 for assistance.
+                  </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {slots.map((s) => (
                     <button
@@ -541,6 +605,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
                     </button>
                   ))}
                 </div>
+                )}
               </div>
             </div>
 

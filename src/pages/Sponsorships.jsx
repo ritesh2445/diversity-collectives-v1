@@ -729,23 +729,65 @@ export default function Sponsorships() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
-            {filteredDocuments.map((doc) => {
+            {filteredDocuments.map((doc, idx) => {
               const categoryBadgeClass = CATEGORY_COLORS[doc.category] || CATEGORY_COLORS['Other'];
               const hasFile = Boolean(doc.fileUrl);
+              const DOC_CARD_THEMES = [
+                {
+                  surface: 'bg-gradient-to-br from-purple-50/95 via-fuchsia-50/75 to-indigo-50/90',
+                  border: 'border-purple-200/90 hover:border-purple-400',
+                  topBar: 'from-[#5A1E65] via-purple-600 to-fuchsia-500',
+                  divider: 'border-purple-200/70',
+                  iconBg: 'bg-purple-100 text-[#5A1E65] border-purple-200',
+                  viewBtn: 'bg-white/90 text-[#5A1E65] border-purple-300 hover:bg-purple-100/80',
+                  downloadBtn: 'bg-gradient-to-r from-[#5A1E65] to-purple-700 !text-white hover:from-purple-900 hover:to-fuchsia-800'
+                },
+                {
+                  surface: 'bg-gradient-to-br from-indigo-50/95 via-sky-50/75 to-purple-50/85',
+                  border: 'border-indigo-200/90 hover:border-indigo-400',
+                  topBar: 'from-indigo-600 via-blue-600 to-sky-500',
+                  divider: 'border-indigo-200/70',
+                  iconBg: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+                  viewBtn: 'bg-white/90 text-indigo-900 border-indigo-300 hover:bg-indigo-100/80',
+                  downloadBtn: 'bg-gradient-to-r from-indigo-700 to-blue-700 !text-white hover:from-indigo-800 hover:to-blue-800'
+                },
+                {
+                  surface: 'bg-gradient-to-br from-emerald-50/95 via-teal-50/75 to-cyan-50/85',
+                  border: 'border-teal-200/90 hover:border-teal-400',
+                  topBar: 'from-emerald-600 via-teal-600 to-cyan-500',
+                  divider: 'border-teal-200/70',
+                  iconBg: 'bg-teal-100 text-teal-800 border-teal-200',
+                  viewBtn: 'bg-white/90 text-teal-900 border-teal-300 hover:bg-teal-100/80',
+                  downloadBtn: 'bg-gradient-to-r from-teal-700 to-emerald-700 !text-white hover:from-teal-800 hover:to-emerald-800'
+                },
+                {
+                  surface: 'bg-gradient-to-br from-rose-50/95 via-amber-50/75 to-purple-50/85',
+                  border: 'border-rose-200/90 hover:border-rose-400',
+                  topBar: 'from-rose-600 via-pink-600 to-amber-500',
+                  divider: 'border-rose-200/70',
+                  iconBg: 'bg-rose-100 text-rose-800 border-rose-200',
+                  viewBtn: 'bg-white/90 text-rose-900 border-rose-300 hover:bg-rose-100/80',
+                  downloadBtn: 'bg-gradient-to-r from-rose-700 to-[#5A1E65] !text-white hover:from-rose-800 hover:to-purple-900'
+                }
+              ];
+              const cardTheme = DOC_CARD_THEMES[idx % DOC_CARD_THEMES.length];
 
               return (
                 <article
                   key={doc.id}
-                  className="group relative flex flex-col justify-between p-6 rounded-3xl bg-white/90 backdrop-blur-sm border border-purple-100 hover:border-purple-300 shadow-sm hover:shadow-xl transition-all duration-300"
+                  className={`group relative overflow-hidden flex flex-col justify-between p-6 pt-7 rounded-3xl ${cardTheme.surface} border-2 ${cardTheme.border} shadow-md hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300`}
                 >
+                  {/* Top Vibrant Brand Accent Strip */}
+                  <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${cardTheme.topBar}`} aria-hidden="true" />
+
                   <div className="space-y-4">
                     {/* Badges: Category & Year */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${categoryBadgeClass}`}>
+                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border shadow-2xs ${categoryBadgeClass}`}>
                         {doc.category || 'Sponsorship'}
                       </span>
                       {doc.year && (
-                        <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-mono">
+                        <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100/90 text-amber-950 border border-amber-300 font-mono">
                           {doc.year} Campaign
                         </span>
                       )}
@@ -757,29 +799,33 @@ export default function Sponsorships() {
                     </h3>
 
                     {/* Description */}
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-4">
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed line-clamp-4">
                       {doc.description || "Official sponsorship publication from Diversity Collective Ventura County."}
                     </p>
                   </div>
 
                   {/* Actions & File Metadata */}
-                  <div className="pt-6 mt-6 border-t border-slate-100 space-y-3">
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                      <span className="flex items-center gap-1 text-slate-600 font-semibold">
-                        <FileText className="w-3.5 h-3.5 text-purple-600" />
+                  <div className={`pt-5 mt-6 border-t ${cardTheme.divider} space-y-3`}>
+                    <div className="flex items-center justify-between text-[11px] text-slate-700 font-semibold">
+                      <span className="flex items-center gap-1.5 text-slate-800 font-bold">
+                        <span className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${cardTheme.iconBg}`}>
+                          <FileText className="w-3.5 h-3.5" />
+                        </span>
                         PDF Document
                       </span>
-                      <span>{doc.fileSize || 'Standard PDF'}</span>
+                      <span className="px-2 py-0.5 rounded-md bg-white/80 border border-slate-200/80 text-slate-700 font-semibold">
+                        {doc.fileSize || 'Standard PDF'}
+                      </span>
                     </div>
 
                     {hasFile ? (
-                      <div className="grid grid-cols-2 gap-2 pt-1">
+                      <div className="grid grid-cols-2 gap-2.5 pt-1">
                         {/* View Action */}
                         <a
                           href={resolveDocUrl(doc.fileUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="btn-outline py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 text-[#5A1E65] border-purple-200 hover:bg-purple-50 transition-colors"
+                          className={`py-2.5 px-3 text-xs font-extrabold rounded-xl border flex items-center justify-center gap-1.5 shadow-2xs transition-colors ${cardTheme.viewBtn}`}
                           title={`View ${doc.title} in new browser tab`}
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -790,7 +836,7 @@ export default function Sponsorships() {
                         <a
                           href={resolveDocUrl(doc.fileUrl, { download: true })}
                           download={doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`}
-                          className="py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 bg-[#5A1E65] text-white hover:bg-purple-900 shadow-sm transition-colors"
+                          className={`py-2.5 px-3 text-xs font-extrabold rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-all ${cardTheme.downloadBtn}`}
                           title={`Download ${doc.title}`}
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -800,7 +846,7 @@ export default function Sponsorships() {
                     ) : (
                       <a
                         href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Request Sponsorship Document: ${doc.title}`)}`}
-                        className="w-full py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 bg-purple-50 text-[#5A1E65] border border-purple-200 hover:bg-[#5A1E65] hover:text-white transition-colors"
+                        className={`w-full py-2.5 px-3 text-xs font-extrabold rounded-xl flex items-center justify-center gap-1.5 border shadow-2xs transition-colors ${cardTheme.viewBtn}`}
                       >
                         <Mail className="w-3.5 h-3.5" />
                         <span>Request Document via Email</span>

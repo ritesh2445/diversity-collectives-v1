@@ -3329,7 +3329,7 @@ export default {
         if (db) {
           const rowsRes = await db.execute({
             sql: `SELECT subject FROM contact_submissions
-                  WHERE (subject LIKE '[APPOINTMENT]%' OR subject LIKE '%Screening Slot%' OR subject LIKE '%HIV/STI%')
+                  WHERE (subject LIKE '[APPOINTMENT]%' OR subject LIKE '%Screening Slot%' OR subject LIKE '%PrEP Navigation%' OR subject LIKE '%HIV/STI%')
                     AND subject LIKE ?
                     AND COALESCE(status, 'unread') != 'archived'`,
             args: [`%${date}%`]
@@ -3377,6 +3377,10 @@ export default {
           return errorResponse('Please provide a valid email address.', 400, null, cors);
         }
 
+        const appointmentTypeRaw = String(body.appointmentType || body.service || subject || '').trim().toLowerCase();
+        const resolvedAppointmentType = appointmentTypeRaw.includes('prep') ? 'prep' : 'sti';
+        const resolvedAppointmentLabel = resolvedAppointmentType === 'prep' ? 'PrEP Navigation' : 'STI Screening';
+
         if (inquiryType === 'appointment') {
           const validAppointmentSlots = [
             '3:00 PM – 3:30 PM',
@@ -3388,7 +3392,7 @@ export default {
             '6:00 PM – 6:30 PM',
             '6:30 PM – 7:00 PM'
           ];
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !validAppointmentSlots.includes(slot)) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !slot) {
             return errorResponse('Please select a valid appointment date and 30-minute time slot.', 400, null, cors);
           }
           if (!String(body.name || '').trim() || !String(body.phone || '').trim()) {
@@ -3398,6 +3402,55 @@ export default {
           if (!validYesNo(body.voicemailConsent) || !validYesNo(body.smsConsent) || !validYesNo(body.emailConsent)) {
             return errorResponse('Please explicitly select Yes or No for voicemail, text message, and email contact preferences.', 400, null, cors);
           }
+
+          // Check live admin slot configuration (allowed slots, closedSlots, slotTypes, slotCapacity)
+          const dbForConfig = getDb(env);
+          let allowedSlots = validAppointmentSlots;
+          let slotTypesMap = {};
+          let closedSlotsList = [];
+          let configuredCapacity = 1;
+          if (dbForConfig) {
+            try {
+              const cfgRes = await dbForConfig.execute({
+                sql: `SELECT value FROM site_settings WHERE key = 'siteFeatures' LIMIT 1`,
+                args: []
+              });
+              const rawVal = cfgRes.rows?.[0]?.value;
+              if (rawVal) {
+                const parsedFeatures = JSON.parse(rawVal);
+                const hivCfg = parsedFeatures?.hivScreening || {};
+                if (hivCfg.bookingStatus === 'closed') {
+                  return errorResponse(hivCfg.closedMessage || 'Online appointment bookings are currently closed.', 409, null, cors);
+                }
+                if (Array.isArray(hivCfg.slots) && hivCfg.slots.length > 0) {
+                  allowedSlots = hivCfg.slots;
+                }
+                if (Array.isArray(hivCfg.closedSlots)) {
+                  closedSlotsList = hivCfg.closedSlots;
+                }
+                if (hivCfg.slotTypes && typeof hivCfg.slotTypes === 'object') {
+                  slotTypesMap = hivCfg.slotTypes;
+                }
+                if (Number(hivCfg.slotCapacity) >= 1) {
+                  configuredCapacity = Math.max(1, Number(hivCfg.slotCapacity));
+                }
+              }
+            } catch {
+              // Fall back to default slots/capacity if settings row isn't present yet
+            }
+          }
+
+          if (!allowedSlots.includes(slot)) {
+            return errorResponse('Please select a valid appointment date and 30-minute time slot.', 400, null, cors);
+          }
+          if (closedSlotsList.includes(slot)) {
+            return errorResponse('This time slot is currently closed by clinic administration. Please select another available time.', 409, null, cors);
+          }
+          const slotMode = String(slotTypesMap[slot] || 'both').trim().toLowerCase();
+          if (slotMode !== 'both' && slotMode !== resolvedAppointmentType) {
+            return errorResponse(`This time slot is not available for ${resolvedAppointmentLabel}. Please select another available time.`, 409, null, cors);
+          }
+          body._resolvedCapacity = configuredCapacity;
         }
 
         const id = crypto.randomUUID();
@@ -3409,11 +3462,12 @@ export default {
 
         const appointmentMessage = inquiryType === 'appointment'
           ? (message.includes('Can we leave you a voicemail?')
-              ? message
+              ? (message.includes('Appointment Type:') ? message : `Appointment Type: ${resolvedAppointmentLabel}\n${message}`)
               : [
+                  `Appointment Type: ${resolvedAppointmentLabel}`,
                   `Appointment Date: ${date}`,
                   `Time Slot: ${slot}`,
-                  body.service ? `Service: ${body.service}` : '',
+                  `Service: ${body.service || resolvedAppointmentLabel}`,
                   message,
                   `Can we leave you a voicemail?: ${body.voicemailConsent ?? 'Not specified'}`,
                   `Can we send you text messages?: ${body.smsConsent ?? 'Not specified'}`,
@@ -3424,21 +3478,21 @@ export default {
         const normalizedAppointmentSubject = inquiryType === 'appointment'
           ? (subject.includes(date) && subject.includes(`(${slot})`)
               ? `[${inquiryType.toUpperCase()}] ${subject}`
-              : `[${inquiryType.toUpperCase()}] ${subject} — ${date} (${slot})`)
+              : `[${inquiryType.toUpperCase()}] ${resolvedAppointmentLabel} Slot: ${date} (${slot})`)
           : subject;
 
         if (inquiryType === 'appointment' && db) {
           // Revalidate availability immediately before saving and atomically insert only if slot is still open
           const slotCheck = await db.execute({
             sql: `SELECT count(*) as bookedCount FROM contact_submissions
-                  WHERE (subject LIKE '[APPOINTMENT]%' OR subject LIKE '%Screening Slot%' OR subject LIKE '%HIV/STI%')
+                  WHERE (subject LIKE '[APPOINTMENT]%' OR subject LIKE '%Screening Slot%' OR subject LIKE '%PrEP Navigation%' OR subject LIKE '%HIV/STI%')
                     AND subject LIKE ?
                     AND subject LIKE ?
                     AND COALESCE(status, 'unread') != 'archived'`,
             args: [`%${date}%`, `%(${slot})%`]
           });
           const bookedCount = Number(slotCheck.rows?.[0]?.bookedCount || 0);
-          const maxCapacityPerSlot = 1; // Single booking per 30-min confidential STI/HIV screening slot
+          const maxCapacityPerSlot = Math.max(1, Number(body._resolvedCapacity || 1));
           if (bookedCount >= maxCapacityPerSlot) {
             return errorResponse('This time slot is no longer available. Please select another available time.', 409, null, cors);
           }
@@ -3448,11 +3502,19 @@ export default {
                   SELECT ?, ?, ?, ?, ?, ?, 1, ?
                   WHERE NOT EXISTS (
                     SELECT 1 FROM contact_submissions
-                    WHERE (subject LIKE '[APPOINTMENT]%' OR subject LIKE '%Screening Slot%' OR subject LIKE '%HIV/STI%')
+                    WHERE (subject LIKE '[APPOINTMENT]%' OR subject LIKE '%Screening Slot%' OR subject LIKE '%PrEP Navigation%' OR subject LIKE '%HIV/STI%')
+                      AND subject LIKE ?
+                      AND subject LIKE ?
+                      AND LOWER(email) = LOWER(?)
+                      AND COALESCE(status, 'unread') != 'archived'
+                  )
+                  AND (
+                    SELECT count(*) FROM contact_submissions
+                    WHERE (subject LIKE '[APPOINTMENT]%' OR subject LIKE '%Screening Slot%' OR subject LIKE '%PrEP Navigation%' OR subject LIKE '%HIV/STI%')
                       AND subject LIKE ?
                       AND subject LIKE ?
                       AND COALESCE(status, 'unread') != 'archived'
-                  )`,
+                  ) < ?`,
             args: [
               id,
               name,
@@ -3462,7 +3524,11 @@ export default {
               appointmentMessage,
               clientIp,
               `%${date}%`,
-              `%(${slot})%`
+              `%(${slot})%`,
+              email,
+              `%${date}%`,
+              `%(${slot})%`,
+              maxCapacityPerSlot
             ]
           });
 
@@ -3512,9 +3578,11 @@ export default {
         const userTpl = templateInquiryAcknowledgment({
           type: inquiryType,
           name,
-          subject,
+          subject: inquiryType === 'appointment' ? normalizedAppointmentSubject : subject,
           date,
           slot,
+          service: inquiryType === 'appointment' ? resolvedAppointmentLabel : '',
+          appointmentType: inquiryType === 'appointment' ? resolvedAppointmentType : '',
           reference: id,
           email,
           frontendBaseUrl: env.FRONTEND_BASE_URL || 'https://diversitycollective.org'

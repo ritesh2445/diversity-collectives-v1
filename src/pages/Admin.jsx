@@ -2536,11 +2536,13 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
     let updatedEntry = { ...editingInquiry };
     if (inquiryType === 'appointment') {
+      const apptService = /prep/i.test(String(updatedEntry.service || '')) ? 'PrEP Navigation' : 'STI Screening';
+      updatedEntry.service = apptService;
       if (updatedEntry.appointment_date || updatedEntry.time_slot) {
-        updatedEntry.subject = `[APPOINTMENT] STI and HIV Screening Slot: ${updatedEntry.appointment_date || ''} (${updatedEntry.time_slot || ''})`;
+        updatedEntry.subject = `[APPOINTMENT] ${apptService} Slot: ${updatedEntry.appointment_date || ''} (${updatedEntry.time_slot || ''})`;
       }
       if (updatedEntry.service || updatedEntry.appointment_date) {
-        updatedEntry.message = `Service: ${updatedEntry.service || 'Comprehensive STI and HIV Screenings'}\nDate: ${updatedEntry.appointment_date || ''}\nSlot: ${updatedEntry.time_slot || ''}\nNotes: ${updatedEntry.notes || 'None'}`;
+        updatedEntry.message = `Appointment Type: ${apptService}\nService: ${apptService}\nDate: ${updatedEntry.appointment_date || ''}\nSlot: ${updatedEntry.time_slot || ''}\nNotes: ${updatedEntry.notes || 'None'}`;
       }
     } else if (inquiryType === 'resource') {
       if (updatedEntry.organization_name || updatedEntry.category) {
@@ -2796,8 +2798,10 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
     let entry = { ...newInquiryForm, id, created_at: new Date().toISOString() };
 
     if (inquiryType === 'appointment') {
-      entry.subject = `[APPOINTMENT] STI and HIV Screening Slot: ${entry.appointment_date} (${entry.time_slot})`;
-      entry.message = `Service: Comprehensive STI and HIV Screenings\nDate: ${entry.appointment_date}\nSlot: ${entry.time_slot}\nNotes: ${entry.notes || 'None'}`;
+      const apptService = /prep/i.test(String(entry.service || '')) ? 'PrEP Navigation' : 'STI Screening';
+      entry.service = apptService;
+      entry.subject = `[APPOINTMENT] ${apptService} Slot: ${entry.appointment_date} (${entry.time_slot})`;
+      entry.message = `Appointment Type: ${apptService}\nService: ${apptService}\nDate: ${entry.appointment_date}\nSlot: ${entry.time_slot}\nNotes: ${entry.notes || 'None'}`;
     } else if (inquiryType === 'resource') {
       if (!String(entry.category || '').trim()) {
         setInquiryActionStatus({
@@ -6318,9 +6322,21 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                                 <span className="text-xs font-bold text-slate-700">
                                   {inq.time_slot || inq.slot || 'TBD Time Slot'}
                                 </span>
+                                {(() => {
+                                  const isPrep = /prep/i.test(String(inq.service || inq.subject || inq.message || ''));
+                                  return (
+                                    <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                                      isPrep
+                                        ? 'bg-indigo-100 text-indigo-900 border-indigo-200'
+                                        : 'bg-fuchsia-100 text-[#5A1E65] border-fuchsia-200'
+                                    }`}>
+                                      {isPrep ? 'PrEP Navigation' : 'STI Screening'}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                               <span className="font-bold text-slate-900 block mt-1">
-                                {inq.service || inq.subject?.replace(/^\[APPOINTMENT\]\s*/i, '') || 'Free Confidential HIV Screening'}
+                                {inq.service || (/prep/i.test(String(inq.subject || inq.message || '')) ? 'PrEP Navigation' : 'STI Screening')}
                               </span>
                               {inq.notes && (
                                 <span className="text-[11px] text-slate-500 line-clamp-1 mt-0.5 italic">
@@ -6620,10 +6636,19 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                             <div>
-                              <span className="text-[10px] font-bold text-slate-400 uppercase block">Screening Service</span>
-                              <span className="text-xs font-black text-purple-950 block mt-0.5">
-                                Comprehensive STI and HIV Screenings
-                              </span>
+                              <span className="text-[10px] font-bold text-slate-400 uppercase block">Appointment Type</span>
+                              {(() => {
+                                const isPrep = /prep/i.test(String(selectedInquiryView.service || selectedInquiryView.subject || selectedInquiryView.message || ''));
+                                return (
+                                  <span className={`text-xs font-black inline-flex items-center px-2.5 py-0.5 rounded-full mt-0.5 ${
+                                    isPrep
+                                      ? 'bg-indigo-100 text-indigo-950 border border-indigo-200'
+                                      : 'bg-purple-100 text-purple-950 border border-purple-200'
+                                  }`}>
+                                    {isPrep ? 'PrEP Navigation' : 'STI Screening'}
+                                  </span>
+                                );
+                              })()}
                             </div>
                             <div>
                               <span className="text-[10px] font-bold text-slate-400 uppercase block">Communication Preferences</span>
@@ -7147,13 +7172,15 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Clinical Screening Service</label>
-                          <input
-                            type="text"
-                            value="Comprehensive STI and HIV Screenings"
-                            readOnly
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold"
-                          />
+                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Appointment Type *</label>
+                          <select
+                            value={/prep/i.test(String(editingInquiry.service || editingInquiry.subject || editingInquiry.message || '')) ? 'PrEP Navigation' : 'STI Screening'}
+                            onChange={(e) => setEditingInquiry(prev => ({ ...prev, service: e.target.value }))}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-semibold text-slate-800 bg-white"
+                          >
+                            <option value="STI Screening">STI Screening</option>
+                            <option value="PrEP Navigation">PrEP Navigation</option>
+                          </select>
                         </div>
 
                         <div>
@@ -7542,13 +7569,15 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Clinical Screening Service</label>
-                          <input
-                            type="text"
-                            value="Comprehensive STI and HIV Screenings"
-                            readOnly
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold"
-                          />
+                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Appointment Type *</label>
+                          <select
+                            value={/prep/i.test(String(newInquiryForm.service || '')) ? 'PrEP Navigation' : 'STI Screening'}
+                            onChange={(e) => setNewInquiryForm(prev => ({ ...prev, service: e.target.value }))}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-semibold text-slate-800 bg-white"
+                          >
+                            <option value="STI Screening">STI Screening</option>
+                            <option value="PrEP Navigation">PrEP Navigation</option>
+                          </select>
                         </div>
 
                         <div>

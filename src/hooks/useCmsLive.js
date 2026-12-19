@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { cmsStore } from '../services/cmsStore.js';
-import { orgInfo, trainingCourses, communityGroups, sponsorsList } from '../data/dcvcData.js';
+import { orgInfo, trainingCourses, communityGroups, programsList, sponsorsList } from '../data/dcvcData.js';
 
 /**
  * Normalizes flat CMS settings onto the rich orgInfo shape expected by public pages.
@@ -81,6 +81,24 @@ export function useLiveTrainings() {
   }, []);
 
   return trainings;
+}
+
+export function useLivePrograms() {
+  const [programs, setPrograms] = useState(() => {
+    const list = cmsStore.getPrograms?.();
+    return Array.isArray(list) && list.length > 0 ? list : programsList;
+  });
+
+  useEffect(() => {
+    return cmsStore.subscribe((data) => {
+      const next = data?.programs || cmsStore.getPrograms?.();
+      if (Array.isArray(next) && next.length > 0) {
+        setPrograms(next);
+      }
+    });
+  }, []);
+
+  return programs;
 }
 
 export function useLiveCommunityGroups() {

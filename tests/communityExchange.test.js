@@ -273,8 +273,8 @@ test('Navigation, routes, and Community Groups independence preserve all existin
   const exchangePageSrc = readRepoFile('src/pages/CommunityExchange.jsx');
   const exchangeDetailSrc = readRepoFile('src/pages/CommunityExchangeDetail.jsx');
 
-  // Separate Community navigation options (both Community Groups and Community Exchange)
-  assert.match(headerSrc, /to:\s*"\/community"/);
+  // Separate Programs & Community Exchange navigation options (Phase 2 renamed Community nav to Programs)
+  assert.match(headerSrc, /to:\s*"\/programs"/);
   assert.match(headerSrc, /to:\s*"\/community-exchange"/);
   assert.match(footerSrc, /to="\/community"/);
   assert.match(footerSrc, /to="\/community-exchange"/);

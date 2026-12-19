@@ -39,6 +39,11 @@ import {
   getCurrentPacificDate
 } from '../utils/eventDates';
 import { translationService } from '../services/translationService';
+import {
+  generate2027CalendarData,
+  mergeCmsEventsWith2027Calendar,
+  CALENDAR_CLASSIFICATIONS
+} from '../utils/annualCalendar2027';
 
 export default function Events() {
   usePageMeta({
@@ -53,7 +58,14 @@ export default function Events() {
     return translationService.subscribe((lang) => setCurrentLang(lang));
   }, []);
 
-  const [events, setEvents] = useState(() => cmsStore.getEvents());
+  const [rawEvents, setRawEvents] = useState(() => cmsStore.getEvents());
+  const [weeklySchedule, setWeeklySchedule] = useState(() => cmsStore.getWeeklySchedule?.() || []);
+  const calendar2027 = useMemo(() => generate2027CalendarData(), []);
+  const events = useMemo(
+    () => mergeCmsEventsWith2027Calendar(rawEvents, weeklySchedule),
+    [rawEvents, weeklySchedule]
+  );
+  const [selectedClassification, setSelectedClassification] = useState('All');
   const sigScrollRef = React.useRef(null);
   const [sigPageIdx, setSigPageIdx] = useState(0);
   const [searchParams] = useSearchParams();
@@ -88,7 +100,8 @@ export default function Events() {
 
   useEffect(() => {
     const unsubscribe = cmsStore.subscribe((data) => {
-      setEvents(cmsStore.getEvents());
+      setRawEvents(cmsStore.getEvents());
+      setWeeklySchedule(cmsStore.getWeeklySchedule?.() || []);
     });
     return unsubscribe;
   }, []);
@@ -208,7 +221,10 @@ export default function Events() {
 
         const matchesCat = selectedCategory === 'All' || evt.category === selectedCategory;
 
-        return matchesSearch && matchesCat;
+        const evtClass = evt.calendarType || evt.classification || (evt.category === 'Signature Event' ? 'Signature Event' : 'Community Program');
+        const matchesClass = selectedClassification === 'All' || evtClass === selectedClassification || evt.classification === selectedClassification;
+
+        return matchesSearch && matchesCat && matchesClass;
       })
       .sort((a, b) => {
         const tsA = getPacificEventEndTimestamp(a);
@@ -216,7 +232,7 @@ export default function Events() {
         // Past events sort descending (most recent first), upcoming sort ascending (soonest first)
         return activeTab === 'past' && !selectedDateFilter ? tsB - tsA : tsA - tsB;
       });
-  }, [events, searchQuery, selectedCategory, selectedDateFilter, viewMode, activeTab, calendarMonth, calendarYear]);
+  }, [events, searchQuery, selectedCategory, selectedClassification, selectedDateFilter, viewMode, activeTab, calendarMonth, calendarYear]);
 
   // Group events by day of current calendar month
   const eventsByDay = useMemo(() => {
@@ -391,12 +407,74 @@ export default function Events() {
             ))}
           </div>
 
+          {/* 2027 Annual Calendar Quick-Jump Bar (January – December 2027) & Classification Filter */}
+          <div className="pt-3 space-y-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-black uppercase tracking-wider text-[#5A1E65] flex items-center gap-1.5">
+                <CalendarIcon className="w-3.5 h-3.5" />
+                <span>2027 Annual Community Calendar (Jan – Dec 2027)</span>
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CALENDAR_CLASSIFICATIONS.map((cls) => (
+                  <button
+                    key={cls}
+                    type="button"
+                    onClick={() => setSelectedClassification(cls)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-extrabold border transition-all cursor-pointer ${
+                      selectedClassification === cls
+                        ? cls === 'DCVC Program'
+                          ? 'bg-[#5A1E65] text-white border-[#5A1E65]'
+                          : cls === 'Community Program'
+                            ? 'bg-teal-700 text-white border-teal-700'
+                            : cls === 'Signature Event'
+                              ? 'bg-amber-500 text-slate-950 border-amber-500'
+                              : cls === 'Special Event'
+                                ? 'bg-indigo-700 text-white border-indigo-700'
+                                : 'bg-slate-950 text-white border-slate-950'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                    }`}
+                  >
+                    {cls}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
+              {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((mLabel, mIdx) => {
+                const isSelected2027 = calendarYear === 2027 && calendarMonth === mIdx;
+                const hasMonthTbd = Array.isArray(calendar2027.undatedByMonth[mIdx]) && calendar2027.undatedByMonth[mIdx].length > 0;
+                return (
+                  <button
+                    key={mLabel}
+                    type="button"
+                    onClick={() => {
+                      setCurrentCalendarDate(new Date(2027, mIdx, 1));
+                      setSelectedDateFilter(null);
+                    }}
+                    className={`py-2 px-2 rounded-xl text-xs font-extrabold border transition-all cursor-pointer flex flex-col items-center justify-center ${
+                      isSelected2027
+                        ? 'bg-[#5A1E65] text-white border-[#5A1E65] shadow-sm'
+                        : 'bg-white text-slate-800 border-slate-200 hover:border-purple-400 hover:bg-purple-50/50'
+                    }`}
+                  >
+                    <span>{mLabel}</span>
+                    <span className={`text-[9px] font-bold ${isSelected2027 ? 'text-amber-300' : hasMonthTbd ? 'text-amber-700' : 'text-slate-400'}`}>
+                      {hasMonthTbd ? '2027 ★' : '2027'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
         </div>
       </section>
 
       {/* Monthly Interactive Calendar View (Identical to Home Page Calendar) */}
       {viewMode === 'calendar' && (
         <HomeCalendarSection
+          key={`${calendarYear}-${calendarMonth}`}
           events={events}
           props={{
             hideCta: true,
@@ -747,10 +825,40 @@ export default function Events() {
                       </span>
                     </div>
 
+                    {/* Classification, Recurring & Age Badges */}
+                    {(evt.classification || evt.isRecurring || evt.ages) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {evt.calendarType === 'Signature Event' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-950 border border-amber-300">
+                            Signature Event
+                          </span>
+                        )}
+                        {evt.classification && (
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                            evt.classification === 'DCVC Program'
+                              ? 'bg-purple-100 text-[#5A1E65] border-purple-200'
+                              : 'bg-teal-100 text-teal-900 border-teal-200'
+                          }`}>
+                            {evt.classification}
+                          </span>
+                        )}
+                        {evt.isRecurring && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                            ↻ {evt.recurrenceLabel || 'Recurring'}
+                          </span>
+                        )}
+                        {evt.ages && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                            Ages: {evt.ages}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {/* Title & Description with Standardized Uniform Heights */}
                     <div className="flex flex-col gap-1.5 flex-1 min-w-0 overflow-hidden">
                       <h3 className="font-display text-lg font-black text-slate-950 pt-0.5 line-clamp-2 min-h-[3.25rem] group-hover:text-[#5A1E65] transition-colors leading-snug break-words">
-                        <Link to={`/events/${evt.slug}`} className="hover:text-[#5A1E65] transition-colors">
+                        <Link to={evt.isGenerated2027 && evt.link ? evt.link : `/events/${evt.slug}`} className="hover:text-[#5A1E65] transition-colors">
                           {evt.title}
                         </Link>
                       </h3>
@@ -770,10 +878,10 @@ export default function Events() {
                     {/* Standardized Bottom Action */}
                     <div className="pt-3 border-t border-purple-100/80 mt-auto flex flex-col justify-start gap-2 min-h-[4.25rem] relative z-20">
                       <Link 
-                        to={`/events/${evt.slug}`}
+                        to={evt.isGenerated2027 && evt.link ? evt.link : `/events/${evt.slug}`}
                         className="btn-secondary text-xs py-2 px-4 w-full text-center font-bold justify-center"
                       >
-                        <span>Event Details</span>
+                        <span>{evt.isGenerated2027 && evt.link === '/appointments' ? 'Schedule Appointment' : evt.isGenerated2027 && evt.link?.startsWith('/programs/') ? 'Program Details' : 'Event Details'}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
                       {evt.category === 'Health & Wellness' && evt.registrationUrl && !evt.registrationUrl.startsWith('http') ? (
@@ -800,6 +908,104 @@ export default function Events() {
               );
             })}
           </MobileCarousel>
+        )}
+
+        {/* Undated Monthly Signature Events for Selected 2027 Month (e.g., May & July 2027 — Date TBD) */}
+        {calendarYear === 2027 &&
+          Array.isArray(calendar2027.undatedByMonth[calendarMonth]) &&
+          calendar2027.undatedByMonth[calendarMonth].length > 0 &&
+          (selectedClassification === 'All' || selectedClassification === 'Signature Event' || selectedClassification === 'DCVC Program') && (
+          <div className="mt-8 p-6 rounded-3xl bg-gradient-to-br from-amber-50/90 via-purple-50/60 to-white border-2 border-amber-200/90 space-y-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                  <Sparkles className="w-3 h-3" />
+                  <span>{currentMonthName} 2027 · Signature Events (Exact Date TBD)</span>
+                </span>
+                <h3 className="font-display text-xl font-black text-slate-950 mt-2">
+                  Signature Celebrations Scheduled in {currentMonthName} 2027
+                </h3>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {calendar2027.undatedByMonth[calendarMonth].map((sig) => (
+                <div key={sig.id} className="p-5 rounded-2xl bg-white border border-amber-200 shadow-xs flex flex-col justify-between gap-3">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-100 text-amber-950 border border-amber-300">
+                        Signature Event
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-purple-100 text-[#5A1E65] border border-purple-200">
+                        {sig.classification}
+                      </span>
+                    </div>
+                    <h4 className="font-display text-lg font-black text-slate-950">{sig.title}</h4>
+                    <div className="text-xs text-slate-700 space-y-1 font-semibold">
+                      <div>📅 {sig.dateDisplay}</div>
+                      <div>🕒 {sig.time}</div>
+                      <div>👥 Ages: {sig.ages}</div>
+                      <div>📍 {sig.location}</div>
+                    </div>
+                  </div>
+                  {sig.link && (
+                    <Link to={sig.link} className="btn-secondary text-xs py-2 px-3 w-full justify-center font-bold">
+                      <span>View Event Info</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Planned 2027 Special Events & Coming Soon Programs (Dates TBD — Never Invented) */}
+        {(selectedClassification === 'All' || selectedClassification === 'Special Event' || selectedClassification === 'DCVC Program') && (
+          <div className="mt-8 p-6 rounded-3xl bg-gradient-to-br from-indigo-50/85 via-white to-purple-50/80 border border-indigo-200/80 space-y-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-200 text-[10px] font-black uppercase tracking-wider">
+                  2027 Special Events &amp; Upcoming Programs
+                </span>
+                <h3 className="font-display text-xl font-black text-slate-950 mt-1.5">
+                  Planned Community Highlights (Dates to Be Announced)
+                </h3>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {calendar2027.specialEvents.map((spec) => (
+                <div key={spec.id} className="p-5 rounded-2xl bg-white border border-indigo-200/80 shadow-2xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-indigo-100 text-indigo-900 border border-indigo-200">
+                      Special Event
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200">
+                      {spec.dateDisplay}
+                    </span>
+                  </div>
+                  <h4 className="font-display text-lg font-black text-slate-950">{spec.title}</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">{spec.description}</p>
+                </div>
+              ))}
+              {calendar2027.comingSoonPrograms.map((prog) => (
+                <div key={prog.id} className="p-5 rounded-2xl bg-white border border-purple-200/80 shadow-2xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-purple-100 text-[#5A1E65] border border-purple-200">
+                      {prog.classification}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-900 border border-emerald-200">
+                      Coming Soon
+                    </span>
+                  </div>
+                  <h4 className="font-display text-lg font-black text-slate-950">{prog.title}</h4>
+                  <p className="text-xs text-slate-700 font-semibold">
+                    🕒 {prog.time} · 👥 {prog.ages} · 📍 {prog.location}
+                  </p>
+                  <p className="text-xs text-slate-600 leading-relaxed">{prog.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         {/* View Events for Next Month (and Previous Month) */}

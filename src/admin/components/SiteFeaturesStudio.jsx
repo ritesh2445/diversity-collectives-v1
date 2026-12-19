@@ -25,7 +25,9 @@ import {
   subscribeToSiteFeatures,
   computeFlexSpaceStatus,
   getSlotAvailability,
-  DEFAULT_FORM_SCHEMAS
+  DEFAULT_FORM_SCHEMAS,
+  SLOT_TYPE_MODES,
+  normalizeSlotTypeMode
 } from '../../services/siteFeaturesStore';
 import { getUpcomingHivClinicDates, getTodayIso } from '../../utils/calendarBooking.js';
 import { getStoredToken } from '../services/adminClient.js';
@@ -47,7 +49,10 @@ function parseServerAppointmentRow(row) {
   const slotMatch =
     msg.match(/(?:Slot|Time Slot):\s*([^\n\r]+)/i) ||
     subj.match(/\(([^)]+)\)/);
-  const serviceMatch = msg.match(/Service:\s*([^\n\r]+)/i);
+  const serviceMatch = msg.match(/(?:Appointment Type|Service):\s*([^\n\r]+)/i);
+  const resolvedService = serviceMatch
+    ? serviceMatch[1].trim()
+    : (/prep/i.test(subj) ? 'PrEP Navigation' : 'STI Screening');
   const notesMatch = msg.match(/(?:Confidential Note or Accommodations|Notes):\s*([^\n\r]+)/i);
 
   const rawStatus = String(row?.status || '').toLowerCase();
@@ -67,7 +72,7 @@ function parseServerAppointmentRow(row) {
     email: row.email || '',
     phone: row.phone || '',
     contact: row.email || row.phone || 'Confidential',
-    service: serviceMatch ? serviceMatch[1].trim() : 'Comprehensive STI and HIV Screenings',
+    service: resolvedService,
     notes: notesMatch ? notesMatch[1].trim() : msg,
     status: normalizedStatus,
     createdAt: row.created_at || row.createdAt || ''
@@ -1323,8 +1328,15 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
                         if (!val || hivSlots.includes(val)) return;
                         updateFeatures((p) => ({
                           ...p,
-                          hivScreening: { ...p.hivScreening, slots: [...(p.hivScreening.slots || []), val] }
-                        }), `Added time window ${val}`);
+                          hivScreening: {
+                            ...p.hivScreening,
+                            slots: [...(p.hivScreening.slots || []), val],
+                            slotTypes: {
+                              ...(p.hivScreening.slotTypes || {}),
+                              [val]: 'both'
+                            }
+                          }
+                        }), `Added time window ${val} (Both STI and PrEP)`);
                         setNewSlotText('');
                       }}
                       className="px-3.5 py-2 rounded-xl bg-[#5A1E65] text-white text-xs font-bold cursor-pointer"
@@ -1335,21 +1347,26 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
                 </div>
               </div>
 
-              {/* Time Windows with individual Open / Close toggle */}
+              {/* Time Windows with individual Open / Close toggle & Appointment-Type Availability */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-slate-700">
-                  Time Windows (Toggle Individual Window Open / Closed or Remove)
+                  Time Windows (Set STI / PrEP Availability, Toggle Open / Closed, or Remove)
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   {hivSlots.map((slot) => {
                     const isSlotClosed = closedSlotsSet.has(slot);
+                    const slotMode = normalizeSlotTypeMode(hivCfg.slotTypes?.[slot]);
                     return (
                       <div
                         key={slot}
-                        className={`px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2 text-xs font-bold ${
+                        className={`px-3.5 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-bold ${
                           isSlotClosed
                             ? 'bg-rose-50/60 border-rose-200 text-rose-900'
-                            : 'bg-purple-50/70 border-purple-200 text-[#5A1E65]'
+                            : slotMode === 'prep'
+                              ? 'bg-indigo-50/80 border-indigo-200 text-indigo-950'
+                              : slotMode === 'sti'
+                                ? 'bg-fuchsia-50/70 border-fuchsia-200 text-[#5A1E65]'
+                                : 'bg-purple-50/70 border-purple-200 text-[#5A1E65]'
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
@@ -1361,7 +1378,30 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                          <select
+                            aria-label={`Appointment type restriction for ${slot}`}
+                            value={slotMode}
+                            onChange={(e) => {
+                              const nextMode = normalizeSlotTypeMode(e.target.value);
+                              const modeLabel = SLOT_TYPE_MODES.find((m) => m.value === nextMode)?.label || nextMode;
+                              updateFeatures((p) => ({
+                                ...p,
+                                hivScreening: {
+                                  ...p.hivScreening,
+                                  slotTypes: {
+                                    ...(p.hivScreening.slotTypes || {}),
+                                    [slot]: nextMode
+                                  }
+                                }
+                              }), `Set ${slot} availability to ${modeLabel}`);
+                            }}
+                            className="px-2 py-1 rounded-lg text-[11px] font-bold bg-white border border-purple-200 text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500"
+                          >
+                            {SLOT_TYPE_MODES.map((m) => (
+                              <option key={m.value} value={m.value}>{m.label}</option>
+                            ))}
+                          </select>
                           <button
                             type="button"
                             onClick={() =>
@@ -1388,14 +1428,19 @@ export default function SiteFeaturesStudio({ initialSubTab = 'forms' }) {
                             type="button"
                             onClick={() => {
                               if (!window.confirm(`Remove time window "${slot}"?`)) return;
-                              updateFeatures((p) => ({
-                                ...p,
-                                hivScreening: {
-                                  ...p.hivScreening,
-                                  slots: (p.hivScreening.slots || []).filter((s) => s !== slot),
-                                  closedSlots: (p.hivScreening.closedSlots || []).filter((s) => s !== slot)
-                                }
-                              }), `Removed time window ${slot}`);
+                              updateFeatures((p) => {
+                                const nextTypes = { ...(p.hivScreening.slotTypes || {}) };
+                                delete nextTypes[slot];
+                                return {
+                                  ...p,
+                                  hivScreening: {
+                                    ...p.hivScreening,
+                                    slots: (p.hivScreening.slots || []).filter((s) => s !== slot),
+                                    closedSlots: (p.hivScreening.closedSlots || []).filter((s) => s !== slot),
+                                    slotTypes: nextTypes
+                                  }
+                                };
+                              }, `Removed time window ${slot}`);
                             }}
                             title={`Remove ${slot}`}
                             className="p-1 text-rose-600 hover:text-rose-800 cursor-pointer"

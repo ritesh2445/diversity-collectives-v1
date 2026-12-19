@@ -232,4 +232,46 @@ describe('STI and HIV Screening Appointment Scheduling', () => {
     assert.ok(studioSrc.includes('Custom Website CTAs &amp; Popups'), 'Admin Panel includes Custom CTA Management');
     assert.ok(studioSrc.includes('Add Custom CTA'), 'Admin Panel allows creating new CTAs');
   });
+
+  it('10. supports PrEP Navigation appointment type, per-slot restrictions (both/sti/prep), and dynamic confirmation email', () => {
+    const customFeatures = saveSiteFeatures({
+      hivScreening: {
+        slots: [...DEFAULT_HIV_SCREENING_SLOTS],
+        slotCapacity: 1,
+        slotTypes: {
+          '3:00 PM – 3:30 PM': 'sti',
+          '3:30 PM – 4:00 PM': 'prep',
+          '4:00 PM – 4:30 PM': 'both'
+        }
+      }
+    });
+
+    // Default unspecified slots must default to 'both'
+    assert.strictEqual(customFeatures.hivScreening.slotTypes['4:30 PM – 5:00 PM'], 'both');
+
+    const stiSlots = getSlotAvailability('hiv', '2027-01-04', customFeatures, {}, 'sti');
+    const prepSlots = getSlotAvailability('hiv', '2027-01-04', customFeatures, {}, 'prep');
+
+    assert.strictEqual(stiSlots.find((s) => s.slot === '3:00 PM – 3:30 PM')?.isAllowedForType, true);
+    assert.strictEqual(stiSlots.find((s) => s.slot === '3:30 PM – 4:00 PM')?.isAllowedForType, false);
+    assert.strictEqual(stiSlots.find((s) => s.slot === '4:00 PM – 4:30 PM')?.isAllowedForType, true);
+
+    assert.strictEqual(prepSlots.find((s) => s.slot === '3:00 PM – 3:30 PM')?.isAllowedForType, false);
+    assert.strictEqual(prepSlots.find((s) => s.slot === '3:30 PM – 4:00 PM')?.isAllowedForType, true);
+    assert.strictEqual(prepSlots.find((s) => s.slot === '4:00 PM – 4:30 PM')?.isAllowedForType, true);
+
+    // Dynamic PrEP Navigation confirmation email
+    const prepEmail = templateInquiryAcknowledgment({
+      type: 'appointment',
+      appointmentType: 'prep',
+      service: 'PrEP Navigation',
+      name: 'Taylor Cruz',
+      subject: 'PrEP Navigation Slot: 2027-01-04 (3:30 PM – 4:00 PM)',
+      date: '2027-01-04',
+      slot: '3:30 PM – 4:00 PM'
+    });
+    assert.strictEqual(prepEmail.subject, 'Confidential PrEP Navigation Appointment Confirmation');
+    assert.match(prepEmail.html, /PrEP Navigation/);
+    assert.match(prepEmail.text, /Appointment Type: PrEP Navigation/);
+  });
 });

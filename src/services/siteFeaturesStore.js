@@ -25,6 +25,36 @@ export const DEFAULT_HIV_SCREENING_SLOTS = [
   '6:30 PM – 7:00 PM'
 ];
 
+export const APPOINTMENT_TYPES = [
+  { id: 'sti', label: 'STI Screening', serviceName: 'STI Screening' },
+  { id: 'prep', label: 'PrEP Navigation', serviceName: 'PrEP Navigation' }
+];
+
+export const SLOT_TYPE_MODES = [
+  { value: 'both', label: 'Both STI and PrEP' },
+  { value: 'sti', label: 'STI only' },
+  { value: 'prep', label: 'PrEP only' }
+];
+
+export function normalizeSlotTypeMode(value) {
+  const v = String(value || '').trim().toLowerCase();
+  if (v === 'sti' || v === 'prep' || v === 'both') return v;
+  return 'both';
+}
+
+export function normalizeAppointmentType(value) {
+  const v = String(value || '').trim().toLowerCase();
+  if (v === 'prep' || v.includes('prep')) return 'prep';
+  return 'sti';
+}
+
+export function isSlotAllowedForAppointmentType(slotMode, appointmentType) {
+  if (!appointmentType) return true;
+  const mode = normalizeSlotTypeMode(slotMode);
+  const target = normalizeAppointmentType(appointmentType);
+  return mode === 'both' || mode === target;
+}
+
 const LEGACY_HIV_HOURLY_SLOTS = [
   '3:00 PM – 4:00 PM',
   '4:00 PM – 5:00 PM',
@@ -325,11 +355,17 @@ function mergeFeatures(raw) {
       const resolvedCapacity = isLegacyHourly && Number(rawHiv.slotCapacity) === 4
         ? 1
         : Math.max(1, Number(rawHiv.slotCapacity || base.hivScreening.slotCapacity));
+      const rawSlotTypes = rawHiv.slotTypes && typeof rawHiv.slotTypes === 'object' ? rawHiv.slotTypes : {};
+      const normalizedSlotTypes = {};
+      for (const s of resolvedSlots) {
+        normalizedSlotTypes[s] = normalizeSlotTypeMode(rawSlotTypes[s]);
+      }
       return {
         ...base.hivScreening,
         ...rawHiv,
         slotCapacity: resolvedCapacity,
         slots: resolvedSlots,
+        slotTypes: normalizedSlotTypes,
         closedSlots: Array.isArray(rawHiv.closedSlots) ? rawHiv.closedSlots : [],
         allowedDates: Array.isArray(rawHiv.allowedDates) ? rawHiv.allowedDates : [],
         blockedDates: Array.isArray(rawHiv.blockedDates) ? rawHiv.blockedDates : [],
@@ -542,11 +578,12 @@ export function computeFlexSpaceStatus(flexConfig, now = new Date()) {
   return { status: 'closed', isAvailable: false, label: 'Outside Automated Hours (Reserve Ahead)', mode: 'auto' };
 }
 
-export function getSlotAvailability(kind, dateStr, features = getSiteFeatures(), dbBookedSlots = null) {
+export function getSlotAvailability(kind, dateStr, features = getSiteFeatures(), dbBookedSlots = null, appointmentType = null) {
   const cfg = kind === 'hiv' ? features.hivScreening : features.flexSpace;
   const capacity = Math.max(1, Number(cfg.slotCapacity || 1));
   const bookings = Array.isArray(cfg.bookings) ? cfg.bookings : [];
   const closedSlots = new Set(Array.isArray(cfg.closedSlots) ? cfg.closedSlots : []);
+  const slotTypesMap = kind === 'hiv' && cfg.slotTypes && typeof cfg.slotTypes === 'object' ? cfg.slotTypes : {};
   const isGloballyClosed = kind === 'hiv'
     ? cfg.bookingStatus === 'closed'
     : cfg.manualStatus === 'closed';
@@ -574,19 +611,25 @@ export function getSlotAvailability(kind, dateStr, features = getSiteFeatures(),
     const dbBookedCount = dateStr ? (dbSlotCountMap.get(slot) || 0) : 0;
     const bookedCount = hasAuthoritativeDb ? dbBookedCount : localBookedCount;
     const isClosed = isGloballyClosed || closedSlots.has(slot);
-    const remaining = isClosed ? 0 : Math.max(0, capacity - bookedCount);
+    const allowedType = kind === 'hiv' ? normalizeSlotTypeMode(slotTypesMap[slot]) : 'both';
+    const isAllowedForType = kind === 'hiv'
+      ? isSlotAllowedForAppointmentType(allowedType, appointmentType)
+      : true;
+    const remaining = (isClosed || !isAllowedForType) ? 0 : Math.max(0, capacity - bookedCount);
     return {
       slot,
       capacity,
       bookedCount,
       remaining,
       isClosed,
+      allowedType,
+      isAllowedForType,
       isFull: remaining === 0
     };
   });
 }
 
-export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, voicemailConsent, smsConsent, emailConsent, purpose, service, preferredLanguage, notes, validateDate = false }) {
+export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, voicemailConsent, smsConsent, emailConsent, purpose, service, appointmentType, preferredLanguage, notes, validateDate = false }) {
   if (!date || !slot) {
     return { ok: false, error: 'Please choose both a date and an available time slot.' };
   }
@@ -617,12 +660,19 @@ export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, vo
     }
   }
 
-  const avail = getSlotAvailability(kind, date, features).find((s) => s.slot === slot);
+  const resolvedApptType = kind === 'hiv'
+    ? (appointmentType ? normalizeAppointmentType(appointmentType) : (service && /prep/i.test(service) ? 'prep' : 'sti'))
+    : null;
+  const avail = getSlotAvailability(kind, date, features, null, resolvedApptType).find((s) => s.slot === slot);
   if (!avail) {
     return { ok: false, error: `The "${slot}" slot is not available.` };
   }
   if (avail.isClosed) {
     return { ok: false, error: `The "${slot}" slot is currently closed by clinic administration. Please select another slot.` };
+  }
+  if (!avail.isAllowedForType) {
+    const label = resolvedApptType === 'prep' ? 'PrEP Navigation' : 'STI Screening';
+    return { ok: false, error: `The "${slot}" slot is not available for ${label}. Please select another slot.` };
   }
   if (avail.remaining <= 0) {
     return { ok: false, error: `Sorry, the "${slot}" slot on ${date} is now full. Please select another slot.` };
@@ -639,7 +689,8 @@ export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, vo
     smsConsent: String(smsConsent || '').trim(),
     emailConsent: String(emailConsent || '').trim(),
     purpose: String(purpose || '').trim(),
-    service: String(service || '').trim(),
+    appointmentType: resolvedApptType || '',
+    service: String(service || (resolvedApptType === 'prep' ? 'PrEP Navigation' : 'STI Screening')).trim(),
     preferredLanguage: String(preferredLanguage || '').trim(),
     notes: String(notes || '').trim(),
     status: 'confirmed',

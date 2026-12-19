@@ -1044,7 +1044,7 @@ export function templateEventRsvpStaffNotification({
 /**
  * 17. Specialized Inquiry Acknowledgment (Appointments, Resource Submit, Community Circles)
  */
-export function templateInquiryAcknowledgment({ type = 'general', name = 'Community Friend', subject = 'Your Submission', date = '', slot = '', reference = '', email = '', frontendBaseUrl = 'https://diversitycollective.org' }) {
+export function templateInquiryAcknowledgment({ type = 'general', name = 'Community Friend', subject = 'Your Submission', date = '', slot = '', service = '', appointmentType = '', reference = '', email = '', frontendBaseUrl = 'https://diversitycollective.org' }) {
   if (type === 'appointment') {
     let resolvedDate = String(date || '').trim();
     let resolvedSlot = String(slot || '').trim();
@@ -1056,6 +1056,16 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
       }
     }
 
+    const isPrep =
+      String(appointmentType || '').trim().toLowerCase() === 'prep' ||
+      /prep/i.test(String(service || '')) ||
+      /prep/i.test(String(subject || ''));
+
+    const serviceDisplay = isPrep ? 'PrEP Navigation' : 'Comprehensive STI and HIV Screenings';
+    const heading = isPrep
+      ? 'Confidential PrEP Navigation Appointment Confirmation'
+      : 'Confidential STI and HIV Screening Appointment Confirmation';
+
     const baseUrl = String(frontendBaseUrl || 'https://diversitycollective.org').replace(/\/+$/, '');
     const cancelParams = new URLSearchParams();
     if (reference) cancelParams.set('cancel', reference);
@@ -1063,16 +1073,16 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
     if (resolvedDate) cancelParams.set('date', resolvedDate);
     const cancelUrl = `${baseUrl}/appointments${cancelParams.toString() ? `?${cancelParams.toString()}` : ''}#cancel`;
 
-    const heading = 'Confidential STI and HIV Screening Appointment Confirmation';
     const contentHtml = `
       <p style="font-size: 15px; line-height: 1.6; margin-top: 0; color: #334155;">
         Hi <strong>${name}</strong>,
       </p>
       <p style="font-size: 15px; line-height: 1.6; color: #334155;">
-        Your confidential <strong>Comprehensive STI and HIV Screenings</strong> appointment has been successfully scheduled and confirmed.
+        Your confidential <strong>${serviceDisplay}</strong> appointment has been successfully scheduled and confirmed.
       </p>
       <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin: 18px 0; font-size: 14px; color: #1e293b;">
-        <p style="margin: 0 0 8px 0;"><strong>Service:</strong> Comprehensive STI and HIV Screenings (Free &amp; Confidential)</p>
+        <p style="margin: 0 0 8px 0;"><strong>Appointment Type:</strong> ${isPrep ? 'PrEP Navigation' : 'STI Screening'}</p>
+        <p style="margin: 0 0 8px 0;"><strong>Service:</strong> ${serviceDisplay} (Free &amp; Confidential)</p>
         ${resolvedDate ? `<p style="margin: 0 0 8px 0;"><strong>Appointment Date:</strong> ${resolvedDate}</p>` : ''}
         ${resolvedSlot ? `<p style="margin: 0 0 8px 0;"><strong>Appointment Time:</strong> ${resolvedSlot}</p>` : ''}
         ${reference ? `<p style="margin: 0 0 8px 0;"><strong>Confirmation ID:</strong> <code style="background:#e2e8f0;padding:2px 6px;border-radius:4px;font-size:12px;">${reference}</code></p>` : ''}
@@ -1101,9 +1111,9 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
     const refLine = reference ? `\nConfirmation ID: ${reference}` : '';
 
     return {
-      subject: 'Confidential STI and HIV Screening Appointment Confirmation',
+      subject: heading,
       html: baseEmailWrapper({ title: heading, headerSubtitle: 'Confirmed Appointment Details', contentHtml }),
-      text: `Hi ${name},\n\nYour confidential Comprehensive STI and HIV Screenings appointment has been successfully scheduled and confirmed.\n\nService: Comprehensive STI and HIV Screenings (Free & Confidential)${dateLine}${timeLine}${refLine}\nLocation: ${DCVC_ADDRESS}\n\nPrivacy Notice: Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.\n\nPlease arrive a few minutes before your scheduled time. Need to cancel? You can cancel online anytime without contacting staff:\n${cancelUrl}\n\nWarmly,\nDiversity Collective Ventura County\n${DCVC_ADDRESS}`
+      text: `Hi ${name},\n\nYour confidential ${serviceDisplay} appointment has been successfully scheduled and confirmed.\n\nAppointment Type: ${isPrep ? 'PrEP Navigation' : 'STI Screening'}\nService: ${serviceDisplay} (Free & Confidential)${dateLine}${timeLine}${refLine}\nLocation: ${DCVC_ADDRESS}\n\nPrivacy Notice: Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.\n\nPlease arrive a few minutes before your scheduled time. Need to cancel? You can cancel online anytime without contacting staff:\n${cancelUrl}\n\nWarmly,\nDiversity Collective Ventura County\n${DCVC_ADDRESS}`
     };
   }
 

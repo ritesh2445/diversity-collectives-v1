@@ -40,7 +40,6 @@ import '../services/cmsStore';
 export const DEFAULT_NAV_LABELS = {
   about: 'About',
   programs: 'Programs',
-  community: 'Community',
   communityExchange: 'Community Exchange',
   training: 'Trainings',
   events: 'Events',
@@ -205,12 +204,12 @@ export default function Header() {
   const navText = (key, i18nKey) =>
     resolveHeaderNavLabel(navLabels, key, i18nKey, DEFAULT_NAV_LABELS[key] || '');
 
-  const communityNavSubItems = [
+  const programsNavSubItems = [
     {
-      label: navText('community', 'nav_community'),
-      to: "/community",
-      icon: Users,
-      desc: translationService.t('nav_desc_community', "Affirming peer circles & gatherings")
+      label: navText('programs', 'nav_programs'),
+      to: "/programs",
+      icon: Sparkles,
+      desc: translationService.t('nav_desc_programs', "DCVC programs, peer groups & support circles")
     },
     {
       label: navText('communityExchange', 'nav_community_exchange'),
@@ -222,8 +221,7 @@ export default function Header() {
 
   const primaryNavItems = [
     { label: navText('about', 'nav_about'), to: "/about", icon: Info, desc: translationService.t('nav_desc_about', "Mission, history & 10-year leadership") },
-    { label: navText('programs', 'nav_programs'), to: "/programs", icon: Sparkles, desc: translationService.t('nav_desc_programs', "Free HIV/STI testing & youth groups") },
-    { label: navText('community', 'nav_community'), to: "/community", icon: Users, desc: translationService.t('nav_desc_community', "Affirming peer circles & gatherings"), subItems: communityNavSubItems },
+    { label: navText('programs', 'nav_programs'), to: "/programs", icon: Sparkles, desc: translationService.t('nav_desc_programs', "DCVC programs, peer groups & support circles"), subItems: programsNavSubItems },
     { label: navText('training', 'nav_training'), to: "/training", icon: Sparkles, desc: translationService.t('nav_desc_training', "P.R.I.D.E. cultural competency & workshops") },
     { label: navText('events', 'nav_events'), to: "/events", icon: Calendar, desc: translationService.t('nav_desc_events', "Pride prom, galas & workshops") },
     { label: navText('stiTesting', 'nav_sti_testing'), to: "/appointments", icon: HeartPulse, desc: translationService.t('nav_desc_sti_testing', "Free, confidential HIV & STI screenings") }
@@ -255,7 +253,7 @@ export default function Header() {
 
   const isSecondaryActive = secondaryNavItems.some((item) => isRouteActive(item.to));
 
-  const isCommunityActive = isRouteActive('/community') || isRouteActive('/community-exchange');
+  const isCommunityActive = isRouteActive('/programs') || isRouteActive('/community') || isRouteActive('/community-exchange');
 
   return (
     <>
@@ -365,7 +363,7 @@ export default function Header() {
                         }`}
                       >
                         <Link
-                          to="/community"
+                          to="/programs"
                           onClick={() => setCommunityOpen(false)}
                           className="pl-2.5 2xl:pl-3 pr-1 py-1.5 2xl:py-2 text-xs 2xl:text-sm font-bold whitespace-nowrap inline-block"
                         >
@@ -383,7 +381,7 @@ export default function Header() {
                           }}
                           aria-expanded={communityOpen}
                           aria-haspopup="true"
-                          aria-label="Toggle Community options"
+                          aria-label="Toggle Programs options"
                           className="pr-2 pl-0.5 py-1.5 2xl:py-2 inline-flex items-center cursor-pointer"
                         >
                           <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${communityOpen ? 'rotate-180' : ''}`} />

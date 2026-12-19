@@ -5504,7 +5504,6 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                 fields: [
                   { key: 'about', label: 'About (/about)' },
                   { key: 'programs', label: 'Programs (/programs)' },
-                  { key: 'community', label: 'Community (/community)' },
                   { key: 'communityExchange', label: 'Community Exchange (/community-exchange)' },
                   { key: 'training', label: 'Trainings (/training)' },
                   { key: 'events', label: 'Events (/events)' },
@@ -5644,9 +5643,9 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                 {
                   key: 'programs',
                   label: 'Programs Page (/programs)',
-                  eyebrow: 'COMMUNITY CARE & CLINICAL SERVICES',
-                  headline: 'Our Programs & Affirming Spaces.',
-                  description: 'Every program at Diversity Collective is created with a trauma-informed, culturally affirming approach to empower LGBTQ+ individuals from youth to elderhood.'
+                  eyebrow: 'DCVC PROGRAMS & AFFIRMING PEER CIRCLES',
+                  headline: 'Programs',
+                  description: '"We believe in the freedom to be your authentic self, both at home & in the community." Explore all DCVC programs, health services, and affirming peer support groups meeting regularly at our Community Resource Center.'
                 },
                 {
                   key: 'resources',
@@ -5661,13 +5660,6 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   eyebrow: 'ESTABLISHED 2014 · 501(C)(3) NONPROFIT',
                   headline: 'Advocacy, safety & celebration since 2014.',
                   description: '"We believe that all people deserve a diverse, inclusive, accepting, and welcoming safe space. In lifting each other up even when it\'s hard, we build allies, opportunities, and resources to live our best lives."'
-                },
-                {
-                  key: 'community',
-                  label: 'Community Circles (/community)',
-                  eyebrow: 'AFFIRMING PEER CIRCLES & GATHERINGS',
-                  headline: 'Find Your Community & Authentic Belonging.',
-                  description: '"We believe in the freedom to be your authentic self, both at home & in the community." Connect with peer support groups meeting regularly at our Community Resource Center.'
                 },
                 {
                   key: 'getInvolved',

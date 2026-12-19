@@ -22,7 +22,7 @@ import {
   Star,
   Lock
 } from 'lucide-react';
-import { useLiveCommunityGroups } from '../hooks/useCmsLive';
+import { useLiveCommunityGroups, useLivePrograms } from '../hooks/useCmsLive';
 import { getCommunityGroupData } from '../data/communityData';
 import { submitInquiry } from '../services/api';
 import CardSpotlight from '../components/CardSpotlight';
@@ -31,8 +31,29 @@ import { useScrollLock } from '../utils/scrollLock';
 import { cmsStore } from '../services/cmsStore';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 
+function normalizeProgramKey(value) {
+  const s = String(value || '')
+    .toLowerCase()
+    .replace(/by\s+the\s+transverse|by\s+transverse/g, '')
+    .replace(/youth\s+group|support\s+group|group|chapter|educational\s+training/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (s.includes('trans peer') || s.includes('transverse')) return 'transverse';
+  if (s.includes('rainbow umbrella')) return 'rainbow-umbrella';
+  if (s.includes('little unicorns')) return 'little-unicorns';
+  if (s.includes('queer adulting')) return 'queer-adulting';
+  if (s.includes('silver collective')) return 'silver-collective';
+  if (s.includes('diversity toastmasters') || s.includes('toastmasters')) return 'diversity-toastmasters';
+  if (s.includes('pflag')) return 'pflag-ventura';
+  if (s.includes('narcotics anonymous')) return 'narcotics-anonymous';
+  if (s.includes('diversity shines') || s.includes('shines')) return 'diversity-shines';
+  if (s.includes('mens collective') || s.includes('men s collective')) return 'mens-collective';
+  return s;
+}
+
 export default function Community() {
   const communityGroups = useLiveCommunityGroups();
+  const programs = useLivePrograms();
   const [selectedFilter, setSelectedFilter] = useState('All');
   
   // Modals state
@@ -57,20 +78,96 @@ export default function Community() {
   });
   const [proposeSubmitted, setProposeSubmitted] = useState(false);
 
-  const categories = [
-    'All', 
-    'Youth Peer Support', 
-    'Adult Peer Support', 
-    'Trans & Non-Binary Support', 
-    'Seniors / 55+', 
-    'Professional & Personal Growth', 
-    'Family & Ally Support', 
-    'Recovery & Wellness'
-  ];
+  // Merge all existing Programs and Community Groups into a unified, deduplicated directory
+  // preserving every program's image, description, age group, schedule, /programs/:slug link,
+  // and every community group's Explore modal (overview, announcements, stories/blog).
+  const unifiedEntries = React.useMemo(() => {
+    const groupByKey = new Map();
+    const matchedGroupIndices = new Set();
 
-  const filteredGroups = selectedFilter === 'All' 
-    ? communityGroups 
-    : communityGroups.filter(g => g.category === selectedFilter);
+    (communityGroups || []).forEach((g, idx) => {
+      const slugKey = g.link && g.link.startsWith('/programs/') ? g.link.replace('/programs/', '').trim().toLowerCase() : '';
+      const nameKey = normalizeProgramKey(g.name);
+      if (slugKey) groupByKey.set(slugKey, { group: g, idx });
+      if (nameKey) groupByKey.set(nameKey, { group: g, idx });
+    });
+
+    const merged = [];
+
+    (programs || []).forEach((prog) => {
+      const slug = String(prog.slug || '').trim().toLowerCase();
+      const nameKey = normalizeProgramKey(prog.title || prog.name);
+      const match = (slug && groupByKey.get(slug)) || (nameKey && groupByKey.get(nameKey)) || null;
+      const g = match?.group || null;
+      if (match) matchedGroupIndices.add(match.idx);
+
+      const resolvedCategory = g?.category || (
+        slug === 'diversity-shines' ? 'Health & Wellness'
+        : slug === 'pride-training' ? 'Education & Training'
+        : slug === 'community-resource-center' ? 'Resource Center'
+        : 'DCVC Program'
+      );
+
+      merged.push({
+        ...(g || {}),
+        id: prog.id || prog.slug || g?.id || g?.name,
+        slug: prog.slug || g?.slug || '',
+        name: prog.title || g?.name || 'DCVC Program',
+        tagline: prog.tagline || '',
+        category: resolvedCategory,
+        entryType: g ? 'Program & Community Group' : 'DCVC Program',
+        isDcvcProgram: true,
+        isCommunityGroup: Boolean(g),
+        ages: g?.ages || prog.audience || '',
+        frequency: prog.schedule || g?.frequency || 'Scheduled at DCVC',
+        location: prog.location || g?.location || 'DCVC Community Resource Center',
+        description: prog.summary || prog.description || g?.description || '',
+        overview: g?.overview || prog.description || prog.summary || '',
+        amenities: Array.isArray(prog.amenities) ? prog.amenities : [],
+        guidelines: g?.guidelines || (Array.isArray(prog.amenities) ? prog.amenities : []),
+        image: prog.heroImage || (Array.isArray(prog.images) && prog.images[0]) || g?.image || '/images/community-gathering.jpg',
+        contact: prog.contactEmail || g?.contact || '',
+        programLink: prog.ctaLink || (prog.slug ? `/programs/${prog.slug}` : (g?.link && g.link.startsWith('/programs/') ? g.link : '')),
+        programCtaText: prog.ctaText || 'View Program',
+        externalLink: g?.externalLink || '',
+        externalLinkLabel: g?.externalLinkLabel || '',
+        showExternalLink: g?.showExternalLink,
+        announcements: g?.announcements,
+        stories: g?.stories || g?.blogPosts,
+        facilitator: g?.facilitator
+      });
+    });
+
+    // Append any Community Groups that are not already represented by a Program entry (e.g., Men's Collective or custom admin groups)
+    (communityGroups || []).forEach((g, idx) => {
+      if (matchedGroupIndices.has(idx)) return;
+      merged.push({
+        ...g,
+        id: g.id || g.slug || g.name,
+        entryType: 'Community Peer Group',
+        isDcvcProgram: false,
+        isCommunityGroup: true,
+        programLink: g.link && g.link.startsWith('/programs/') ? g.link : '',
+        programCtaText: 'View Program'
+      });
+    });
+
+    return merged;
+  }, [programs, communityGroups]);
+
+  const categories = React.useMemo(() => {
+    const base = ['All', 'DCVC Programs', 'Community Peer Groups'];
+    const dynamic = Array.from(new Set(unifiedEntries.map((item) => item.category).filter(Boolean)));
+    return [...base, ...dynamic.filter((c) => !base.includes(c))];
+  }, [unifiedEntries]);
+
+  const filteredGroups = selectedFilter === 'All'
+    ? unifiedEntries
+    : selectedFilter === 'DCVC Programs'
+      ? unifiedEntries.filter((g) => g.isDcvcProgram)
+      : selectedFilter === 'Community Peer Groups'
+        ? unifiedEntries.filter((g) => g.isCommunityGroup)
+        : unifiedEntries.filter((g) => g.category === selectedFilter);
 
   // Open Details Modal
   const handleOpenDetails = (group, defaultTab = 'details') => {
@@ -185,18 +282,13 @@ export default function Community() {
 
         <div className="max-w-3xl relative z-10 flex flex-col gap-4">
           <span className="glass-pill text-xs font-bold text-[#5A1E65] bg-purple-50 border-purple-200/90 shadow-xs w-fit">
-            {cmsStore.getSettings()?.pageCopy?.community?.eyebrow || 'AFFIRMING PEER CIRCLES & GATHERINGS'}
+            {cmsStore.getSettings()?.pageCopy?.programs?.eyebrow || 'DCVC PROGRAMS & AFFIRMING PEER CIRCLES'}
           </span>
           <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight text-slate-950 leading-[1.05]">
-            {cmsStore.getSettings()?.pageCopy?.community?.headline || (
-              <>
-                Find Your Community &amp; <br />
-                <span className="font-serif italic font-normal text-[#5A1E65]">Authentic Belonging.</span>
-              </>
-            )}
+            {cmsStore.getSettings()?.pageCopy?.programs?.headline || 'Programs'}
           </h1>
           <p className="font-serif italic text-xl md:text-2xl text-slate-700 leading-relaxed pt-2">
-            {cmsStore.getSettings()?.pageCopy?.community?.description || '"We believe in the freedom to be your authentic self, both at home & in the community." Connect with peer support groups meeting regularly at our Community Resource Center.'}
+            {cmsStore.getSettings()?.pageCopy?.programs?.description || '"We believe in the freedom to be your authentic self, both at home & in the community." Explore all DCVC programs, health services, and affirming peer support groups meeting regularly at our Community Resource Center.'}
           </p>
         </div>
 
@@ -270,11 +362,26 @@ export default function Community() {
                   {/* Title & Tagline */}
                   <div>
                     <span className="text-[11px] font-black uppercase tracking-wider block mb-1 text-[#5A1E65]">
-                      AFFIRMING COMMUNITY GROUP
+                      {group.isDcvcProgram && group.isCommunityGroup
+                        ? 'DCVC PROGRAM & PEER CIRCLE'
+                        : group.isDcvcProgram
+                          ? 'DCVC PROGRAM'
+                          : 'AFFIRMING COMMUNITY GROUP'}
                     </span>
                     <h2 className="font-display text-2xl sm:text-3xl font-black text-slate-900 group-hover:text-[#5A1E65] transition-colors tracking-tight leading-tight line-clamp-2">
-                      {group.name}
+                      {group.programLink ? (
+                        <Link to={group.programLink} className="hover:text-[#5A1E65] transition-colors">
+                          {group.name}
+                        </Link>
+                      ) : (
+                        group.name
+                      )}
                     </h2>
+                    {group.tagline && (
+                      <p className="text-xs font-semibold text-purple-800/80 mt-1 line-clamp-1">
+                        {group.tagline}
+                      </p>
+                    )}
                   </div>
 
                   {/* Description */}
@@ -325,6 +432,15 @@ export default function Community() {
                   {/* Primary Action Buttons pinned to bottom with mt-auto */}
                   <div className="pt-4 mt-auto border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2.5">
+                      {group.programLink && (
+                        <Link
+                          to={group.programLink}
+                          className="py-2.5 px-4 text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5A1E65] to-purple-700 hover:from-purple-900 hover:to-fuchsia-800 !text-white shadow-sm transition-all"
+                        >
+                          <span>{group.programCtaText || 'View Program'}</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </Link>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleOpenDetails(group, 'details')}
