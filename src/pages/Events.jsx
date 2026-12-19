@@ -40,7 +40,7 @@ import {
 } from '../utils/eventDates';
 import { translationService } from '../services/translationService';
 import {
-  generate2027CalendarData,
+  generateCalendarDataForYear,
   mergeCmsEventsWith2027Calendar,
   CALENDAR_CLASSIFICATIONS
 } from '../utils/annualCalendar2027';
@@ -60,11 +60,6 @@ export default function Events() {
 
   const [rawEvents, setRawEvents] = useState(() => cmsStore.getEvents());
   const [weeklySchedule, setWeeklySchedule] = useState(() => cmsStore.getWeeklySchedule?.() || []);
-  const calendar2027 = useMemo(() => generate2027CalendarData(), []);
-  const events = useMemo(
-    () => mergeCmsEventsWith2027Calendar(rawEvents, weeklySchedule),
-    [rawEvents, weeklySchedule]
-  );
   const [selectedClassification, setSelectedClassification] = useState('All');
   const sigScrollRef = React.useRef(null);
   const [sigPageIdx, setSigPageIdx] = useState(0);
@@ -97,6 +92,14 @@ export default function Events() {
     findBestCalendarMonth(cmsStore.getEvents())
   );
   const [selectedDateFilter, setSelectedDateFilter] = useState(null);
+
+  const calendarYear = currentCalendarDate.getFullYear();
+  const calendarMonth = currentCalendarDate.getMonth(); // 0-11
+  const calendar2027 = useMemo(() => generateCalendarDataForYear(calendarYear), [calendarYear]);
+  const events = useMemo(
+    () => mergeCmsEventsWith2027Calendar(rawEvents, weeklySchedule, calendarYear),
+    [rawEvents, weeklySchedule, calendarYear]
+  );
 
   useEffect(() => {
     const unsubscribe = cmsStore.subscribe((data) => {
@@ -152,8 +155,6 @@ export default function Events() {
   }, [events]);
 
   // Calendar calculations for selected month
-  const calendarYear = currentCalendarDate.getFullYear();
-  const calendarMonth = currentCalendarDate.getMonth(); // 0-11
   const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
   const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay(); // 0 (Sun) to 6 (Sat)
 
@@ -910,8 +911,8 @@ export default function Events() {
           </MobileCarousel>
         )}
 
-        {/* Undated Monthly Signature Events for Selected 2027 Month (e.g., May & July 2027 — Date TBD) */}
-        {calendarYear === 2027 &&
+        {/* Undated Monthly Signature Events for Selected Year Month (e.g., May & July — Date TBD) */}
+        {calendarYear >= 2027 &&
           Array.isArray(calendar2027.undatedByMonth[calendarMonth]) &&
           calendar2027.undatedByMonth[calendarMonth].length > 0 &&
           (selectedClassification === 'All' || selectedClassification === 'Signature Event' || selectedClassification === 'DCVC Program') && (
@@ -920,10 +921,10 @@ export default function Events() {
               <div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
                   <Sparkles className="w-3 h-3" />
-                  <span>{currentMonthName} 2027 · Signature Events (Exact Date TBD)</span>
+                  <span>{currentMonthName} {calendarYear} · Signature Events (Exact Date TBD)</span>
                 </span>
                 <h3 className="font-display text-xl font-black text-slate-950 mt-2">
-                  Signature Celebrations Scheduled in {currentMonthName} 2027
+                  Signature Celebrations Scheduled in {currentMonthName} {calendarYear}
                 </h3>
               </div>
             </div>

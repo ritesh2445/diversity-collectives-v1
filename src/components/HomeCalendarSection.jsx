@@ -24,15 +24,15 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
     });
   }, []);
 
-  const mergedEvents = useMemo(
-    () => mergeCmsEventsWith2027Calendar(events, weeklySchedule),
-    [events, weeklySchedule]
-  );
-
   const now = new Date();
   const [viewYear, setViewYear] = useState(() => props.initialYear || now.getFullYear());
   const [viewMonth, setViewMonth] = useState(() => (typeof props.initialMonth === 'number' ? props.initialMonth : now.getMonth()));
   const [selectedDay, setSelectedDay] = useState(now.getDate());
+
+  const mergedEvents = useMemo(
+    () => mergeCmsEventsWith2027Calendar(events, weeklySchedule, viewYear),
+    [events, weeklySchedule, viewYear]
+  );
 
   const eventMap = useMemo(() => {
     const map = new Map();

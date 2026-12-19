@@ -161,4 +161,34 @@ describe('DCVC 2027 Annual Community Calendar Engine', () => {
     const jan4Shines = merged.filter((e) => e.isoDate === '2027-01-04' && (/shines|hiv/i.test(e.title)));
     assert.strictEqual(jan4Shines.length, 1);
   });
+
+  it('recurs indefinitely into 2028, 2029, and future years while supporting single-date cancel and single-date reschedule overrides', () => {
+    const merged2028 = mergeCmsEventsWith2027Calendar(
+      [
+        // Single-date cancel on Jan 27, 2028 ONLY
+        { id: 'cancel-lu-jan28', title: 'Little Unicorns', isoDate: '2028-01-27', isCancelled: true, cancellationNotice: 'Holiday closure' },
+        // Single-date reschedule of Feb 24, 2028 -> Feb 17, 2028 ONLY
+        { id: 'move-lu-feb28', title: 'Little Unicorns', isoDate: '2028-02-17', rescheduledFromIso: '2028-02-24', isRescheduled: true, time: '1:00 PM – 3:00 PM' }
+      ],
+      [],
+      2028
+    );
+
+    const lu2028 = merged2028.filter((e) => e.title === 'Little Unicorns');
+    assert.strictEqual(lu2028.length, 12, 'All 12 months of 2028 populated');
+    assert.strictEqual(lu2028.find((e) => e.isoDate === '2028-01-27')?.isCancelled, true, 'Only Jan 27 cancelled');
+    assert.strictEqual(lu2028.some((e) => e.isoDate === '2028-02-24'), false, 'Original moved date Feb 24 suppressed');
+    assert.strictEqual(lu2028.some((e) => e.isoDate === '2028-02-17'), true, 'Rescheduled date Feb 17 present');
+    assert.strictEqual(lu2028.find((e) => e.isoDate === '2028-03-30')?.isCancelled, false, 'Future 2028 dates remain active');
+
+    // Biweekly Trans Peer Group continues seamlessly from 2027-12-26 -> 2028-01-09
+    const tp2028 = merged2028.filter((e) => e.title === 'Trans Peer Group');
+    assert.strictEqual(tp2028[0].isoDate, '2028-01-09');
+    assert.ok(tp2028.length >= 26);
+
+    // 2029 also populates automatically without any separate year config
+    const merged2029 = mergeCmsEventsWith2027Calendar([], [], 2029);
+    assert.strictEqual(merged2029.filter((e) => e.title === 'Silver Collective').length, 12);
+    assert.strictEqual(merged2029.find((e) => e.title === 'World AIDS Day')?.isoDate, '2029-12-01');
+  });
 });

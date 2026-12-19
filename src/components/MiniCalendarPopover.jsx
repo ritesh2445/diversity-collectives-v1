@@ -24,12 +24,15 @@ export default function MiniCalendarPopover({ isOpen, onClose }) {
 
   const [rawEvents, setRawEvents] = useState(() => cmsStore.getEvents() || []);
   const [weeklySchedule, setWeeklySchedule] = useState(() => cmsStore.getWeeklySchedule?.() || []);
-  const events = useMemo(
-    () => mergeCmsEventsWith2027Calendar(rawEvents, weeklySchedule),
-    [rawEvents, weeklySchedule]
-  );
   const [cursorDate, setCursorDate] = useState(() => findBestCalendarMonth(cmsStore.getEvents() || []));
   const [selectedDay, setSelectedDay] = useState(null);
+
+  const year = cursorDate.getFullYear();
+  const monthIndex = cursorDate.getMonth();
+  const events = useMemo(
+    () => mergeCmsEventsWith2027Calendar(rawEvents, weeklySchedule, year),
+    [rawEvents, weeklySchedule, year]
+  );
 
   useEffect(() => {
     return cmsStore.subscribe((data) => {
@@ -56,8 +59,6 @@ export default function MiniCalendarPopover({ isOpen, onClose }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  const year = cursorDate.getFullYear();
-  const monthIndex = cursorDate.getMonth();
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
   const firstWeekday = new Date(year, monthIndex, 1).getDay();
 

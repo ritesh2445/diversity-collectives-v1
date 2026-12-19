@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { mergeCmsEventsWith2027Calendar } from '../../utils/annualCalendar2027';
 import {
   Building2,
   Users,
@@ -145,6 +146,8 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [rescheduleReason, setRescheduleReason] = useState('');
   const [rescheduleOnce, setRescheduleOnce] = useState(true);
+  const [recurringAdminYear, setRecurringAdminYear] = useState(2027);
+  const [recurringAdminMonth, setRecurringAdminMonth] = useState(0);
   const [showImportEventsModal, setShowImportEventsModal] = useState(false);
   const [importEventsRawText, setImportEventsRawText] = useState('');
   const [importEventsMode, setImportEventsMode] = useState('file'); // 'file' | 'paste'
@@ -1754,7 +1757,18 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
   const handleConfirmCancelToggle = async () => {
     if (!cancelModalEvent) return;
     const targetEvent = cancelModalEvent;
-    toggleCmsEventCancel(targetEvent.id, cancelNoticeText);
+    const existsInCms = (cmsData.events || []).some((e) => e && e.id === targetEvent.id);
+    if (!existsInCms && targetEvent.isGenerated2027) {
+      // Create a single-date cancellation override for THIS date only — future recurring dates remain active
+      cmsStore.saveEvent({
+        ...targetEvent,
+        isGenerated2027: false,
+        isCancelled: true,
+        cancellationNotice: cancelNoticeText
+      });
+    } else {
+      toggleCmsEventCancel(targetEvent.id, cancelNoticeText);
+    }
     refreshData();
     setCancelModalEvent(null);
     const syncRes = await waitForCmsPublish();
@@ -3477,6 +3491,123 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
               Open Signature Annual Events ({signatureEventsList.length}) →
             </button>
           </div>
+
+          {/* Simplified Upcoming Recurring Dates Panel — Cancel or Reschedule a Single Date Only */}
+          {(() => {
+            const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const mergedForAdminYear = mergeCmsEventsWith2027Calendar(
+              cmsData.events || [],
+              cmsData.weeklySchedule || [],
+              recurringAdminYear
+            );
+            const monthPrefix = `${recurringAdminYear}-${String(recurringAdminMonth + 1).padStart(2, '0')}-`;
+            const monthRecurringList = mergedForAdminYear
+              .filter((e) => e && String(e.isoDate || '').startsWith(monthPrefix))
+              .sort((a, b) => String(a.isoDate || '').localeCompare(String(b.isoDate || '')));
+
+            return (
+              <div className="p-5 rounded-3xl bg-gradient-to-br from-indigo-50/70 via-white to-purple-50/70 border-2 border-indigo-200/80 space-y-4 shadow-xs">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-200 text-[10px] font-black uppercase tracking-wider">
+                      Indefinite Recurring Calendar Control
+                    </span>
+                    <h4 className="font-display text-lg font-black text-slate-950 mt-1">
+                      Upcoming Recurring Dates — Cancel or Reschedule a Single Date
+                    </h4>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Recurring programs repeat automatically across 2027, 2028, and future years. Cancelling or rescheduling a date below affects <strong>only that specific date</strong> (deleting a series is managed separately in Weekly Schedule).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <select
+                      aria-label="Select recurring calendar year"
+                      value={recurringAdminYear}
+                      onChange={(e) => setRecurringAdminYear(Number(e.target.value))}
+                      className="px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-extrabold text-slate-900 cursor-pointer"
+                    >
+                      {[2027, 2028, 2029, 2030, 2031].map((yr) => (
+                        <option key={yr} value={yr}>{yr}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Select recurring calendar month"
+                      value={recurringAdminMonth}
+                      onChange={(e) => setRecurringAdminMonth(Number(e.target.value))}
+                      className="px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-extrabold text-slate-900 cursor-pointer"
+                    >
+                      {monthNamesShort.map((m, idx) => (
+                        <option key={m} value={idx}>{m} {recurringAdminYear}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {monthRecurringList.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-3 text-center bg-white/80 rounded-2xl border border-slate-200">
+                    No scheduled occurrences found for {monthNamesShort[recurringAdminMonth]} {recurringAdminYear}.
+                  </p>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {monthRecurringList.map((occ) => (
+                      <div
+                        key={occ.id}
+                        className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
+                          occ.isCancelled
+                            ? 'bg-rose-50/80 border-rose-200'
+                            : occ.isRescheduled
+                              ? 'bg-amber-50/80 border-amber-200'
+                              : 'bg-white border-slate-200 hover:border-purple-300'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-md bg-purple-100 text-[#5A1E65] text-[10px] font-black font-mono">
+                              {occ.isoDate}
+                            </span>
+                            {occ.isCancelled && (
+                              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black uppercase">
+                                Cancelled (This Date)
+                              </span>
+                            )}
+                            {occ.isRescheduled && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black uppercase">
+                                Moved Date
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-extrabold text-slate-900 truncate mt-1">{occ.title}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{occ.time || 'Time TBD'} · {occ.location || 'DCVC'}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openRescheduleModal(occ)}
+                            className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[11px] font-bold cursor-pointer transition-colors"
+                            title="Move only this specific date"
+                          >
+                            Reschedule
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openCancelModal(occ)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                              occ.isCancelled
+                                ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
+                                : 'bg-rose-100 hover:bg-rose-200 text-rose-900'
+                            }`}
+                            title={occ.isCancelled ? 'Restore this specific date' : 'Cancel only this specific date'}
+                          >
+                            {occ.isCancelled ? 'Restore' : 'Cancel Date'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>

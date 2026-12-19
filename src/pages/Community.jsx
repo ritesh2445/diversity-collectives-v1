@@ -322,7 +322,7 @@ export default function Community() {
             return (
               <div
                 key={group.id || group.slug || group.name}
-                className="bg-white rounded-3xl border border-slate-200/90 hover:border-purple-300 shadow-xs hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 flex flex-col h-full w-full overflow-hidden group"
+                className="bg-white rounded-3xl border border-slate-200/90 hover:border-purple-300 shadow-xs hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 flex flex-col h-full min-h-[600px] sm:min-h-[640px] w-full overflow-hidden group"
               >
                 {/* Featured Picture: adapts cleanly inside 16:10 frame without unintended cropping */}
                 <div className="relative w-full aspect-[16/10] overflow-hidden bg-slate-900 shrink-0 flex items-center justify-center">
@@ -345,12 +345,12 @@ export default function Community() {
 
                   {/* Badges on Picture */}
                   <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10">
-                    <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-[#5A1E65]/90 backdrop-blur-md text-white shadow-sm flex items-center gap-1.5 border border-white/20">
-                      <Sparkles className="w-3 h-3 text-amber-300" />
-                      <span>{group.category}</span>
+                    <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-[#5A1E65]/90 backdrop-blur-md text-white shadow-sm flex items-center gap-1.5 border border-white/20 max-w-[65%] truncate">
+                      <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+                      <span className="truncate">{group.category}</span>
                     </span>
                     {group.ages && (
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white shadow-sm border border-white/10">
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white shadow-sm border border-white/10 max-w-[35%] truncate">
                         {group.ages}
                       </span>
                     )}
@@ -359,8 +359,8 @@ export default function Community() {
 
                 {/* Content Body */}
                 <div className="p-6 sm:p-7 flex flex-col flex-1 gap-4">
-                  {/* Title & Tagline */}
-                  <div>
+                  {/* Title & Tagline (Uniform Min Height) */}
+                  <div className="min-h-[5.5rem]">
                     <span className="text-[11px] font-black uppercase tracking-wider block mb-1 text-[#5A1E65]">
                       {group.isDcvcProgram && group.isCommunityGroup
                         ? 'DCVC PROGRAM & PEER CIRCLE'
@@ -384,22 +384,24 @@ export default function Community() {
                     )}
                   </div>
 
-                  {/* Description */}
-                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed line-clamp-3">
+                  {/* Description (Uniform 3-line height) */}
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed line-clamp-3 min-h-[4.5rem]">
                     {group.description}
                   </p>
 
-                  {/* Schedule & Location Box */}
-                  <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-100/90 space-y-2 text-xs sm:text-sm shadow-2xs">
-                    <div className="flex items-center gap-2.5">
-                      <Clock className="w-4 h-4 text-[#5A1E65] shrink-0" />
-                      <span className="font-bold text-slate-900">Meets:</span>
-                      <span className="text-slate-700 font-medium">{group.frequency}</span>
+                  {/* Schedule & Location Box (Uniform height) */}
+                  <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-100/90 space-y-2 text-xs sm:text-sm shadow-2xs min-h-[5.5rem] flex flex-col justify-center">
+                    <div className="flex items-start gap-2.5">
+                      <Clock className="w-4 h-4 text-[#5A1E65] shrink-0 mt-0.5" />
+                      <span className="text-slate-700 font-medium line-clamp-2">
+                        <strong className="text-slate-900">Meets:</strong> {group.frequency}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      <MapPin className="w-4 h-4 text-[#5A1E65] shrink-0" />
-                      <span className="font-bold text-slate-900">Location:</span>
-                      <span className="text-slate-700 font-medium">{group.location}</span>
+                    <div className="flex items-start gap-2.5">
+                      <MapPin className="w-4 h-4 text-[#5A1E65] shrink-0 mt-0.5" />
+                      <span className="text-slate-700 font-medium line-clamp-1">
+                        <strong className="text-slate-900">Location:</strong> {group.location}
+                      </span>
                     </div>
                   </div>
 

@@ -412,24 +412,26 @@ export function matchesRecurrenceRule(rule, date) {
   return false;
 }
 
-let cached2027Result = null;
+const yearCache = new Map();
 
 /**
- * Deterministically generates all 2027 calendar entries (Jan 1 – Dec 31, 2027).
- * Memoized so repeated renders/refreshes never duplicate or recompute unnecessarily.
+ * Deterministically generates all recurring & annual calendar entries for ANY year >= 2027
+ * (2027, 2028, 2029, ... indefinitely until cancelled or moved in Admin Panel).
+ * Memoized per year so repeated renders/refreshes never duplicate or recompute unnecessarily.
  */
-export function generate2027CalendarData() {
-  if (cached2027Result) return cached2027Result;
+export function generateCalendarDataForYear(targetYear = 2027) {
+  const year = Math.max(2027, Number(targetYear) || 2027);
+  if (yearCache.has(year)) return yearCache.get(year);
 
   const datedEvents = [];
   const seenKeys = new Set();
 
-  // 1. Iterate every day of 2027 (Jan 1 – Dec 31, 2027) and evaluate recurrence rules
+  // 1. Iterate every day of the target year (Jan 1 – Dec 31) and evaluate recurrence rules
   for (let monthIndex = 0; monthIndex < 12; monthIndex++) {
-    const daysInMonth = new Date(2027, monthIndex + 1, 0).getDate();
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
     for (let day = 1; day <= daysInMonth; day++) {
-      const dateObj = new Date(2027, monthIndex, day);
-      const isoDate = toIsoDate(2027, monthIndex, day);
+      const dateObj = new Date(year, monthIndex, day);
+      const isoDate = toIsoDate(year, monthIndex, day);
 
       for (const prog of MASTER_2027_REGULAR_PROGRAMS) {
         if (!matchesRecurrenceRule(prog.recurrenceRule, dateObj)) continue;
@@ -439,15 +441,15 @@ export function generate2027CalendarData() {
         seenKeys.add(dedupeKey);
 
         datedEvents.push({
-          id: `cal2027-${prog.id}-${isoDate}`,
+          id: `cal${year}-${prog.id}-${isoDate}`,
           slug: prog.slug,
           title: prog.title,
           ages: prog.ages,
           month: MONTH_ABBRS[monthIndex],
           day: String(day).padStart(2, '0'),
-          year: '2027',
+          year: String(year),
           isoDate,
-          date: `${MONTH_FULL[monthIndex]} ${day}, 2027`,
+          date: `${MONTH_FULL[monthIndex]} ${day}, ${year}`,
           time: prog.time,
           category: prog.category,
           classification: prog.classification,
@@ -468,16 +470,23 @@ export function generate2027CalendarData() {
     }
   }
 
-  // 2. Add confirmed-date 2027 Signature Events (TDOR Nov 20, World AIDS Day Dec 1)
+  // 2. Add confirmed-date annual Signature Events (TDOR Nov 20, World AIDS Day Dec 1)
   const undatedByMonth = {};
   for (const sig of MASTER_2027_SIGNATURE_EVENTS) {
     if (sig.isoDate && !sig.isDateTbd) {
-      const dedupeKey = `${sig.id}__${sig.isoDate}`;
+      const monthDay = sig.isoDate.slice(5); // MM-DD
+      const yearIso = `${year}-${monthDay}`;
+      const dayNum = Number(sig.day || monthDay.slice(3));
+      const dedupeKey = `${sig.id}__${yearIso}`;
       if (!seenKeys.has(dedupeKey)) {
         seenKeys.add(dedupeKey);
         datedEvents.push({
           ...sig,
-          date: sig.dateDisplay,
+          id: `${sig.id}-${year}`,
+          year: String(year),
+          isoDate: yearIso,
+          dateDisplay: `${MONTH_FULL[sig.monthIndex]} ${dayNum}, ${year}`,
+          date: `${MONTH_FULL[sig.monthIndex]} ${dayNum}, ${year}`,
           isRecurring: false,
           isSignatureEvent: true,
           isGenerated2027: true,
@@ -487,7 +496,12 @@ export function generate2027CalendarData() {
       }
     } else {
       if (!undatedByMonth[sig.monthIndex]) undatedByMonth[sig.monthIndex] = [];
-      undatedByMonth[sig.monthIndex].push(sig);
+      undatedByMonth[sig.monthIndex].push({
+        ...sig,
+        id: `${sig.id}-${year}`,
+        year: String(year),
+        dateDisplay: `${MONTH_FULL[sig.monthIndex]} ${year} (Date TBD)`
+      });
     }
   }
 
@@ -496,16 +510,21 @@ export function generate2027CalendarData() {
 
   const comingSoonPrograms = MASTER_2027_REGULAR_PROGRAMS.filter((p) => p.comingSoon);
 
-  cached2027Result = {
-    year: 2027,
+  const result = {
+    year,
     datedEvents,
-    undatedSignatureEvents: MASTER_2027_SIGNATURE_EVENTS.filter((s) => s.isDateTbd),
+    undatedSignatureEvents: Object.values(undatedByMonth).flat(),
     undatedByMonth,
     specialEvents: MASTER_2027_SPECIAL_EVENTS,
     comingSoonPrograms
   };
 
-  return cached2027Result;
+  yearCache.set(year, result);
+  return result;
+}
+
+export function generate2027CalendarData() {
+  return generateCalendarDataForYear(2027);
 }
 
 function normalizeTitleForDedupe(title) {
@@ -561,19 +580,20 @@ function matchesAdminWeeklyProgramOnDate(prog, dateObj, isoDate) {
   return false;
 }
 
-export function generateAdminRecurring2027Events(weeklySchedule = []) {
+export function generateAdminRecurring2027Events(weeklySchedule = [], targetYear = 2027) {
   if (!Array.isArray(weeklySchedule) || weeklySchedule.length === 0) return [];
+  const year = Math.max(2027, Number(targetYear) || 2027);
   const generated = [];
 
   for (let monthIndex = 0; monthIndex < 12; monthIndex++) {
-    const daysInMonth = new Date(2027, monthIndex + 1, 0).getDate();
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
     for (let day = 1; day <= daysInMonth; day++) {
-      const dateObj = new Date(2027, monthIndex, day);
-      const isoDate = toIsoDate(2027, monthIndex, day);
+      const dateObj = new Date(year, monthIndex, day);
+      const isoDate = toIsoDate(year, monthIndex, day);
 
       for (const prog of weeklySchedule) {
         if (!prog || !prog.name || prog.isCancelled) continue;
-        // Skip legacy weekly schedule duplicates for programs already governed by Celia's 2027 Master List
+        // Skip legacy weekly schedule duplicates for programs already governed by Celia's 2027+ Master List
         if (MASTER_2027_NORMALIZED_TITLES.has(normalizeTitleForDedupe(prog.name))) continue;
         if (!matchesAdminWeeklyProgramOnDate(prog, dateObj, isoDate)) continue;
 
@@ -582,15 +602,15 @@ export function generateAdminRecurring2027Events(weeklySchedule = []) {
           : String(prog.id || prog.name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
         generated.push({
-          id: `cal2027-admin-${prog.id || slug}-${isoDate}`,
+          id: `cal${year}-admin-${prog.id || slug}-${isoDate}`,
           slug,
           title: prog.name,
           ages: prog.ages || '',
           month: MONTH_ABBRS[monthIndex],
           day: String(day).padStart(2, '0'),
-          year: '2027',
+          year: String(year),
           isoDate,
-          date: `${MONTH_FULL[monthIndex]} ${day}, 2027`,
+          date: `${MONTH_FULL[monthIndex]} ${day}, ${year}`,
           time: prog.time || '',
           category: prog.category || 'Community Program',
           classification: prog.classification || 'Community Program',
@@ -615,14 +635,28 @@ export function generateAdminRecurring2027Events(weeklySchedule = []) {
 
 /**
  * Merges live Admin CMS events + custom Admin recurring schedules with
- * deterministically generated 2027 master-list occurrences.
+ * deterministically generated recurring occurrences for any year >= 2027
+ * (repeating indefinitely until cancelled or moved in Admin Panel).
  * Admin CMS single-date overrides/cancellations ALWAYS take precedence on
  * matching (normalized title + isoDate), guaranteeing zero duplicates.
  */
-export function mergeCmsEventsWith2027Calendar(cmsEvents = [], adminWeeklySchedule = []) {
+export function mergeCmsEventsWith2027Calendar(cmsEvents = [], adminWeeklySchedule = [], targetYear = 2027) {
   const safeCms = Array.isArray(cmsEvents) ? cmsEvents : [];
-  const { datedEvents } = generate2027CalendarData();
-  const adminRecurring = generateAdminRecurring2027Events(adminWeeklySchedule);
+  const safeWeekly = Array.isArray(adminWeeklySchedule) ? adminWeeklySchedule : [];
+  const resolvedYear = Math.max(2027, Number(targetYear) || 2027);
+
+  // Build admin override lookup for Master List programs (global cancel, per-date cancel, or reschedule)
+  const adminMasterOverrides = new Map();
+  for (const w of safeWeekly) {
+    if (!w || !w.name) continue;
+    const norm = normalizeTitleForDedupe(w.name);
+    if (MASTER_2027_NORMALIZED_TITLES.has(norm)) {
+      adminMasterOverrides.set(norm, w);
+    }
+  }
+
+  const { datedEvents } = generateCalendarDataForYear(resolvedYear);
+  const adminRecurring = generateAdminRecurring2027Events(safeWeekly, resolvedYear);
 
   const existingKeys = new Set();
   const merged = [];
@@ -631,6 +665,10 @@ export function mergeCmsEventsWith2027Calendar(cmsEvents = [], adminWeeklySchedu
     if (!evt) continue;
     const normTitle = normalizeTitleForDedupe(evt.title);
     const iso = String(evt.isoDate || '').trim();
+    const movedFromIso = String(evt.rescheduledFromIso || '').trim();
+    if (movedFromIso) {
+      existingKeys.add(`${normTitle}__${movedFromIso}`);
+    }
     const key = `${normTitle}__${iso}`;
     if (iso && existingKeys.has(key)) continue;
     if (iso) existingKeys.add(key);
@@ -639,6 +677,33 @@ export function mergeCmsEventsWith2027Calendar(cmsEvents = [], adminWeeklySchedu
 
   for (const gen of datedEvents) {
     const normTitle = normalizeTitleForDedupe(gen.title);
+    const adminOv = adminMasterOverrides.get(normTitle);
+    if (adminOv) {
+      if (adminOv.isCancelled) continue;
+      if (Array.isArray(adminOv.cancelledDates) && adminOv.cancelledDates.includes(gen.isoDate)) continue;
+      const movedFrom = Array.isArray(adminOv.rescheduledOccurrences)
+        ? adminOv.rescheduledOccurrences.find((r) => r && String(r.fromDate || '').trim() === gen.isoDate)
+        : null;
+      if (movedFrom && movedFrom.toDate && /^\d{4}-\d{2}-\d{2}$/.test(String(movedFrom.toDate).trim())) {
+        const toIso = String(movedFrom.toDate).trim();
+        const [ty, tm, td] = toIso.split('-').map(Number);
+        const movedKey = `${normTitle}__${toIso}`;
+        if (!existingKeys.has(movedKey)) {
+          existingKeys.add(movedKey);
+          merged.push({
+            ...gen,
+            id: `${gen.id}-moved-${toIso}`,
+            isoDate: toIso,
+            year: String(ty),
+            month: MONTH_ABBRS[tm - 1] || gen.month,
+            day: String(td).padStart(2, '0'),
+            date: `${MONTH_FULL[tm - 1] || ''} ${td}, ${ty}`,
+            time: movedFrom.newTime || gen.time
+          });
+        }
+        continue;
+      }
+    }
     const key = `${normTitle}__${gen.isoDate}`;
     if (existingKeys.has(key)) continue;
     existingKeys.add(key);
@@ -655,3 +720,5 @@ export function mergeCmsEventsWith2027Calendar(cmsEvents = [], adminWeeklySchedu
 
   return merged;
 }
+
+export { mergeCmsEventsWith2027Calendar as mergeCmsEventsWithRecurringCalendar };
