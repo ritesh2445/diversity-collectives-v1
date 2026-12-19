@@ -357,12 +357,12 @@ export default function Community() {
             return (
               <div
                 key={group.id || group.slug || group.name}
-                className={`relative ${theme.surface} rounded-3xl border-2 ${theme.border} shadow-md hover:shadow-2xl hover:shadow-purple-900/10 hover:-translate-y-1 transition-all duration-300 flex flex-col h-full min-h-[600px] sm:min-h-[640px] w-full overflow-hidden group`}
+                className={`relative ${theme.surface} rounded-3xl border-2 ${theme.border} shadow-md hover:shadow-2xl hover:shadow-purple-900/10 hover:-translate-y-1 transition-all duration-300 flex flex-col h-[640px] sm:h-[670px] lg:h-[690px] w-full overflow-hidden group`}
               >
                 {/* Top Brand Color Accent Strip */}
                 <div className={`h-1.5 w-full bg-gradient-to-r ${theme.topBar} shrink-0`} aria-hidden="true" />
-                {/* Featured Picture: adapts cleanly inside 16:10 frame without unintended cropping */}
-                <div className="relative w-full aspect-[16/10] overflow-hidden bg-slate-900 shrink-0 flex items-center justify-center">
+                {/* Featured Picture: strict fixed height across all cards on mobile & desktop */}
+                <div className="relative w-full h-[190px] sm:h-[215px] lg:h-[235px] overflow-hidden bg-slate-900 shrink-0 flex items-center justify-center">
                   <img
                     src={groupImg}
                     alt=""
@@ -395,17 +395,17 @@ export default function Community() {
                 </div>
 
                 {/* Content Body */}
-                <div className="p-6 sm:p-7 flex flex-col flex-1 gap-4">
-                  {/* Title & Tagline (Uniform Min Height) */}
-                  <div className="min-h-[5.5rem]">
-                    <span className={`text-[11px] font-black uppercase tracking-wider block mb-1 ${theme.eyebrow}`}>
+                <div className="p-5 sm:p-6 flex flex-col flex-1 min-h-0 gap-3">
+                  {/* Title & Tagline (Strict fixed height) */}
+                  <div className="h-[5.25rem] sm:h-[5.5rem] shrink-0 overflow-hidden">
+                    <span className={`text-[11px] font-black uppercase tracking-wider block mb-1 truncate ${theme.eyebrow}`}>
                       {group.isDcvcProgram && group.isCommunityGroup
                         ? 'DCVC PROGRAM & PEER CIRCLE'
                         : group.isDcvcProgram
                           ? 'DCVC PROGRAM'
                           : 'AFFIRMING COMMUNITY GROUP'}
                     </span>
-                    <h2 className="font-display text-2xl sm:text-3xl font-black text-slate-900 group-hover:text-[#5A1E65] transition-colors tracking-tight leading-tight line-clamp-2">
+                    <h2 className="font-display text-xl sm:text-2xl font-black text-slate-900 group-hover:text-[#5A1E65] transition-colors tracking-tight leading-tight line-clamp-2">
                       {group.programLink ? (
                         <Link to={group.programLink} className="hover:text-[#5A1E65] transition-colors">
                           {group.name}
@@ -415,26 +415,26 @@ export default function Community() {
                       )}
                     </h2>
                     {group.tagline && (
-                      <p className="text-xs font-semibold text-purple-800/80 mt-1 line-clamp-1">
+                      <p className="text-xs font-semibold text-purple-800/80 mt-0.5 line-clamp-1">
                         {group.tagline}
                       </p>
                     )}
                   </div>
 
-                  {/* Description (Uniform 3-line height) */}
-                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed line-clamp-3 min-h-[4.5rem]">
+                  {/* Description (Strict fixed 3-line height) */}
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-3 h-[3.75rem] sm:h-[4.25rem] shrink-0 overflow-hidden">
                     {group.description}
                   </p>
 
-                  {/* Schedule & Location Box (Uniform height) */}
-                  <div className={`p-4 rounded-2xl border space-y-2 text-xs sm:text-sm shadow-2xs min-h-[5.5rem] flex flex-col justify-center ${theme.scheduleBox}`}>
-                    <div className="flex items-start gap-2.5">
+                  {/* Schedule & Location Box (Strict fixed height) */}
+                  <div className={`px-3.5 py-3 rounded-2xl border space-y-1.5 text-xs sm:text-sm shadow-2xs h-[5.25rem] shrink-0 overflow-hidden flex flex-col justify-center ${theme.scheduleBox}`}>
+                    <div className="flex items-start gap-2">
                       <Clock className={`w-4 h-4 shrink-0 mt-0.5 ${theme.icon}`} />
-                      <span className="text-slate-700 font-medium line-clamp-2">
+                      <span className="text-slate-700 font-medium line-clamp-1">
                         <strong className="text-slate-900">Meets:</strong> {group.frequency}
                       </span>
                     </div>
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex items-start gap-2">
                       <MapPin className={`w-4 h-4 shrink-0 mt-0.5 ${theme.icon}`} />
                       <span className="text-slate-700 font-medium line-clamp-1">
                         <strong className="text-slate-900">Location:</strong> {group.location}
@@ -442,88 +442,87 @@ export default function Community() {
                     </div>
                   </div>
 
-                  {/* Sub-page quick indicators (Announcements & Blog Stories) */}
-                  {(annCount > 0 || blogCount > 0) && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold pt-1">
-                      {annCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDetails(group, 'announcements')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-[#5A1E65] border border-purple-200 shadow-2xs transition-colors cursor-pointer"
-                        >
-                          <Bell className="w-3.5 h-3.5" />
-                          <span>{annCount} Active {annCount === 1 ? 'Announcement' : 'Announcements'}</span>
-                        </button>
-                      )}
-                      {blogCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDetails(group, 'blog')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
-                        >
-                          <BookOpen className="w-3.5 h-3.5 text-[#5A1E65]" />
-                          <span>{blogCount} {blogCount === 1 ? 'Story' : 'Stories'} &amp; Blog</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Primary Action Buttons pinned to bottom with mt-auto */}
-                  <div className="pt-4 mt-auto border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      {group.programLink && (
-                        <Link
-                          to={group.programLink}
-                          className="py-2.5 px-4 text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5A1E65] to-purple-700 hover:from-purple-900 hover:to-fuchsia-800 !text-white shadow-sm transition-all"
-                        >
-                          <span>{group.programCtaText || 'View Program'}</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </Link>
-                      )}
+                  {/* Sub-page quick indicators (Fixed uniform height slot) */}
+                  <div className="h-[2.25rem] shrink-0 flex items-center gap-2 text-xs font-bold overflow-hidden">
+                    {annCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => handleOpenDetails(group, 'details')}
-                        className="py-2.5 px-4 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 rounded-xl bg-white hover:bg-purple-50 text-slate-800 hover:text-[#5A1E65] border border-slate-200 hover:border-purple-200 shadow-2xs transition-colors cursor-pointer"
+                        onClick={() => handleOpenDetails(group, 'announcements')}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-purple-50 hover:bg-purple-100 text-[#5A1E65] border border-purple-200 shadow-2xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                       >
-                        <Info className="w-3.5 h-3.5 text-[#5A1E65]" />
-                        <span>Explore Details</span>
+                        <Bell className="w-3.5 h-3.5 shrink-0" />
+                        <span>{annCount} {annCount === 1 ? 'Announcement' : 'Announcements'}</span>
                       </button>
-
-                      <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                    )}
+                    {blogCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDetails(group, 'blog')}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-[#5A1E65] shrink-0" />
+                        <span>{blogCount} {blogCount === 1 ? 'Story' : 'Stories'}</span>
+                      </button>
+                    )}
+                    {annCount === 0 && blogCount === 0 && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold truncate">
                         Drop-in Welcome · No RSVP Required
                       </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {group.externalLink && group.externalLink.trim() && group.showExternalLink !== false && (
-                        <a
-                          href={group.externalLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1 cursor-pointer"
-                          title="Visit external group page"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 text-[#5A1E65]" />
-                          <span className="hidden sm:inline">{group.externalLinkLabel?.trim() || 'Info'}</span>
-                        </a>
-                      )}
-                      {group.contact && group.contact.trim() && group.contact.trim().toLowerCase() !== 'info@diversitycollective.org' && (
-                        <a
-                          href={`mailto:${group.contact}?subject=Inquiry%20Regarding%20${encodeURIComponent(group.name)}`}
-                          className="py-2.5 px-3.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                          title={`Email ${group.contact}`}
-                        >
-                          <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
-                          <span className="hidden sm:inline">Contact</span>
-                        </a>
-                      )}
-                    </div>
+                    )}
                   </div>
 
-                  {/* Community footnote */}
-                  <div className="text-center text-xs text-slate-500 font-medium flex items-center justify-center gap-1.5 pt-1">
-                    <Lock className="w-3 h-3 text-slate-400" />
-                    <span>Free, Affirming LGBTQ+ Community Circle • Drop-in Welcomed</span>
+                  {/* Primary Action Buttons pinned to bottom with mt-auto (Uniform 1-row footer) */}
+                  <div className="pt-3 mt-auto border-t border-slate-200/70 shrink-0 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {group.programLink && (
+                          <Link
+                            to={group.programLink}
+                            className="py-2 px-3.5 text-xs font-extrabold inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#5A1E65] to-purple-700 hover:from-purple-900 hover:to-fuchsia-800 !text-white shadow-sm transition-all whitespace-nowrap shrink-0"
+                          >
+                            <span>View Program</span>
+                            <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDetails(group, 'details')}
+                          className="py-2 px-3.5 text-xs font-bold inline-flex items-center gap-1.5 rounded-xl bg-white hover:bg-purple-50 text-slate-800 hover:text-[#5A1E65] border border-slate-200 hover:border-purple-200 shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <Info className="w-3.5 h-3.5 text-[#5A1E65] shrink-0" />
+                          <span>Explore Details</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {group.externalLink && group.externalLink.trim() && group.showExternalLink !== false && (
+                          <a
+                            href={group.externalLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors inline-flex items-center justify-center cursor-pointer"
+                            title="Visit external group page"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 text-[#5A1E65]" />
+                          </a>
+                        )}
+                        {group.contact && group.contact.trim() && group.contact.trim().toLowerCase() !== 'info@diversitycollective.org' && (
+                          <a
+                            href={`mailto:${group.contact}?subject=Inquiry%20Regarding%20${encodeURIComponent(group.name)}`}
+                            className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors flex items-center justify-center cursor-pointer"
+                            title={`Email ${group.contact}`}
+                          >
+                            <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Community footnote */}
+                    <div className="text-center text-[11px] text-slate-500 font-medium flex items-center justify-center gap-1.5 truncate">
+                      <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span className="truncate">Free, Affirming LGBTQ+ Program • Drop-in Welcomed</span>
+                    </div>
                   </div>
                 </div>
               </div>
