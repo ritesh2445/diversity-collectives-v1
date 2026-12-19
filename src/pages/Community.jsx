@@ -355,9 +355,9 @@ export default function Community() {
             const theme = cardThemes[idx % cardThemes.length];
 
             const fullDesc = String(group.description || '').trim();
-            const isLongDesc = fullDesc.length > 135;
+            const isLongDesc = fullDesc.length > 98;
             const previewDesc = isLongDesc
-              ? `${fullDesc.slice(0, 130).replace(/\s+\S*$/, '')}…`
+              ? `${fullDesc.slice(0, 92).replace(/\s+\S*$/, '')}…`
               : fullDesc;
 
             return (
@@ -427,8 +427,8 @@ export default function Community() {
                     )}
                   </div>
 
-                  {/* Description with inline "More" button when long (keeps every card identical height) */}
-                  <div className="h-[4.5rem] sm:h-[4.75rem] shrink-0 overflow-hidden">
+                  {/* Description with inline "More" button when long (always visible, keeps every card identical height) */}
+                  <div className="h-[4.75rem] sm:h-[5rem] shrink-0 overflow-hidden">
                     <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
                       {previewDesc}
                       {isLongDesc && (
@@ -491,14 +491,14 @@ export default function Community() {
                     )}
                   </div>
 
-                  {/* Primary Action Buttons pinned to bottom with mt-auto (Uniform 1-row footer) */}
+                  {/* Primary Action Buttons pinned to bottom with mt-auto (Zero overlap on mobile & desktop) */}
                   <div className="pt-3 mt-auto border-t border-slate-200/70 shrink-0 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center justify-between gap-1.5 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
                         {group.programLink && (
                           <Link
                             to={group.programLink}
-                            className="py-2 px-3.5 text-xs font-extrabold inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#5A1E65] to-purple-700 hover:from-purple-900 hover:to-fuchsia-800 !text-white shadow-sm transition-all whitespace-nowrap shrink-0"
+                            className="py-2 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#5A1E65] to-purple-700 hover:from-purple-900 hover:to-fuchsia-800 !text-white shadow-sm transition-all whitespace-nowrap shrink-0"
                           >
                             <span>View Program</span>
                             <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
@@ -507,10 +507,11 @@ export default function Community() {
                         <button
                           type="button"
                           onClick={() => handleOpenDetails(group, 'details')}
-                          className="py-2 px-3.5 text-xs font-bold inline-flex items-center gap-1.5 rounded-xl bg-white hover:bg-purple-50 text-slate-800 hover:text-[#5A1E65] border border-slate-200 hover:border-purple-200 shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          className="py-2 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 rounded-xl bg-white hover:bg-purple-50 text-slate-800 hover:text-[#5A1E65] border border-slate-200 hover:border-purple-200 shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <Info className="w-3.5 h-3.5 text-[#5A1E65] shrink-0" />
-                          <span>Explore Details</span>
+                          <span className="sm:hidden">Explore</span>
+                          <span className="hidden sm:inline">Explore Details</span>
                         </button>
                       </div>
 
@@ -520,7 +521,7 @@ export default function Community() {
                             href={group.externalLink}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors inline-flex items-center justify-center cursor-pointer"
+                            className="w-8 h-8 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
                             title="Visit external group page"
                           >
                             <ExternalLink className="w-3.5 h-3.5 text-[#5A1E65]" />
@@ -529,7 +530,7 @@ export default function Community() {
                         {group.contact && group.contact.trim() && group.contact.trim().toLowerCase() !== 'info@diversitycollective.org' && (
                           <a
                             href={`mailto:${group.contact}?subject=Inquiry%20Regarding%20${encodeURIComponent(group.name)}`}
-                            className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors flex items-center justify-center cursor-pointer"
+                            className="w-8 h-8 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
                             title={`Email ${group.contact}`}
                           >
                             <Mail className="w-3.5 h-3.5 text-[#5A1E65]" />
