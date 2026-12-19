@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin, ArrowRight, AlertTriangle } from 'lucide-react';
 import { parseEventDate, classifyCalendarListing, CALENDAR_LISTING_META, getLocalizedMonthName, getLocalizedMonthAbbr, getLocalizedWeekdays } from '../utils/eventDates';
 import { translationService } from '../services/translationService';
+import { cmsStore } from '../services/cmsStore';
+import { mergeCmsEventsWith2027Calendar } from '../utils/annualCalendar2027';
 
 /**
  * Section #7: Dedicated Interactive Calendar Section on Homepage
@@ -10,10 +12,22 @@ import { translationService } from '../services/translationService';
  */
 export default function HomeCalendarSection({ events = [], props = {}, style = {}, onSelectDate = null }) {
   const [currentLang, setCurrentLang] = useState(() => translationService.getLanguage?.() || 'en');
+  const [weeklySchedule, setWeeklySchedule] = useState(() => cmsStore.getWeeklySchedule?.() || []);
 
   useEffect(() => {
     return translationService.subscribe((lang) => setCurrentLang(lang));
   }, []);
+
+  useEffect(() => {
+    return cmsStore.subscribe(() => {
+      setWeeklySchedule(cmsStore.getWeeklySchedule?.() || []);
+    });
+  }, []);
+
+  const mergedEvents = useMemo(
+    () => mergeCmsEventsWith2027Calendar(events, weeklySchedule),
+    [events, weeklySchedule]
+  );
 
   const now = new Date();
   const [viewYear, setViewYear] = useState(() => props.initialYear || now.getFullYear());
@@ -22,7 +36,7 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
 
   const eventMap = useMemo(() => {
     const map = new Map();
-    (events || []).forEach((evt) => {
+    (mergedEvents || []).forEach((evt) => {
       const parsed = parseEventDate(evt);
       if (!parsed) return;
       const y = parsed.dateObj ? parsed.dateObj.getFullYear() : Number(evt.year || viewYear);
@@ -35,7 +49,7 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
       }
     });
     return map;
-  }, [events, viewYear]);
+  }, [mergedEvents, viewYear]);
 
   const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
@@ -263,14 +277,19 @@ export default function HomeCalendarSection({ events = [], props = {}, style = {
                   return (
                     <Link
                       key={evt.id}
-                      to={`/events/${evt.slug}`}
+                      to={evt.isGenerated2027 && evt.link ? evt.link : `/events/${evt.slug}`}
                       className={`block p-4 rounded-2xl border-2 border-l-4 transition-all duration-200 space-y-2.5 group cursor-pointer shadow-xs hover:shadow-md hover:-translate-y-0.5 ${cardTheme.border} ${cardTheme.bg}`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-2xs ${cardTheme.pill}`}>
-                            {meta.label}
+                            {evt.calendarType || evt.classification || meta.label}
                           </span>
+                          {evt.isRecurring && evt.recurrenceLabel && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                              ↻ {evt.recurrenceLabel}
+                            </span>
+                          )}
                           {evt.isCancelled && (
                             <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-600 text-white shadow-2xs">
                               Cancelled

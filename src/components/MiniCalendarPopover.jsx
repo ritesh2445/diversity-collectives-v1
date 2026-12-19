@@ -6,6 +6,7 @@ import { cmsStore } from '../services/cmsStore';
 import { parseEventDate, findBestCalendarMonth, getLocalizedMonthName, getLocalizedMonthAbbr, getLocalizedWeekdays } from '../utils/eventDates';
 import { translationService } from '../services/translationService';
 import { useScrollLock } from '../utils/scrollLock';
+import { mergeCmsEventsWith2027Calendar } from '../utils/annualCalendar2027';
 
 /**
  * Responsive Minimized Monthly Calendar Popover.
@@ -21,13 +22,19 @@ export default function MiniCalendarPopover({ isOpen, onClose }) {
     return translationService.subscribe((lang) => setCurrentLang(lang));
   }, []);
 
-  const [events, setEvents] = useState(() => cmsStore.getEvents() || []);
+  const [rawEvents, setRawEvents] = useState(() => cmsStore.getEvents() || []);
+  const [weeklySchedule, setWeeklySchedule] = useState(() => cmsStore.getWeeklySchedule?.() || []);
+  const events = useMemo(
+    () => mergeCmsEventsWith2027Calendar(rawEvents, weeklySchedule),
+    [rawEvents, weeklySchedule]
+  );
   const [cursorDate, setCursorDate] = useState(() => findBestCalendarMonth(cmsStore.getEvents() || []));
   const [selectedDay, setSelectedDay] = useState(null);
 
   useEffect(() => {
     return cmsStore.subscribe((data) => {
-      if (data?.events) setEvents(data.events);
+      if (data?.events) setRawEvents(data.events);
+      setWeeklySchedule(cmsStore.getWeeklySchedule?.() || []);
     });
   }, []);
 
@@ -219,7 +226,7 @@ export default function MiniCalendarPopover({ isOpen, onClose }) {
                 return (
                   <Link
                     key={ev.id || ev.slug}
-                    to={`/events/${ev.slug}`}
+                    to={ev.isGenerated2027 && ev.link ? ev.link : `/events/${ev.slug}`}
                     onClick={onClose}
                     className="block p-2 rounded-xl bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-300 transition-colors group"
                   >
