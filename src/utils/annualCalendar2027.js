@@ -509,14 +509,29 @@ export function generate2027CalendarData() {
 }
 
 function normalizeTitleForDedupe(title) {
-  return String(title || '')
+  const s = String(title || '')
     .toLowerCase()
     .replace(/^\(|\)$/g, '')
     .replace(/by\s+the\s+transverse|by\s+transverse/g, '')
     .replace(/youth\s+group|support\s+group|group|chapter/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+  if (s.includes('hiv') && s.includes('sti') && s.includes('screen')) return 'diversity shines';
+  if (s.includes('diversity shines')) return 'diversity shines';
+  if (s.includes('transverse') || s.includes('trans peer')) return 'trans peer';
+  if (s.includes('little unicorns')) return 'little unicorns';
+  if (s.includes('rainbow umbrella')) return 'rainbow umbrella';
+  if (s.includes('silver collective')) return 'silver collective';
+  if (s.includes('queer adulting')) return 'queer adulting';
+  if (s.includes('narcotics anonymous')) return 'narcotics anonymous';
+  if (s.includes('toastmasters')) return 'diversity toastmasters';
+  if (s.includes('pflag')) return 'pflag ventura';
+  return s;
 }
+
+const MASTER_2027_NORMALIZED_TITLES = new Set(
+  MASTER_2027_REGULAR_PROGRAMS.map((p) => normalizeTitleForDedupe(p.title))
+);
 
 /**
  * Evaluates a custom Admin Panel weekly/monthly recurring schedule rule
@@ -558,6 +573,8 @@ export function generateAdminRecurring2027Events(weeklySchedule = []) {
 
       for (const prog of weeklySchedule) {
         if (!prog || !prog.name || prog.isCancelled) continue;
+        // Skip legacy weekly schedule duplicates for programs already governed by Celia's 2027 Master List
+        if (MASTER_2027_NORMALIZED_TITLES.has(normalizeTitleForDedupe(prog.name))) continue;
         if (!matchesAdminWeeklyProgramOnDate(prog, dateObj, isoDate)) continue;
 
         const slug = String(prog.link || '').startsWith('/programs/')

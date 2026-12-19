@@ -141,4 +141,24 @@ describe('DCVC 2027 Annual Community Calendar Engine', () => {
     const mergedCancelled = mergeCmsEventsWith2027Calendar([], [{ ...customSaturdayRule, isCancelled: true }]);
     assert.strictEqual(mergedCancelled.filter((e) => e.title === 'Community Art Jam').length, 0);
   });
+
+  it('never duplicates 2027 master-list programs when legacy weekly schedule or CMS screening events are merged', () => {
+    const legacyWeekly = [
+      { id: 'prog-little-unicorns-saturday', name: 'Little Unicorns', dayOfWeek: 6, recurrence: 'every', time: '' },
+      { id: 'prog-transverse-sunday', name: 'Transverse', dayOfWeek: 0, recurrence: 'every', time: '' }
+    ];
+    const cmsOverlap = [
+      { id: 'cms-shines-jan4', title: 'Free Confidential HIV & STI Screenings', isoDate: '2027-01-04', time: '3:00 PM — 7:00 PM' }
+    ];
+    const merged = mergeCmsEventsWith2027Calendar(cmsOverlap, legacyWeekly);
+    // Little Unicorns must ONLY appear on the 12 Last Thursdays, never Saturdays
+    const lu = merged.filter((e) => e.title === 'Little Unicorns');
+    assert.strictEqual(lu.length, 12);
+    // Transverse/Trans Peer Group must ONLY appear on the 26 biweekly Sundays, never every Sunday
+    const tp = merged.filter((e) => /trans/i.test(e.title) && !/remembrance/i.test(e.title));
+    assert.strictEqual(tp.length, 26);
+    // Jan 4 must have only ONE SHINES/screening entry, not both
+    const jan4Shines = merged.filter((e) => e.isoDate === '2027-01-04' && (/shines|hiv/i.test(e.title)));
+    assert.strictEqual(jan4Shines.length, 1);
+  });
 });
