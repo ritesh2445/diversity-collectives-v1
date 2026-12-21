@@ -251,7 +251,7 @@ export function synthesizeVerifiedAnswer(bestMatch, query) {
     }
     if (bestMatch.id === "little-unicorns") {
       return {
-        answer: `[Little Unicorns](/programs/little-unicorns) meets on the **1st and 3rd Saturday of each month from 10:00 AM to 11:30 AM PT** at the Community Resource Center for children ages 9–13 and their parents/caregivers.`,
+        answer: `[Little Unicorns](/programs/little-unicorns) meets on the **Last Saturday of every month from 1:00 PM to 3:00 PM PT** at the Community Resource Center for children ages 9–13 and their parents/caregivers.`,
         citations
       };
     }
@@ -265,7 +265,7 @@ export function synthesizeVerifiedAnswer(bestMatch, query) {
   if (q.includes("age") || q.includes("old") || q.includes("teen") || q.includes("kid") || q.includes("child")) {
     if (bestMatch.id === "rainbow-umbrella") {
       return {
-        answer: `[Rainbow Umbrella](/programs/rainbow-umbrella) is strictly for youth and young adults **ages 13 through 23**. Children ages 9–13 attend our [Little Unicorns](/programs/little-unicorns) group on 1st & 3rd Saturdays. Adults 24+ can join our adult peer support circles.`,
+        answer: `[Rainbow Umbrella](/programs/rainbow-umbrella) is strictly for youth and young adults **ages 13 through 23**. Children ages 9–13 attend our [Little Unicorns](/programs/little-unicorns) group on the Last Saturday of every month (1:00 PM – 3:00 PM). Adults 24+ can join our adult peer support circles.`,
         citations
       };
     }

@@ -2868,9 +2868,17 @@ class CmsStoreEngine {
     }
 
     const cleanBio = (memberOrList.bio || '').trim();
-    const bioParagraphs = cleanBio
-      ? cleanBio.split(/\n\s*\n|\r\n\r\n|\n/).map(p => p.trim()).filter(Boolean)
-      : (Array.isArray(memberOrList.extendedBio) && memberOrList.extendedBio.length > 0 ? memberOrList.extendedBio : []);
+    const explicitExtendedBio = Array.isArray(memberOrList.extendedBio)
+      ? memberOrList.extendedBio.map(p => String(p || '').trim()).filter(Boolean)
+      : (typeof memberOrList.extendedBio === 'string' && memberOrList.extendedBio.trim()
+        ? memberOrList.extendedBio.split(/\n\s*\n|\r\n\r\n|\n/).map(p => p.trim()).filter(Boolean)
+        : []);
+    const bioParagraphs = explicitExtendedBio.length > 0
+      ? explicitExtendedBio
+      : (cleanBio ? cleanBio.split(/\n\s*\n|\r\n\r\n|\n/).map(p => p.trim()).filter(Boolean) : []);
+    const cleanFocusAreas = Array.isArray(memberOrList.focusAreas)
+      ? memberOrList.focusAreas.map(f => String(f || '').trim()).filter(Boolean)
+      : undefined;
 
     const normalizedMember = {
       ...memberOrList,
@@ -2882,6 +2890,12 @@ class CmsStoreEngine {
       role: memberOrList.role || memberOrList.title || (targetCategory === 'board' ? 'Board Member' : 'Staff Member'),
       category: targetCategory,
       email: memberOrList.email || 'info@diversitycollective.org',
+      city: typeof memberOrList.city === 'string' ? memberOrList.city.trim() : (memberOrList.city || ''),
+      tenure: typeof memberOrList.tenure === 'string' ? memberOrList.tenure.trim() : (memberOrList.tenure || ''),
+      committee: typeof memberOrList.committee === 'string' ? memberOrList.committee.trim() : (memberOrList.committee || ''),
+      institution: typeof memberOrList.institution === 'string' ? memberOrList.institution.trim() : (memberOrList.institution || ''),
+      quote: typeof memberOrList.quote === 'string' ? memberOrList.quote.trim() : (memberOrList.quote || ''),
+      ...(cleanFocusAreas !== undefined ? { focusAreas: cleanFocusAreas } : {}),
       photo: effectivePhoto,
       image: effectivePhoto,
       bio: cleanBio,

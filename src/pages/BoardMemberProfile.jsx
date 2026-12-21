@@ -88,14 +88,14 @@ export default function BoardMemberProfile() {
     ? member.focusAreas
     : ['501(c)(3) Institutional Stewardship', 'LGBTQ+ Center Advocacy', 'Community Partnership Building', 'Ventura County Equity'];
 
-  // Resolve biography paragraphs: if member.bio is customized, use it as paragraphs; otherwise fall back to extendedBio
+  // Resolve biography paragraphs: prefer explicit extendedBio when provided, otherwise split lead bio
   const paragraphs = (() => {
+    if (Array.isArray(member.extendedBio) && member.extendedBio.filter(Boolean).length > 0) {
+      return member.extendedBio.map(p => String(p).trim()).filter(Boolean);
+    }
     if (member.bio && typeof member.bio === 'string' && member.bio.trim()) {
       const split = member.bio.split(/\n\s*\n|\r\n\r\n|\n/).map(p => p.trim()).filter(Boolean);
       if (split.length > 0) return split;
-    }
-    if (Array.isArray(member.extendedBio) && member.extendedBio.length > 0) {
-      return member.extendedBio.filter(Boolean);
     }
     if (member.bio) return [String(member.bio).trim()];
     return [];
@@ -322,7 +322,7 @@ export default function BoardMemberProfile() {
                   Institution
                 </span>
                 <p className="text-sm sm:text-[15px] font-extrabold text-slate-950 leading-snug">
-                  501(c)(3) Public Charity
+                  {member.institution || '501(c)(3) Public Charity'}
                 </p>
               </div>
             </div>

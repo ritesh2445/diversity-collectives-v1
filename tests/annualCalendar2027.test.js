@@ -11,18 +11,19 @@ import {
 describe('DCVC 2027 Annual Community Calendar Engine', () => {
   const data = generate2027CalendarData();
 
-  it('generates exact 2027 occurrences for Little Unicorns (Last Thursday of every month, 1:00 PM – 3:00 PM)', () => {
+  it('generates exact 2027 occurrences for Little Unicorns (Last Saturday of every month, 1:00 PM – 3:00 PM)', () => {
     const lu = data.datedEvents.filter((e) => e.title === 'Little Unicorns');
     assert.strictEqual(lu.length, 12);
     assert.deepStrictEqual(
       lu.map((e) => e.isoDate),
       [
-        '2027-01-28', '2027-02-25', '2027-03-25', '2027-04-29',
-        '2027-05-27', '2027-06-24', '2027-07-29', '2027-08-26',
-        '2027-09-30', '2027-10-28', '2027-11-25', '2027-12-30'
+        '2027-01-30', '2027-02-27', '2027-03-27', '2027-04-24',
+        '2027-05-29', '2027-06-26', '2027-07-31', '2027-08-28',
+        '2027-09-25', '2027-10-30', '2027-11-27', '2027-12-25'
       ]
     );
     assert.strictEqual(lu[0].time, '1:00 PM – 3:00 PM');
+    assert.strictEqual(lu[0].recurrenceLabel, 'Last Saturday of every month');
     assert.strictEqual(lu[0].classification, 'DCVC Program');
   });
 
@@ -104,18 +105,20 @@ describe('DCVC 2027 Annual Community Calendar Engine', () => {
     const adminOverride = {
       id: 'admin-custom-lu',
       title: 'Little Unicorns',
-      isoDate: '2027-01-28',
+      isoDate: '2027-01-30',
       time: '2:00 PM – 4:00 PM',
+      recurrenceLabel: 'Last Thursday of every month',
       isCancelled: true,
       cancellationNotice: 'Moved for special event'
     };
     const mergedOnce = mergeCmsEventsWith2027Calendar([adminOverride]);
     const mergedTwice = mergeCmsEventsWith2027Calendar(mergedOnce);
 
-    const jan28Lu = mergedOnce.filter((e) => e.title === 'Little Unicorns' && e.isoDate === '2027-01-28');
-    assert.strictEqual(jan28Lu.length, 1, 'Must never duplicate matching date+title');
-    assert.strictEqual(jan28Lu[0].id, 'admin-custom-lu', 'Admin CMS record takes precedence');
-    assert.strictEqual(jan28Lu[0].isCancelled, true);
+    const jan30Lu = mergedOnce.filter((e) => e.title === 'Little Unicorns' && e.isoDate === '2027-01-30');
+    assert.strictEqual(jan30Lu.length, 1, 'Must never duplicate matching date+title');
+    assert.strictEqual(jan30Lu[0].id, 'admin-custom-lu', 'Admin CMS record takes precedence');
+    assert.strictEqual(jan30Lu[0].isCancelled, true);
+    assert.strictEqual(jan30Lu[0].recurrenceLabel, 'Last Saturday of every month', 'Stale Last Thursday label normalized');
     assert.strictEqual(mergedTwice.length, mergedOnce.length, 'Repeated merges must be idempotent');
     assert.strictEqual(MASTER_2027_REGULAR_PROGRAMS.length, 10);
     assert.strictEqual(MASTER_2027_SIGNATURE_EVENTS.length, 6);
@@ -151,7 +154,7 @@ describe('DCVC 2027 Annual Community Calendar Engine', () => {
       { id: 'cms-shines-jan4', title: 'Free Confidential HIV & STI Screenings', isoDate: '2027-01-04', time: '3:00 PM — 7:00 PM' }
     ];
     const merged = mergeCmsEventsWith2027Calendar(cmsOverlap, legacyWeekly);
-    // Little Unicorns must ONLY appear on the 12 Last Thursdays, never Saturdays
+    // Little Unicorns must ONLY appear on the 12 Last Saturdays, never every Saturday
     const lu = merged.filter((e) => e.title === 'Little Unicorns');
     assert.strictEqual(lu.length, 12);
     // Transverse/Trans Peer Group must ONLY appear on the 26 biweekly Sundays, never every Sunday
@@ -165,10 +168,10 @@ describe('DCVC 2027 Annual Community Calendar Engine', () => {
   it('recurs indefinitely into 2028, 2029, and future years while supporting single-date cancel and single-date reschedule overrides', () => {
     const merged2028 = mergeCmsEventsWith2027Calendar(
       [
-        // Single-date cancel on Jan 27, 2028 ONLY
-        { id: 'cancel-lu-jan28', title: 'Little Unicorns', isoDate: '2028-01-27', isCancelled: true, cancellationNotice: 'Holiday closure' },
-        // Single-date reschedule of Feb 24, 2028 -> Feb 17, 2028 ONLY
-        { id: 'move-lu-feb28', title: 'Little Unicorns', isoDate: '2028-02-17', rescheduledFromIso: '2028-02-24', isRescheduled: true, time: '1:00 PM – 3:00 PM' }
+        // Single-date cancel on Jan 29, 2028 ONLY (Last Saturday of Jan 2028)
+        { id: 'cancel-lu-jan28', title: 'Little Unicorns', isoDate: '2028-01-29', isCancelled: true, cancellationNotice: 'Holiday closure' },
+        // Single-date reschedule of Feb 26, 2028 -> Feb 19, 2028 ONLY
+        { id: 'move-lu-feb28', title: 'Little Unicorns', isoDate: '2028-02-19', rescheduledFromIso: '2028-02-26', isRescheduled: true, time: '1:00 PM – 3:00 PM' }
       ],
       [],
       2028
@@ -176,10 +179,10 @@ describe('DCVC 2027 Annual Community Calendar Engine', () => {
 
     const lu2028 = merged2028.filter((e) => e.title === 'Little Unicorns');
     assert.strictEqual(lu2028.length, 12, 'All 12 months of 2028 populated');
-    assert.strictEqual(lu2028.find((e) => e.isoDate === '2028-01-27')?.isCancelled, true, 'Only Jan 27 cancelled');
-    assert.strictEqual(lu2028.some((e) => e.isoDate === '2028-02-24'), false, 'Original moved date Feb 24 suppressed');
-    assert.strictEqual(lu2028.some((e) => e.isoDate === '2028-02-17'), true, 'Rescheduled date Feb 17 present');
-    assert.strictEqual(lu2028.find((e) => e.isoDate === '2028-03-30')?.isCancelled, false, 'Future 2028 dates remain active');
+    assert.strictEqual(lu2028.find((e) => e.isoDate === '2028-01-29')?.isCancelled, true, 'Only Jan 29 cancelled');
+    assert.strictEqual(lu2028.some((e) => e.isoDate === '2028-02-26'), false, 'Original moved date Feb 26 suppressed');
+    assert.strictEqual(lu2028.some((e) => e.isoDate === '2028-02-19'), true, 'Rescheduled date Feb 19 present');
+    assert.strictEqual(lu2028.find((e) => e.isoDate === '2028-03-25')?.isCancelled, false, 'Future 2028 dates remain active');
 
     // Biweekly Trans Peer Group continues seamlessly from 2027-12-26 -> 2028-01-09
     const tp2028 = merged2028.filter((e) => e.title === 'Trans Peer Group');

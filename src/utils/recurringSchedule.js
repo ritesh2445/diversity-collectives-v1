@@ -100,8 +100,8 @@ export const DEFAULT_WEEKLY_SCHEDULE = [
     name: 'Little Unicorns',
     dayOfWeek: 6, // Saturday
     dayName: 'Saturday',
-    recurrence: 'every', // Saturday program
-    recurrenceLabel: 'Saturdays',
+    recurrence: 'last', // Last Saturday of every month
+    recurrenceLabel: 'Last Saturday of Every Month',
     time: '', // No time supplied in prompt; do not invent times
     location: 'DCVC Community Resource Center',
     address: '2471 Portola Road, Suite 100, Ventura, CA 93003',
@@ -172,6 +172,10 @@ export function isProgramScheduledOnDate(program, date) {
 
   if (program.recurrence === 'every') {
     return true;
+  }
+  if (program.recurrence === 'last') {
+    const nextWeek = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7);
+    return nextWeek.getMonth() !== d.getMonth();
   }
   if (Array.isArray(program.recurrence)) {
     return program.recurrence.includes(occurrence);

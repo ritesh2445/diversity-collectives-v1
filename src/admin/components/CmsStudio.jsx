@@ -719,7 +719,14 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
         role: cat === 'board' ? 'Board Member' : 'Staff Member',
         category: cat,
         email: 'info@diversitycollective.org',
+        city: 'Ventura County, CA',
+        tenure: cat === 'board' ? 'Board of Directors' : '',
+        committee: '',
+        institution: '501(c)(3) Public Charity',
+        quote: '',
         bio: '',
+        extendedBioText: '',
+        focusAreasText: '',
         photo: '',
         image: '',
         ...overrides
@@ -949,10 +956,23 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
       });
     } else if (type === 'staff') {
       const portrait = item.photo || item.image || '';
-      const existingBio = item.bio || (Array.isArray(item.extendedBio) ? item.extendedBio.join('\n\n') : '');
+      const existingBio = item.bio || (Array.isArray(item.extendedBio) ? item.extendedBio[0] || '' : '');
+      const existingExtendedBioText = Array.isArray(item.extendedBio) && item.extendedBio.length > 0
+        ? item.extendedBio.filter(Boolean).join('\n\n')
+        : existingBio;
+      const existingFocusAreasText = Array.isArray(item.focusAreas) && item.focusAreas.length > 0
+        ? item.focusAreas.filter(Boolean).join('\n')
+        : '';
       setFormData({
         ...item,
         bio: existingBio,
+        extendedBioText: existingExtendedBioText,
+        focusAreasText: existingFocusAreasText,
+        city: item.city || 'Ventura County, CA',
+        tenure: item.tenure || '',
+        committee: item.committee || '',
+        institution: item.institution || '501(c)(3) Public Charity',
+        quote: item.quote || '',
         originalId: item.id || item.slug || item.name,
         originalName: item.name || '',
         originalSlug: item.slug || '',
@@ -1206,11 +1226,25 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
     } else if (modalType === 'staff') {
       const effectivePhoto = formData.photo || formData.image || '';
       const cleanBio = (formData.bio || '').trim();
-      const bioParagraphs = cleanBio ? cleanBio.split(/\n\s*\n|\r\n\r\n|\n/).map(p => p.trim()).filter(Boolean) : [];
+      const rawExtendedText = (formData.extendedBioText || '').trim();
+      const bioParagraphs = rawExtendedText
+        ? rawExtendedText.split(/\n\s*\n|\r\n\r\n|\n/).map(p => p.trim()).filter(Boolean)
+        : (cleanBio ? cleanBio.split(/\n\s*\n|\r\n\r\n|\n/).map(p => p.trim()).filter(Boolean) : []);
+      const focusAreas = String(formData.focusAreasText || '')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
+      const { extendedBioText: _dropExt, focusAreasText: _dropFocus, ...restStaffForm } = formData;
       saveCmsStaff({
-        ...formData,
+        ...restStaffForm,
         bio: cleanBio,
         extendedBio: bioParagraphs,
+        city: (formData.city || '').trim(),
+        tenure: (formData.tenure || '').trim(),
+        committee: (formData.committee || '').trim(),
+        institution: (formData.institution || '').trim(),
+        quote: (formData.quote || '').trim(),
+        focusAreas,
         originalId: editingItem?.id || formData.originalId,
         originalName: editingItem?.name || formData.originalName,
         originalSlug: editingItem?.slug || formData.originalSlug,
@@ -8328,13 +8362,105 @@ export default function CmsStudio({ currentUser: propUser = null } = {}) {
                   />
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Biography</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Lead Summary / Card Bio</label>
                     <textarea
                       rows={3}
                       value={formData.bio || ''}
                       onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
+                      placeholder="Short summary shown on Board & Staff cards and in the profile hero header..."
                       className="w-full px-3 py-2 border rounded-xl text-xs"
                     />
+                  </div>
+
+                  {/* Detailed Profile Page Fields (Location, Tenure, Committee, Quote, Full Bio, Focus Pillars) */}
+                  <div className="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200/80 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-[#5A1E65]">
+                        Detailed Profile Page Info (/board/...)
+                      </span>
+                      <span className="text-[10px] font-semibold text-purple-700">
+                        Syncs directly to member profile page
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Location / Home Base</label>
+                        <input
+                          type="text"
+                          value={formData.city || ''}
+                          onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                          placeholder="e.g. Ventura, CA or Oxnard, CA"
+                          className="w-full px-3 py-2 bg-white border rounded-xl text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Tenure / Service Badge</label>
+                        <input
+                          type="text"
+                          value={formData.tenure || ''}
+                          onChange={(e) => setFormData({ ...formData, tenure: e.target.value })}
+                          placeholder="e.g. Board Member since 2021"
+                          className="w-full px-3 py-2 bg-white border rounded-xl text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Committee / Focus Group</label>
+                        <input
+                          type="text"
+                          value={formData.committee || ''}
+                          onChange={(e) => setFormData({ ...formData, committee: e.target.value })}
+                          placeholder="e.g. Executive & Governance Committee"
+                          className="w-full px-3 py-2 bg-white border rounded-xl text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Institution / Affiliation</label>
+                        <input
+                          type="text"
+                          value={formData.institution || ''}
+                          onChange={(e) => setFormData({ ...formData, institution: e.target.value })}
+                          placeholder="e.g. 501(c)(3) Public Charity"
+                          className="w-full px-3 py-2 bg-white border rounded-xl text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Editorial Pull Quote</label>
+                      <textarea
+                        rows={2}
+                        value={formData.quote || ''}
+                        onChange={(e) => setFormData({ ...formData, quote: e.target.value })}
+                        placeholder="Personal quote displayed beneath the portrait on the detail page..."
+                        className="w-full px-3 py-2 bg-white border rounded-xl text-xs"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Full Executive Biography (Separate paragraphs with a blank line)</label>
+                      <textarea
+                        rows={5}
+                        value={formData.extendedBioText || ''}
+                        onChange={(e) => setFormData({ ...formData, extendedBioText: e.target.value })}
+                        placeholder="Full multi-paragraph biography displayed in the Leadership & Community Impact section..."
+                        className="w-full px-3 py-2 bg-white border rounded-xl text-xs"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Strategic Focus Pillars (One per line — up to 4 recommended)</label>
+                      <textarea
+                        rows={4}
+                        value={formData.focusAreasText || ''}
+                        onChange={(e) => setFormData({ ...formData, focusAreasText: e.target.value })}
+                        placeholder={"501(c)(3) Institutional Stewardship\nLGBTQ+ Center Advocacy\nCommunity Partnership Building\nVentura County Equity"}
+                        className="w-full px-3 py-2 bg-white border rounded-xl text-xs"
+                      />
+                    </div>
                   </div>
                 </>
               )}

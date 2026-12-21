@@ -490,17 +490,17 @@ export default function Sponsorships() {
                   {(pageContent.comparisonRows || DEFAULT_SPONSORSHIP_PAGE_CONTENT.comparisonRows).map((row, idx) => {
                     const colBg = [
                       idx % 2 === 0
-                        ? 'bg-purple-100/75 border-l-2 border-purple-300/80'
-                        : 'bg-purple-200/55 border-l-2 border-purple-300/80',
+                        ? 'bg-purple-50/70 border-l border-purple-200/70'
+                        : 'bg-purple-50/95 border-l border-purple-200/70',
                       idx % 2 === 0
-                        ? 'bg-indigo-100/65 border-l-2 border-indigo-300/80'
-                        : 'bg-indigo-200/50 border-l-2 border-indigo-300/80',
+                        ? 'bg-sky-50/70 border-l border-sky-200/70'
+                        : 'bg-sky-50/95 border-l border-sky-200/70',
                       idx % 2 === 0
-                        ? 'bg-rose-100/65 border-l-2 border-rose-300/80'
-                        : 'bg-rose-200/50 border-l-2 border-rose-300/80',
+                        ? 'bg-rose-50/65 border-l border-rose-200/70'
+                        : 'bg-rose-50/95 border-l border-rose-200/70',
                       idx % 2 === 0
-                        ? 'bg-teal-100/65 border-l-2 border-teal-300/80'
-                        : 'bg-teal-200/50 border-l-2 border-teal-300/80'
+                        ? 'bg-emerald-50/65 border-l border-emerald-200/70'
+                        : 'bg-emerald-50/95 border-l border-emerald-200/70'
                     ];
                     const checkBadges = [
                       'bg-[#5A1E65] text-white',
@@ -512,9 +512,9 @@ export default function Sponsorships() {
                     return (
                       <tr
                         key={`${row.feature}-${idx}`}
-                        className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-100/80'}
+                        className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'}
                       >
-                        <th scope="row" className="py-4 px-4 sm:px-5 font-extrabold text-slate-950 align-top">
+                        <th scope="row" className={`py-4 px-4 sm:px-5 font-extrabold text-slate-950 align-top ${idx % 2 === 0 ? 'bg-amber-50/45' : 'bg-amber-50/75'}`}>
                           {row.feature}
                         </th>
                         {(row.values || []).slice(0, 4).map((val, colIdx) => {

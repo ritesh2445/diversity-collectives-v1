@@ -35,8 +35,8 @@ export const MASTER_2027_REGULAR_PROGRAMS = [
     slug: 'little-unicorns',
     title: 'Little Unicorns',
     ages: '9–13',
-    recurrenceRule: { kind: 'lastWeekday', dayOfWeek: 4 }, // Last Thursday of every month
-    recurrenceLabel: 'Last Thursday of every month',
+    recurrenceRule: { kind: 'lastWeekday', dayOfWeek: 6 }, // Last Saturday of every month
+    recurrenceLabel: 'Last Saturday of every month',
     time: '1:00 PM – 3:00 PM',
     classification: 'DCVC Program',
     calendarType: 'DCVC Program',
@@ -672,7 +672,11 @@ export function mergeCmsEventsWith2027Calendar(cmsEvents = [], adminWeeklySchedu
     const key = `${normTitle}__${iso}`;
     if (iso && existingKeys.has(key)) continue;
     if (iso) existingKeys.add(key);
-    merged.push(evt);
+    const normalizedEvt =
+      normTitle === 'little unicorns' && /last thursday/i.test(String(evt.recurrenceLabel || ''))
+        ? { ...evt, recurrenceLabel: 'Last Saturday of every month' }
+        : evt;
+    merged.push(normalizedEvt);
   }
 
   for (const gen of datedEvents) {

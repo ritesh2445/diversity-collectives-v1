@@ -1308,7 +1308,7 @@ export class LunaLearningEngine {
         if (q.includes('age') || q.includes('old') || q.includes('who can attend')) {
           return {
             success: true,
-            answer: `[Rainbow Umbrella](/programs/rainbow-umbrella) is strictly for youth and young adults **ages 13 through 23**. Children ages 9–13 attend our [Little Unicorns](/programs/little-unicorns) group on 1st & 3rd Saturdays. Adults 24+ can join our adult peer support circles.`,
+            answer: `[Rainbow Umbrella](/programs/rainbow-umbrella) is strictly for youth and young adults **ages 13 through 23**. Children ages 9–13 attend our [Little Unicorns](/programs/little-unicorns) group on the Last Saturday of every month (1:00 PM – 3:00 PM). Adults 24+ can join our adult peer support circles.`,
             citations,
             mode: "client-unlimited"
           };
@@ -1341,7 +1341,7 @@ export class LunaLearningEngine {
         }
         return {
           success: true,
-          answer: `[Little Unicorns](/programs/little-unicorns) is an affirming social circle for gender-expansive and LGBTQ+ children **ages 9 through 13** and their parents/caregivers. It meets on the **1st and 3rd Saturday of every month from 10:00 AM to 11:30 AM PT** at the Community Resource Center (2471 Portola Road, Suite 100, Ventura).`,
+          answer: `[Little Unicorns](/programs/little-unicorns) is an affirming social circle for gender-expansive and LGBTQ+ children **ages 9 through 13** and their parents/caregivers. It meets on the **Last Saturday of every month from 1:00 PM to 3:00 PM PT** at the Community Resource Center (2471 Portola Road, Suite 100, Ventura).`,
           citations,
           mode: "client-unlimited"
         };
@@ -1772,7 +1772,7 @@ export class LunaLearningEngine {
         success: true,
         answer: `Diversity Collective offers dedicated youth initiatives across Ventura County:\n\n` +
           `• **[Rainbow Umbrella](/programs/rainbow-umbrella)** (Ages 13–23): Weekly peer support, Fridays 5:30–7:30 PM at the Resource Center.\n` +
-          `• **[Little Unicorns](/programs/little-unicorns)** (Ages 9 through 13 & Caregivers): Affirming social play & parenting circle, 1st & 3rd Saturdays 10:00–11:30 AM.\n` +
+          `• **[Little Unicorns](/programs/little-unicorns)** (Ages 9 through 13 & Caregivers): Affirming social play & parenting circle, Last Saturday of every month 1:00–3:00 PM.\n` +
           `• **[Amplify Arts (Amplify After Hours)](/events)**: Youth arts, music, and mental wellness creative workshops.\n` +
           `• **[Pride Prom](/events)**: Annual inclusive, chaperoned dance for youth ages 13–23.\n\n` +
           `All youth programs are 100% free with background-checked chaperones.`,
