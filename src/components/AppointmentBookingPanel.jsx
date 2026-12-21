@@ -7,6 +7,7 @@ import {
   AlertCircle,
   Clock,
   Lock,
+  Sparkles,
   XCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -18,8 +19,7 @@ import {
   subscribeToSiteFeatures,
   getSlotAvailability,
   bookTimeSlot,
-  DEFAULT_FORM_SCHEMAS,
-  APPOINTMENT_TYPES
+  DEFAULT_FORM_SCHEMAS
 } from '../services/siteFeaturesStore';
 import { fetchAndApplyLiveSiteState } from '../services/liveSync';
 import BookingCalendarPicker from './BookingCalendarPicker';
@@ -37,7 +37,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
   }, [features]);
 
   const [selectedDate, setSelectedDate] = useState(initialClinicDate);
-  const [appointmentType, setAppointmentType] = useState('sti'); // 'sti' | 'prep'
+  const [includePrepNavigation, setIncludePrepNavigation] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState('');
   const [dbSlotCounts, setDbSlotCounts] = useState(null);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
@@ -127,7 +127,8 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
     [schema]
   );
   const isBookingClosed = features.hivScreening?.bookingStatus === 'closed';
-  const appointmentTypeInfo = APPOINTMENT_TYPES.find((t) => t.id === appointmentType) || APPOINTMENT_TYPES[0];
+  const appointmentType = includePrepNavigation ? 'sti_prep' : 'sti';
+  const serviceDisplayLabel = includePrepNavigation ? 'STI Screening + PrEP Navigation' : 'STI Screening';
   const allSlots = getSlotAvailability('hiv', selectedDate, features, dbSlotCounts, appointmentType);
   const slots = useMemo(() => allSlots.filter((s) => s.isAllowedForType), [allSlots]);
 
@@ -199,14 +200,15 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
     setStatus('loading');
     const emailVal = String(fieldValues.email || '').trim();
     const phoneVal = String(fieldValues.phone || '').trim();
-    const serviceLabel = appointmentTypeInfo.label;
-    const bookingSubject = appointmentType === 'prep'
-      ? `PrEP Navigation Slot: ${selectedDate} (${selectedSlot})`
+    const serviceLabel = serviceDisplayLabel;
+    const bookingSubject = includePrepNavigation
+      ? `STI Screening + PrEP Navigation Slot: ${selectedDate} (${selectedSlot})`
       : `STI Screening Slot: ${selectedDate} (${selectedSlot})`;
 
     const res = await submitInquiry({
       type: 'appointment',
       appointmentType,
+      includePrepNavigation,
       service: serviceLabel,
       name: fieldValues.name || 'Confidential Client',
       email: emailVal,
@@ -220,6 +222,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
       message: [
         `Appointment Type: ${serviceLabel}`,
         `Service: ${serviceLabel}`,
+        includePrepNavigation ? 'PrEP Navigation Requested: Yes' : '',
         `Preferred Name (Confidential): ${fieldValues.name || 'Confidential Client'}`,
         `Phone Number: ${phoneVal}`,
         `Can we leave you a voicemail?: ${fieldValues.voicemailConsent}`,
@@ -259,6 +262,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
       setStatus('success');
       setStatusMsg(`Your confidential ${serviceLabel} appointment for ${selectedDate} (${selectedSlot}) is confirmed.`);
       setSelectedSlot('');
+      setIncludePrepNavigation(false);
       setFieldValues({});
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
     } else {
@@ -508,49 +512,68 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
 
             {/* Real Interactive Calendar Picker & Live Slot Selector */}
             <div className="space-y-4">
-              {/* Step 1: Appointment Type Toggle */}
+              {/* Step 1: STI Screening Selection Box with Highlighted PrEP Navigation Checkbox */}
               <div>
                 <span className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
-                  1. Choose Appointment Type *
+                  1. Screening Service &amp; Optional PrEP Navigation
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Appointment Type">
-                  {APPOINTMENT_TYPES.map((opt) => {
-                    const isSelected = appointmentType === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        onClick={() => {
-                          setAppointmentType(opt.id);
+                <div className="rounded-2xl border-2 border-[#5A1E65] bg-gradient-to-br from-[#5A1E65] via-purple-900 to-indigo-950 p-4 sm:p-5 text-white shadow-lg space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display font-black text-base sm:text-lg text-white">
+                          STI &amp; HIV Screening
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[10px] font-black uppercase tracking-wider">
+                          Included · Free
+                        </span>
+                      </div>
+                      <p className="text-xs text-purple-100 mt-1 font-medium leading-relaxed">
+                        Free confidential HIV &amp; STI testing with certified counselors at Diversity SHINES.
+                      </p>
+                    </div>
+                    <span className="w-6 h-6 rounded-full bg-amber-300 text-slate-950 flex items-center justify-center shrink-0 mt-0.5 shadow-xs" aria-hidden="true">
+                      <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+                    </span>
+                  </div>
+
+                  {/* Highlighted PrEP Navigation Checkbox Inside the STI Selection Box */}
+                  <label
+                    htmlFor="prep-navigation-checkbox"
+                    className={`block rounded-xl p-3.5 sm:p-4 cursor-pointer transition-all border-2 ${
+                      includePrepNavigation
+                        ? 'bg-gradient-to-r from-amber-200 via-yellow-100 to-amber-100 border-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300/80'
+                        : 'bg-gradient-to-r from-amber-50 via-white to-purple-50 border-amber-300 text-slate-950 hover:border-amber-400 hover:shadow-md shadow-sm'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        id="prep-navigation-checkbox"
+                        type="checkbox"
+                        checked={includePrepNavigation}
+                        onChange={(e) => {
+                          setIncludePrepNavigation(e.target.checked);
                           setStatus('idle');
                           setStatusMsg('');
                         }}
-                        className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                          isSelected
-                            ? opt.id === 'prep'
-                              ? 'bg-indigo-950 text-white border-indigo-600 shadow-md'
-                              : 'bg-[#5A1E65] text-white border-[#5A1E65] shadow-md'
-                            : 'bg-white text-slate-800 border-slate-200 hover:border-purple-300 hover:bg-purple-50/40'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-display font-black text-sm">{opt.label}</span>
-                          <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                            isSelected ? 'border-amber-300 bg-amber-300' : 'border-slate-300 bg-white'
-                          }`}>
-                            {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-slate-950" />}
+                        className="mt-0.5 w-5 h-5 rounded accent-[#5A1E65] cursor-pointer shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#5A1E65] text-amber-300 text-[10px] font-black uppercase tracking-wider shadow-2xs">
+                            <Sparkles className="w-3 h-3 shrink-0" />
+                            <span>{includePrepNavigation ? 'Added to Your Visit' : 'Optional Free Add-On'}</span>
                           </span>
                         </div>
-                        <p className={`text-[11px] mt-1 font-medium ${isSelected ? 'text-purple-100' : 'text-slate-600'}`}>
-                          {opt.id === 'prep'
-                            ? 'Confidential PrEP education, counseling & care linkage'
-                            : 'Free confidential HIV & STI testing with certified counselors'}
+                        <span className="block font-display font-black text-sm sm:text-base text-slate-950 leading-snug">
+                          Would you like to receive PrEP Navigation?
+                        </span>
+                        <p className="text-[11px] sm:text-xs text-slate-700 font-semibold leading-relaxed">
+                          Add confidential PrEP education, counseling, and care linkage to your screening appointment at no cost.
                         </p>
-                      </button>
-                    );
-                  })}
+                      </div>
+                    </div>
+                  </label>
                 </div>
               </div>
 
@@ -572,7 +595,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
               <div className="pt-2">
                 <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[#5A1E65]" /> 3. Select {appointmentTypeInfo.label} Time Slot *
+                    <Clock className="w-3.5 h-3.5 text-[#5A1E65]" /> 3. Select {serviceDisplayLabel} Time Slot *
                   </span>
                   <span className="text-[11px] text-purple-900 font-semibold lowercase">
                     (Clinic runs 3:00 PM – 7:00 PM)
@@ -580,7 +603,7 @@ export default function AppointmentBookingPanel({ formRef = null, compact = fals
                 </label>
                 {slots.length === 0 ? (
                   <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs font-semibold">
-                    No time slots are currently configured for <strong>{appointmentTypeInfo.label}</strong>. Please switch appointment type or call (805) 644-5428 for assistance.
+                    No time slots are currently configured for <strong>{serviceDisplayLabel}</strong>. Please uncheck PrEP Navigation or call (805) 644-5428 for assistance.
                   </div>
                 ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

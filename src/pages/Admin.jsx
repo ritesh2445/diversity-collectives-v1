@@ -6323,20 +6323,23 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                                   {inq.time_slot || inq.slot || 'TBD Time Slot'}
                                 </span>
                                 {(() => {
-                                  const isPrep = /prep/i.test(String(inq.service || inq.subject || inq.message || ''));
+                                  const raw = String(inq.service || inq.subject || inq.message || '');
+                                  const hasPrep = /prep/i.test(raw);
+                                  const hasSti = /sti|hiv/i.test(raw);
+                                  const badgeLabel = hasPrep ? (hasSti ? 'STI + PrEP Navigation' : 'PrEP Navigation') : 'STI Screening';
                                   return (
                                     <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                                      isPrep
+                                      hasPrep
                                         ? 'bg-indigo-100 text-indigo-900 border-indigo-200'
                                         : 'bg-fuchsia-100 text-[#5A1E65] border-fuchsia-200'
                                     }`}>
-                                      {isPrep ? 'PrEP Navigation' : 'STI Screening'}
+                                      {badgeLabel}
                                     </span>
                                   );
                                 })()}
                               </div>
                               <span className="font-bold text-slate-900 block mt-1">
-                                {inq.service || (/prep/i.test(String(inq.subject || inq.message || '')) ? 'PrEP Navigation' : 'STI Screening')}
+                                {inq.service || (/prep/i.test(String(inq.subject || inq.message || '')) ? (/sti|hiv/i.test(String(inq.subject || inq.message || '')) ? 'STI Screening + PrEP Navigation' : 'PrEP Navigation') : 'STI Screening')}
                               </span>
                               {inq.notes && (
                                 <span className="text-[11px] text-slate-500 line-clamp-1 mt-0.5 italic">
@@ -6638,14 +6641,17 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                             <div>
                               <span className="text-[10px] font-bold text-slate-400 uppercase block">Appointment Type</span>
                               {(() => {
-                                const isPrep = /prep/i.test(String(selectedInquiryView.service || selectedInquiryView.subject || selectedInquiryView.message || ''));
+                                const raw = String(selectedInquiryView.service || selectedInquiryView.subject || selectedInquiryView.message || '');
+                                const hasPrep = /prep/i.test(raw);
+                                const hasSti = /sti|hiv/i.test(raw);
+                                const badgeLabel = hasPrep ? (hasSti ? 'STI Screening + PrEP Navigation' : 'PrEP Navigation') : 'STI Screening';
                                 return (
                                   <span className={`text-xs font-black inline-flex items-center px-2.5 py-0.5 rounded-full mt-0.5 ${
-                                    isPrep
+                                    hasPrep
                                       ? 'bg-indigo-100 text-indigo-950 border border-indigo-200'
                                       : 'bg-purple-100 text-purple-950 border border-purple-200'
                                   }`}>
-                                    {isPrep ? 'PrEP Navigation' : 'STI Screening'}
+                                    {badgeLabel}
                                   </span>
                                 );
                               })()}
@@ -7174,11 +7180,17 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Appointment Type *</label>
                           <select
-                            value={/prep/i.test(String(editingInquiry.service || editingInquiry.subject || editingInquiry.message || '')) ? 'PrEP Navigation' : 'STI Screening'}
+                            value={(() => {
+                              const raw = String(editingInquiry.service || editingInquiry.subject || editingInquiry.message || '');
+                              if (/prep/i.test(raw) && /sti|hiv/i.test(raw)) return 'STI Screening + PrEP Navigation';
+                              if (/prep/i.test(raw)) return 'PrEP Navigation';
+                              return 'STI Screening';
+                            })()}
                             onChange={(e) => setEditingInquiry(prev => ({ ...prev, service: e.target.value }))}
                             className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-semibold text-slate-800 bg-white"
                           >
                             <option value="STI Screening">STI Screening</option>
+                            <option value="STI Screening + PrEP Navigation">STI Screening + PrEP Navigation</option>
                             <option value="PrEP Navigation">PrEP Navigation</option>
                           </select>
                         </div>
@@ -7571,11 +7583,17 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Appointment Type *</label>
                           <select
-                            value={/prep/i.test(String(newInquiryForm.service || '')) ? 'PrEP Navigation' : 'STI Screening'}
+                            value={(() => {
+                              const raw = String(newInquiryForm.service || '');
+                              if (/prep/i.test(raw) && /sti|hiv/i.test(raw)) return 'STI Screening + PrEP Navigation';
+                              if (/prep/i.test(raw)) return 'PrEP Navigation';
+                              return 'STI Screening';
+                            })()}
                             onChange={(e) => setNewInquiryForm(prev => ({ ...prev, service: e.target.value }))}
                             className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-semibold text-slate-800 bg-white"
                           >
                             <option value="STI Screening">STI Screening</option>
+                            <option value="STI Screening + PrEP Navigation">STI Screening + PrEP Navigation</option>
                             <option value="PrEP Navigation">PrEP Navigation</option>
                           </select>
                         </div>

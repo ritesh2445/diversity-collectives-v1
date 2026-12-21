@@ -3378,8 +3378,14 @@ export default {
         }
 
         const appointmentTypeRaw = String(body.appointmentType || body.service || subject || '').trim().toLowerCase();
-        const resolvedAppointmentType = appointmentTypeRaw.includes('prep') ? 'prep' : 'sti';
-        const resolvedAppointmentLabel = resolvedAppointmentType === 'prep' ? 'PrEP Navigation' : 'STI Screening';
+        const hasPrep = Boolean(body.includePrepNavigation) || appointmentTypeRaw.includes('prep');
+        const hasSti = appointmentTypeRaw === 'sti_prep' || appointmentTypeRaw.includes('sti') || !hasPrep;
+        const resolvedAppointmentType = hasPrep ? (hasSti ? 'sti_prep' : 'prep') : 'sti';
+        const resolvedAppointmentLabel = resolvedAppointmentType === 'sti_prep'
+          ? 'STI Screening + PrEP Navigation'
+          : resolvedAppointmentType === 'prep'
+            ? 'PrEP Navigation'
+            : 'STI Screening';
 
         if (inquiryType === 'appointment') {
           const validAppointmentSlots = [
@@ -3447,7 +3453,11 @@ export default {
             return errorResponse('This time slot is currently closed by clinic administration. Please select another available time.', 409, null, cors);
           }
           const slotMode = String(slotTypesMap[slot] || 'both').trim().toLowerCase();
-          if (slotMode !== 'both' && slotMode !== resolvedAppointmentType) {
+          const isAllowedSlot =
+            slotMode === 'both' ||
+            (resolvedAppointmentType === 'sti' && slotMode === 'sti') ||
+            (resolvedAppointmentType === 'prep' && slotMode === 'prep');
+          if (!isAllowedSlot) {
             return errorResponse(`This time slot is not available for ${resolvedAppointmentLabel}. Please select another available time.`, 409, null, cors);
           }
           body._resolvedCapacity = configuredCapacity;

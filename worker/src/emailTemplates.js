@@ -1056,15 +1056,37 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
       }
     }
 
-    const isPrep =
-      String(appointmentType || '').trim().toLowerCase() === 'prep' ||
-      /prep/i.test(String(service || '')) ||
-      /prep/i.test(String(subject || ''));
+    const rawApptType = String(appointmentType || '').trim().toLowerCase();
+    const rawSvc = String(service || '').trim();
+    const rawSubj = String(subject || '').trim();
+    const hasPrep =
+      rawApptType === 'prep' ||
+      rawApptType === 'sti_prep' ||
+      /prep/i.test(rawSvc) ||
+      /prep/i.test(rawSubj);
+    const hasSti =
+      rawApptType === 'sti_prep' ||
+      (/sti|hiv/i.test(rawSvc) && hasPrep) ||
+      (/sti|hiv/i.test(rawSubj) && hasPrep) ||
+      !hasPrep;
+    const isCombined = hasPrep && hasSti;
+    const isPrepOnly = hasPrep && !hasSti;
 
-    const serviceDisplay = isPrep ? 'PrEP Navigation' : 'Comprehensive STI and HIV Screenings';
-    const heading = isPrep
-      ? 'Confidential PrEP Navigation Appointment Confirmation'
-      : 'Confidential STI and HIV Screening Appointment Confirmation';
+    const appointmentTypeDisplay = isCombined
+      ? 'STI Screening + PrEP Navigation'
+      : isPrepOnly
+        ? 'PrEP Navigation'
+        : 'STI Screening';
+    const serviceDisplay = isCombined
+      ? 'Comprehensive STI and HIV Screenings + PrEP Navigation'
+      : isPrepOnly
+        ? 'PrEP Navigation'
+        : 'Comprehensive STI and HIV Screenings';
+    const heading = isCombined
+      ? 'Confidential STI Screening & PrEP Navigation Appointment Confirmation'
+      : isPrepOnly
+        ? 'Confidential PrEP Navigation Appointment Confirmation'
+        : 'Confidential STI and HIV Screening Appointment Confirmation';
 
     const baseUrl = String(frontendBaseUrl || 'https://diversitycollective.org').replace(/\/+$/, '');
     const cancelParams = new URLSearchParams();
@@ -1081,7 +1103,7 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
         Your confidential <strong>${serviceDisplay}</strong> appointment has been successfully scheduled and confirmed.
       </p>
       <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin: 18px 0; font-size: 14px; color: #1e293b;">
-        <p style="margin: 0 0 8px 0;"><strong>Appointment Type:</strong> ${isPrep ? 'PrEP Navigation' : 'STI Screening'}</p>
+        <p style="margin: 0 0 8px 0;"><strong>Appointment Type:</strong> ${appointmentTypeDisplay}</p>
         <p style="margin: 0 0 8px 0;"><strong>Service:</strong> ${serviceDisplay} (Free &amp; Confidential)</p>
         ${resolvedDate ? `<p style="margin: 0 0 8px 0;"><strong>Appointment Date:</strong> ${resolvedDate}</p>` : ''}
         ${resolvedSlot ? `<p style="margin: 0 0 8px 0;"><strong>Appointment Time:</strong> ${resolvedSlot}</p>` : ''}
@@ -1113,7 +1135,7 @@ export function templateInquiryAcknowledgment({ type = 'general', name = 'Commun
     return {
       subject: heading,
       html: baseEmailWrapper({ title: heading, headerSubtitle: 'Confirmed Appointment Details', contentHtml }),
-      text: `Hi ${name},\n\nYour confidential ${serviceDisplay} appointment has been successfully scheduled and confirmed.\n\nAppointment Type: ${isPrep ? 'PrEP Navigation' : 'STI Screening'}\nService: ${serviceDisplay} (Free & Confidential)${dateLine}${timeLine}${refLine}\nLocation: ${DCVC_ADDRESS}\n\nPrivacy Notice: Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.\n\nPlease arrive a few minutes before your scheduled time. Need to cancel? You can cancel online anytime without contacting staff:\n${cancelUrl}\n\nWarmly,\nDiversity Collective Ventura County\n${DCVC_ADDRESS}`
+      text: `Hi ${name},\n\nYour confidential ${serviceDisplay} appointment has been successfully scheduled and confirmed.\n\nAppointment Type: ${appointmentTypeDisplay}\nService: ${serviceDisplay} (Free & Confidential)${dateLine}${timeLine}${refLine}\nLocation: ${DCVC_ADDRESS}\n\nPrivacy Notice: Your appointment is handled confidentially by our certified Wellness Navigation team. We never share personal or clinical contact information with external parties.\n\nPlease arrive a few minutes before your scheduled time. Need to cancel? You can cancel online anytime without contacting staff:\n${cancelUrl}\n\nWarmly,\nDiversity Collective Ventura County\n${DCVC_ADDRESS}`
     };
   }
 

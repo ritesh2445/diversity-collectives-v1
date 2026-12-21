@@ -44,6 +44,7 @@ export function normalizeSlotTypeMode(value) {
 
 export function normalizeAppointmentType(value) {
   const v = String(value || '').trim().toLowerCase();
+  if (v === 'sti_prep' || (v.includes('sti') && v.includes('prep'))) return 'sti_prep';
   if (v === 'prep' || v.includes('prep')) return 'prep';
   return 'sti';
 }
@@ -52,6 +53,7 @@ export function isSlotAllowedForAppointmentType(slotMode, appointmentType) {
   if (!appointmentType) return true;
   const mode = normalizeSlotTypeMode(slotMode);
   const target = normalizeAppointmentType(appointmentType);
+  if (target === 'sti_prep') return mode === 'both';
   return mode === 'both' || mode === target;
 }
 
@@ -671,7 +673,11 @@ export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, vo
     return { ok: false, error: `The "${slot}" slot is currently closed by clinic administration. Please select another slot.` };
   }
   if (!avail.isAllowedForType) {
-    const label = resolvedApptType === 'prep' ? 'PrEP Navigation' : 'STI Screening';
+    const label = resolvedApptType === 'sti_prep'
+      ? 'STI Screening + PrEP Navigation'
+      : resolvedApptType === 'prep'
+        ? 'PrEP Navigation'
+        : 'STI Screening';
     return { ok: false, error: `The "${slot}" slot is not available for ${label}. Please select another slot.` };
   }
   if (avail.remaining <= 0) {
@@ -690,7 +696,7 @@ export function bookTimeSlot(kind, { date, slot, name, contact, email, phone, vo
     emailConsent: String(emailConsent || '').trim(),
     purpose: String(purpose || '').trim(),
     appointmentType: resolvedApptType || '',
-    service: String(service || (resolvedApptType === 'prep' ? 'PrEP Navigation' : 'STI Screening')).trim(),
+    service: String(service || (resolvedApptType === 'sti_prep' ? 'STI Screening + PrEP Navigation' : resolvedApptType === 'prep' ? 'PrEP Navigation' : 'STI Screening')).trim(),
     preferredLanguage: String(preferredLanguage || '').trim(),
     notes: String(notes || '').trim(),
     status: 'confirmed',

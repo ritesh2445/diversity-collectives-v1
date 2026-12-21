@@ -273,5 +273,27 @@ describe('STI and HIV Screening Appointment Scheduling', () => {
     assert.strictEqual(prepEmail.subject, 'Confidential PrEP Navigation Appointment Confirmation');
     assert.match(prepEmail.html, /PrEP Navigation/);
     assert.match(prepEmail.text, /Appointment Type: PrEP Navigation/);
+
+    // Combined STI Screening + PrEP Navigation checkbox add-on
+    const combinedSlots = getSlotAvailability('hiv', '2027-01-04', customFeatures, {}, 'sti_prep');
+    assert.strictEqual(combinedSlots.find((s) => s.slot === '3:00 PM – 3:30 PM')?.isAllowedForType, false, 'STI-only slot excluded when PrEP add-on checked');
+    assert.strictEqual(combinedSlots.find((s) => s.slot === '4:00 PM – 4:30 PM')?.isAllowedForType, true, 'Both slot allowed when PrEP add-on checked');
+
+    const combinedEmail = templateInquiryAcknowledgment({
+      type: 'appointment',
+      appointmentType: 'sti_prep',
+      service: 'STI Screening + PrEP Navigation',
+      name: 'Taylor Cruz',
+      subject: 'STI Screening + PrEP Navigation Slot: 2027-01-04 (4:00 PM – 4:30 PM)',
+      date: '2027-01-04',
+      slot: '4:00 PM – 4:30 PM'
+    });
+    assert.strictEqual(combinedEmail.subject, 'Confidential STI Screening & PrEP Navigation Appointment Confirmation');
+    assert.match(combinedEmail.html, /STI Screening \+ PrEP Navigation/);
+    assert.match(combinedEmail.text, /Appointment Type: STI Screening \+ PrEP Navigation/);
+
+    const panelSrc = fs.readFileSync(path.join(ROOT, 'src/components/AppointmentBookingPanel.jsx'), 'utf8');
+    assert.ok(panelSrc.includes('Would you like to receive PrEP Navigation?'), 'STI box includes highlighted PrEP Navigation checkbox');
+    assert.ok(!panelSrc.includes('role="radiogroup" aria-label="Appointment Type"'), 'Separate PrEP radio selector removed');
   });
 });
