@@ -219,41 +219,35 @@ export function templateVolunteerAcknowledgment({ preferredName, fullName }) {
       Dear ${greetingName},
     </p>
     <p style="font-size: 15px; line-height: 1.6; color: #334155;">
-      Thank you for applying to volunteer with Diversity Collective Ventura County! Volunteers are the vital heartbeat of our safe harbor, youth programs, and annual Pride festival.
+      Thank you for applying to volunteer with Diversity Collective Ventura County! Our volunteers are at the heart of our Community Resource Center, community programs, and festival events.
     </p>
     <p style="font-size: 15px; line-height: 1.6; color: #334155;">
-      Our Volunteer Coordinator will review your application and reach out regarding our upcoming volunteer orientation and onboarding schedule.
+      Our team will review your application and follow up with upcoming event coordination details.
     </p>
-    <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px; margin: 20px 0;">
-      <h4 style="margin: 0 0 6px 0; color: #166534; font-size: 12px; text-transform: uppercase;">Youth Program Volunteers (Rainbow Umbrella & Little Unicorns)</h4>
-      <p style="margin: 0; font-size: 13px; color: #15803d; line-height: 1.5;">
-        Please note that volunteers directly supporting youth programs must be 21+ and complete a mandatory Live Scan fingerprint background check.
-      </p>
-    </div>
   `;
 
   return {
     subject: `Thank you for volunteering with DCVC! 🌟`,
     html: baseEmailWrapper({ title, headerSubtitle: 'Building community together', contentHtml }),
-    text: `Dear ${greetingName},\n\nThank you for applying to volunteer with Diversity Collective! Our volunteer coordinator will reach out to schedule an orientation.\n\nDiversity Collective Team`
+    text: `Dear ${greetingName},\n\nThank you for applying to volunteer with Diversity Collective Ventura County! Our team will review your application and follow up with upcoming event coordination details.\n\nDiversity Collective Team`
   };
 }
 
 /**
  * 4. Volunteer Application Notification (to Staff)
  */
-export function templateVolunteerStaffNotification({ preferredName, pronouns, legalName, fullName, email, phone, city, roles, availability, reference }) {
-  const rolesList = Array.isArray(roles) ? roles.join(', ') : roles;
+export function templateVolunteerStaffNotification({ preferredName, pronouns, fullName, email, phone, city, opportunities, roles, reference }) {
+  const resolvedList = Array.isArray(opportunities) ? opportunities : (Array.isArray(roles) ? roles : (opportunities || roles || ''));
+  const opportunitiesText = Array.isArray(resolvedList) ? resolvedList.join(', ') : String(resolvedList || '');
   const applicantName = preferredName || fullName || 'Applicant';
-  const applicantDisplay = `${applicantName}${pronouns ? ` (${pronouns})` : ''}${legalName && legalName !== applicantName ? ` [Legal Name: ${legalName}]` : ''}`;
+  const applicantDisplay = `${applicantName}${pronouns ? ` (${pronouns})` : ''}`;
   const contentHtml = `
     <div style="background-color: #f1f5f9; border-radius: 12px; padding: 18px; margin-bottom: 20px;">
       <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Applicant:</strong> ${applicantDisplay}</p>
       <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Email:</strong> ${email}</p>
       <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Phone:</strong> ${phone}</p>
       <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>City:</strong> ${city}</p>
-      <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Areas of Interest:</strong> ${rolesList || 'General'}</p>
-      <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Availability:</strong> ${availability || 'Flexible'}</p>
+      <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Volunteer Opportunities:</strong> ${opportunitiesText || 'Not specified'}</p>
       <p style="margin: 0; font-size: 12px; color: #64748b;"><strong>Reference:</strong> ${reference || 'N/A'}</p>
     </div>
   `;
@@ -261,7 +255,7 @@ export function templateVolunteerStaffNotification({ preferredName, pronouns, le
   return {
     subject: `[New Volunteer Application] ${applicantName} (${city})`,
     html: baseEmailWrapper({ title: 'New Volunteer Application', headerSubtitle: `${applicantName} • ${city}`, contentHtml }),
-    text: `New volunteer application from ${applicantDisplay} (${email}, ${phone}, ${city}). Areas: ${rolesList}`
+    text: `New volunteer application from ${applicantDisplay} (${email}, ${phone}, ${city}). Volunteer Opportunities: ${opportunitiesText || 'Not specified'}`
   };
 }
 

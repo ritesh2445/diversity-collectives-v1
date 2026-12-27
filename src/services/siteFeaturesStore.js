@@ -120,32 +120,31 @@ export const DEFAULT_FORM_SCHEMAS = {
   },
   volunteer: {
     id: 'volunteer',
-    schemaVersion: 3,
+    schemaVersion: 4,
     title: 'Volunteer Application Form',
-    description: 'Please share your background, availability, and areas of passion. Our volunteer coordinator conducts monthly orientation sessions.',
-    consentText: 'Volunteer Safety & Vetting Consent: Because Diversity Collective provides safe spaces for minor youth and vulnerable adults, I agree to comply with our Code of Conduct and standard volunteer vetting policies under our Privacy Policy.',
+    description: 'Select the community event opportunities you would like to support and share how we can reach you.',
+    consentText: '',
     submitLabel: 'Submit Volunteer Application',
     fields: [
-      { id: 'preferredName', label: 'Preferred Name', type: 'text', required: true, grid: 'half', badge: 'Primary Communication', placeholder: 'Jordan', helperText: 'The name our team, mentors, and community will use to address you.' },
-      { id: 'pronouns', label: 'Pronouns', type: 'text', required: false, grid: 'half', badge: 'Optional', placeholder: 'e.g. they/them, she/her, he/him', helperText: 'Helps us foster an affirming and respectful team environment.' },
-      { id: 'fullName', label: 'Full Legal Name', type: 'text', required: true, grid: 'half', badge: 'Confidential', placeholder: 'Legal First and Last Name', helperText: 'Preserved confidentially for background verification and safety records.' },
-      { id: 'email', label: 'Email Address', type: 'email', required: true, grid: 'half', placeholder: 'jordan@example.com', helperText: "Where we'll send orientation details and scheduling confirmations." },
-      { id: 'phone', label: 'Phone Number (Optional)', type: 'tel', required: false, grid: 'half', placeholder: '(805) 555-0144' },
-      { id: 'availability', label: 'General Availability', type: 'select', required: true, grid: 'half', defaultValue: 'Weekdays (Afternoons 1:00 – 5:00 PM)', options: [
-        'Weekdays (Afternoons 1:00 – 5:00 PM)',
-        'Friday Evenings (Youth Circles 5:00 – 8:00 PM)',
-        'Weekends (Special Events & Festivals)',
-        'Flexible / As Needed'
-      ] },
-      { id: 'areasOfInterest', label: 'Select Areas of Interest (Check all that apply)', type: 'checkbox_group', required: false, grid: 'full', options: [
-        'Community Resource Center Hospitality & Reception',
-        'Youth Programs (Rainbow Umbrella & Little Unicorns)',
-        'Diversity SHINES Outreach & Safer-Sex Kit Packing',
-        'Ventura County Pride Festival & Gala Event Logistics',
-        'Social Media, Photography & Community Outreach',
-        'Lending Library & Archive Curation'
-      ] },
-      { id: 'message', label: 'Why do you wish to volunteer with Diversity Collective?', type: 'textarea', required: false, grid: 'full', placeholder: 'Share a little about yourself, your hobbies, or any past volunteer experience...' }
+      {
+        id: 'opportunities',
+        label: 'Volunteer Opportunities',
+        type: 'checkbox_group',
+        required: true,
+        grid: 'full',
+        helperText: 'Select one or more upcoming community event opportunities you would like to support.',
+        options: [
+          'AIDS Walk',
+          'Pride Prom',
+          'Pride',
+          'Diversity Gala'
+        ]
+      },
+      { id: 'preferredName', label: 'Preferred Name', type: 'text', required: true, grid: 'half', badge: 'Primary Communication', placeholder: 'Jordan', helperText: 'The name our team and community will use to address you.' },
+      { id: 'pronouns', label: 'Pronouns', type: 'text', required: false, grid: 'half', placeholder: 'e.g. they/them, she/her, he/him', helperText: 'Helps us foster an affirming and respectful team environment.' },
+      { id: 'email', label: 'Email Address', type: 'email', required: true, grid: 'half', placeholder: 'jordan@example.com', helperText: "Where we'll send volunteer event updates and coordination details." },
+      { id: 'phone', label: 'Phone Number', type: 'tel', required: false, grid: 'half', placeholder: '(805) 555-0144' },
+      { id: 'message', label: 'Why do you wish to volunteer with Diversity Collective?', type: 'textarea', required: false, grid: 'full', placeholder: 'Share a little about yourself or any past event volunteer experience...' }
     ]
   },
   training: {
@@ -390,7 +389,7 @@ function mergeFeatures(raw) {
       const merged = { ...base.formSchemas };
       const V1_DEFAULT_IDS = {
         contact: new Set(['name', 'email', 'phone', 'topic', 'message']),
-        volunteer: new Set(['name', 'email', 'phone', 'role', 'availability']),
+        volunteer: new Set(['name', 'fullName', 'preferredName', 'pronouns', 'email', 'phone', 'role', 'availability', 'areasOfInterest', 'message']),
         training: new Set(['organization', 'contactName', 'email', 'headcount', 'notes']),
         directory_submit: new Set(['businessName', 'category', 'city', 'email', 'website']),
         hiv_screening: new Set(['name', 'contact', 'service', 'preferredLanguage', 'notes']),
@@ -442,6 +441,7 @@ function mergeFeatures(raw) {
           merged[formId] = {
             ...baseSchema,
             ...rawSchema,
+            ...(formId === 'volunteer' && /Code of Conduct/i.test(String(rawSchema.consentText || '')) ? { consentText: '' } : {}),
             ...(baseVersion >= 2 ? { schemaVersion: Math.max(baseVersion, rawVersion) } : {}),
             fields: formId === 'hiv_screening'
               ? mergedFields
@@ -455,7 +455,32 @@ function mergeFeatures(raw) {
                     }
                     return f;
                   })
-              : mergedFields
+              : formId === 'volunteer'
+                ? (() => {
+                    const cleaned = mergedFields
+                      .filter((f) => f && f.id !== 'fullName' && f.id !== 'availability' && f.id !== 'areasOfInterest')
+                      .map((f) => {
+                        if (f.id === 'pronouns') {
+                          const { badge: _dropOptional, ...rest } = f;
+                          return { ...rest, required: false, label: String(f.label || 'Pronouns').replace(/\s*\(Optional\)\s*/i, '').trim() };
+                        }
+                        if (f.id === 'opportunities') {
+                          return {
+                            ...f,
+                            type: 'checkbox_group',
+                            required: true,
+                            options: ['AIDS Walk', 'Pride Prom', 'Pride', 'Diversity Gala']
+                          };
+                        }
+                        return f;
+                      });
+                    if (!cleaned.some((f) => f.id === 'opportunities')) {
+                      const oppDefault = baseFields.find((bf) => bf.id === 'opportunities');
+                      if (oppDefault) cleaned.unshift(oppDefault);
+                    }
+                    return cleaned;
+                  })()
+                : mergedFields
           };
         }
       }

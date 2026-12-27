@@ -25,46 +25,54 @@ import { orgInfo } from '../data/dcvcData';
 import { usePageMeta } from '../utils/seo';
 import { useVolunteerPathwayState } from '../hooks/useVolunteerPathwayEnabled';
 
-const VOLUNTEER_PATHWAYS = [
+export const VOLUNTEER_OPPORTUNITIES = [
   {
-    icon: '🏠',
-    badge: 'Drop-In & Care',
-    title: 'Center Hospitality',
-    description: 'Welcoming drop-in guests, assisting with computer lab access, and answering community telephone inquiries.',
+    id: 'AIDS Walk',
+    icon: '🎗️',
+    badge: 'Community Event',
+    title: 'AIDS Walk',
+    description: 'Support check-in, route hospitality, and community engagement for AIDS Walk Ventura.',
+    cardClass: 'bg-gradient-to-br from-rose-50/95 via-white to-pink-50/75 border-rose-200 hover:border-rose-400 hover:shadow-[0_14px_34px_-10px_rgba(244,63,94,0.34)]',
+    selectedClass: 'ring-2 ring-rose-500 border-rose-500 shadow-lg',
+    stripClass: 'from-rose-500 via-pink-500 to-amber-400',
+    glowClass: 'bg-rose-400/20',
+    iconBgClass: 'bg-rose-100 border-rose-200',
+    badgeClass: 'text-rose-800 bg-rose-100/80 border-rose-200'
+  },
+  {
+    id: 'Pride Prom',
+    icon: '✨',
+    badge: 'Annual Event',
+    title: 'Pride Prom',
+    description: 'Help with event setup, welcoming guests, and celebration logistics for Pride Prom.',
     cardClass: 'bg-gradient-to-br from-purple-50/95 via-white to-fuchsia-50/75 border-purple-200 hover:border-purple-400 hover:shadow-[0_14px_34px_-10px_rgba(147,51,234,0.38)]',
+    selectedClass: 'ring-2 ring-purple-600 border-purple-600 shadow-lg',
     stripClass: 'from-purple-600 via-fuchsia-500 to-purple-400',
     glowClass: 'bg-purple-400/20',
     iconBgClass: 'bg-purple-100 border-purple-200',
     badgeClass: 'text-purple-800 bg-purple-100/80 border-purple-200'
   },
   {
+    id: 'Pride',
     icon: '🌈',
-    badge: 'Youth Ages 9–23',
-    title: 'Youth Mentorship',
-    description: 'Supporting adult facilitation for Friday Rainbow Umbrella circles and craft workshops for Little Unicorns.',
-    cardClass: 'bg-gradient-to-br from-rose-50/95 via-white to-pink-50/75 border-rose-200 hover:border-rose-400 hover:shadow-[0_14px_34px_-10px_rgba(244,63,94,0.34)]',
-    stripClass: 'from-rose-500 via-fuchsia-500 to-amber-400',
-    glowClass: 'bg-rose-400/20',
-    iconBgClass: 'bg-rose-100 border-rose-200',
-    badgeClass: 'text-rose-800 bg-rose-100/80 border-rose-200'
-  },
-  {
-    icon: '🩺',
-    badge: 'Diversity SHINES',
-    title: 'Health & Outreach',
-    description: "Packing 'SHINE With Me' safer-sex kits and tabling at local college wellness fairs and community festivals.",
+    badge: 'Festival Event',
+    title: 'Pride',
+    description: 'Assist with Ventura County Pride festival welcoming, booth coordination, and event operations.',
     cardClass: 'bg-gradient-to-br from-emerald-50/95 via-white to-teal-50/75 border-emerald-200 hover:border-emerald-400 hover:shadow-[0_14px_34px_-10px_rgba(16,185,129,0.38)]',
+    selectedClass: 'ring-2 ring-emerald-600 border-emerald-600 shadow-lg',
     stripClass: 'from-emerald-500 via-teal-500 to-cyan-400',
     glowClass: 'bg-emerald-400/20',
     iconBgClass: 'bg-emerald-100 border-emerald-200',
     badgeClass: 'text-emerald-800 bg-emerald-100/80 border-emerald-200'
   },
   {
+    id: 'Diversity Gala',
     icon: '🎉',
-    badge: 'Events & Pride',
-    title: 'Pride & Galas',
-    description: 'Ventura County Pride staging, ticketing, green-room coordination, and AIDS Walk operations.',
+    badge: 'Annual Benefit',
+    title: 'Diversity Gala',
+    description: 'Support guest check-in, hospitality, and evening coordination for the annual Diversity Gala.',
     cardClass: 'bg-gradient-to-br from-amber-50/95 via-white to-orange-50/75 border-amber-200 hover:border-amber-400 hover:shadow-[0_14px_34px_-10px_rgba(245,158,11,0.40)]',
+    selectedClass: 'ring-2 ring-amber-500 border-amber-500 shadow-lg',
     stripClass: 'from-amber-500 via-orange-500 to-rose-500',
     glowClass: 'bg-amber-400/20',
     iconBgClass: 'bg-amber-100 border-amber-200',
@@ -73,20 +81,18 @@ const VOLUNTEER_PATHWAYS = [
 ];
 
 const STANDARD_VOLUNTEER_FIELDS = [
+  'opportunities',
   'preferredName',
   'pronouns',
-  'fullName',
   'email',
   'phone',
-  'availability',
-  'areasOfInterest',
   'message'
 ];
 
 export default function Volunteer() {
   usePageMeta({
-    title: 'Volunteer Pathways & Community Action',
-    description: 'Join our grassroots volunteer team. Assist with LGBTQ+ youth groups, free health screening kit packing, Pride festival operations, and center hospitality.',
+    title: 'Volunteer Opportunities & Community Action',
+    description: 'Volunteer with Diversity Collective Ventura County for community events including AIDS Walk, Pride Prom, Pride, and Diversity Gala.',
     canonicalPath: '/volunteer'
   });
 
@@ -96,8 +102,7 @@ export default function Volunteer() {
   const [statusMsg, setStatusMsg] = useState('');
   const [formData, setFormData] = useState(() => ({
     ...buildInitialValues(schema.fields, {
-      availability: 'Weekdays (Afternoons 1:00 – 5:00 PM)',
-      areasOfInterest: []
+      opportunities: []
     }),
     backgroundCheckConsent: false,
     turnstileToken: ''
@@ -134,27 +139,33 @@ export default function Volunteer() {
 
     if (!formData.backgroundCheckConsent) {
       setStatus('error');
-      setStatusMsg('Please provide consent for our standard volunteer vetting policy.');
+      setStatusMsg('Please confirm the volunteer consent checkbox before submitting.');
       return;
     }
 
+    const selectedOpportunities = Array.isArray(formData.opportunities) ? formData.opportunities : [];
     const extraFieldsNote = formatCustomFieldsSummary(schema.fields, formData, STANDARD_VOLUNTEER_FIELDS);
     const composedMessage = [formData.message || '', extraFieldsNote].filter(Boolean).join('\n\n');
 
     setStatus('loading');
     const res = await submitVolunteer({
-      ...formData,
-      preferredName: formData.preferredName || formData.fullName || formData.name,
-      fullName: formData.fullName || formData.name || formData.preferredName,
-      message: composedMessage
+      preferredName: formData.preferredName || '',
+      pronouns: formData.pronouns || '',
+      email: formData.email || '',
+      phone: formData.phone || '',
+      opportunities: selectedOpportunities,
+      roles: selectedOpportunities,
+      message: composedMessage,
+      backgroundCheckConsent: Boolean(formData.backgroundCheckConsent),
+      turnstileToken: formData.turnstileToken || ''
     });
 
     if (res.success) {
       setStatus('success');
-      const confirmationGreeting = formData.preferredName || formData.fullName || formData.name;
+      const confirmationGreeting = formData.preferredName || 'Friend';
       setStatusMsg(
         res.message ||
-        `Thank you, ${confirmationGreeting || 'Friend'}! Your volunteer application has been received. Our volunteer coordinator will reach out to schedule an orientation.`
+        `Thank you, ${confirmationGreeting}! Your volunteer application has been received. Our team will reach out with upcoming event details.`
       );
       try {
         confetti({
@@ -227,46 +238,65 @@ export default function Volunteer() {
             <span className="font-serif italic font-normal text-emerald-700">Make an Impact.</span>
           </h1>
           <p className="font-serif italic text-xl md:text-2xl text-slate-700 leading-relaxed pt-2">
-            "We do what we do, because of you." Our volunteers are the warm heart of our Community Resource Center, youth peer circles, and festival operations.
+            We do what we do, because of you. Our volunteers are at the heart of our Community Resource Center, community programs, and festival events.
           </p>
         </div>
       </section>
 
-      {/* Volunteer Pathways Showcase */}
-      <section className="container-clean py-12">
+      {/* Selectable Volunteer Opportunities Showcase */}
+      <section className="container-clean py-12" aria-label="Volunteer Opportunities">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+            Select one or more event opportunities below (or in the form)
+          </p>
+          {Array.isArray(formData.opportunities) && formData.opportunities.length > 0 && (
+            <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+              Selected: {formData.opportunities.join(', ')}
+            </span>
+          )}
+        </div>
         <MobileCarousel cols={4} autoScrollMs={0} cardClassName="h-full flex flex-col">
-          {VOLUNTEER_PATHWAYS.map((pathway) => (
-            <div
-              key={pathway.title}
-              className={`group relative overflow-hidden p-6 rounded-3xl border-2 shadow-sm hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between gap-3.5 h-full ${pathway.cardClass}`}
-            >
-              {/* Top vibrant accent bar */}
-              <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${pathway.stripClass}`} />
+          {VOLUNTEER_OPPORTUNITIES.map((opportunity) => {
+            const isSelected = Array.isArray(formData.opportunities) && formData.opportunities.includes(opportunity.id);
+            return (
+              <button
+                key={opportunity.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => handleOptionToggle('opportunities', opportunity.id)}
+                className={`group relative overflow-hidden p-6 rounded-3xl border-2 shadow-sm hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between gap-3.5 h-full text-left cursor-pointer ${opportunity.cardClass} ${isSelected ? opportunity.selectedClass : ''}`}
+              >
+                {/* Top vibrant accent bar */}
+                <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${opportunity.stripClass}`} />
 
-              {/* Soft radial cursor-hover halo */}
-              <div
-                className={`absolute -top-10 -right-10 w-32 h-32 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none ${pathway.glowClass}`}
-                aria-hidden="true"
-              />
+                {/* Soft radial cursor-hover halo */}
+                <div
+                  className={`absolute -top-10 -right-10 w-32 h-32 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none ${opportunity.glowClass}`}
+                  aria-hidden="true"
+                />
 
-              <div className="relative z-10 space-y-3 pt-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`w-11 h-11 rounded-2xl border flex items-center justify-center text-2xl shadow-2xs group-hover:scale-110 transition-transform duration-300 ${pathway.iconBgClass}`}>
-                    {pathway.icon}
-                  </span>
-                  <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${pathway.badgeClass}`}>
-                    {pathway.badge}
-                  </span>
+                <div className="relative z-10 space-y-3 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`w-11 h-11 rounded-2xl border flex items-center justify-center text-2xl shadow-2xs group-hover:scale-110 transition-transform duration-300 ${opportunity.iconBgClass}`}>
+                      {opportunity.icon}
+                    </span>
+                    <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                      isSelected ? 'bg-emerald-700 text-white border-emerald-700' : opportunity.badgeClass
+                    }`}>
+                      {isSelected && <CheckCircle2 className="w-3 h-3" />}
+                      <span>{isSelected ? 'Selected' : opportunity.badge}</span>
+                    </span>
+                  </div>
+                  <h3 className="font-display text-lg font-extrabold text-slate-950 tracking-tight">
+                    {opportunity.title}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed font-medium">
+                    {opportunity.description}
+                  </p>
                 </div>
-                <h3 className="font-display text-lg font-extrabold text-slate-950 tracking-tight">
-                  {pathway.title}
-                </h3>
-                <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed font-medium">
-                  {pathway.description}
-                </p>
-              </div>
-            </div>
-          ))}
+              </button>
+            );
+          })}
         </MobileCarousel>
       </section>
 
@@ -282,7 +312,7 @@ export default function Volunteer() {
               {schema?.title || 'Volunteer Application Form'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 font-medium">
-              {schema?.description || 'Please share your background, availability, and areas of passion. Our volunteer coordinator conducts monthly orientation sessions.'}
+              {schema?.description || 'Select the community event opportunities you would like to support and share how we can reach you.'}
             </p>
           </div>
 
@@ -304,7 +334,7 @@ export default function Volunteer() {
                 onToggleOption={handleOptionToggle}
               />
 
-              {/* Vetting & Background Check Consent */}
+              {/* Volunteer Consent & Privacy Notice (unchecked by default) */}
               <div className="flex items-start gap-3 p-4 bg-emerald-50/70 rounded-xl border border-emerald-200">
                 <input
                   id="bgCheck"
@@ -315,11 +345,14 @@ export default function Volunteer() {
                   className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
                 />
                 <label htmlFor="bgCheck" className="text-xs text-slate-700 leading-relaxed font-medium">
-                  {schema?.consentText || (
-                    <>
-                      <strong>Volunteer Safety & Vetting Consent:</strong> Because Diversity Collective provides safe spaces for minor youth and vulnerable adults, I agree to comply with our <Link to="/terms" className="text-emerald-700 font-bold underline hover:text-emerald-900">Code of Conduct</Link> and standard volunteer vetting policies under our <Link to="/privacy" className="text-emerald-700 font-bold underline hover:text-emerald-900">Privacy Policy</Link>.
-                    </>
-                  )} <span className="text-rose-600">*</span>
+                  <strong>Volunteer Safety &amp; Privacy Consent:</strong> I understand that Diversity Collective Ventura County reviews volunteer applications to maintain safe, affirming community events, and I consent to my application details being handled under our{' '}
+                  <Link
+                    to="/privacy"
+                    className="text-emerald-700 font-bold underline hover:text-emerald-900"
+                  >
+                    Privacy Policy
+                  </Link>
+                  . <span className="text-rose-600">*</span>
                 </label>
               </div>
 

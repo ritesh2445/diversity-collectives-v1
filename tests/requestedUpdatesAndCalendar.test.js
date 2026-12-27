@@ -205,11 +205,11 @@ describe('DCVC Requested Updates & Weekly Recurring Calendar Engine', () => {
       assert.strictEqual(res2.success, false);
     });
 
-    it('addresses volunteer by Preferred Name in confirmation message and data', async () => {
+    it('addresses volunteer by Preferred Name in confirmation message and data without requiring Legal Name', async () => {
       const res = await submitVolunteer({
         preferredName: 'River',
         pronouns: 'they/them',
-        fullName: 'River Legal Harrison',
+        opportunities: ['AIDS Walk', 'Pride'],
         email: 'river@example.com',
         backgroundCheckConsent: true
       });
@@ -218,7 +218,7 @@ describe('DCVC Requested Updates & Weekly Recurring Calendar Engine', () => {
       assert.match(res.message, /Thank you, River!/, 'Must address volunteer by Preferred Name');
       assert.strictEqual(res.data.preferredName, 'River');
       assert.strictEqual(res.data.pronouns, 'they/them');
-      assert.strictEqual(res.data.fullName, 'River Legal Harrison');
+      assert.deepStrictEqual(res.data.opportunities, ['AIDS Walk', 'Pride']);
     });
   });
 

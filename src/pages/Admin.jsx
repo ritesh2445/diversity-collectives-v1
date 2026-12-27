@@ -2741,12 +2741,13 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
       });
     } else if (type === 'volunteer') {
       setNewInquiryForm({
+        preferred_name: '',
         full_name: '',
+        pronouns: '',
         email: '',
         phone: '',
         city: 'Ventura',
-        availability: 'Weekends',
-        roles_of_interest: '["Community Outreach", "Event Support"]',
+        roles_of_interest: '["AIDS Walk", "Pride"]',
         skills_experience: '',
         status: 'unread',
         notes: ''
@@ -6416,7 +6417,20 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                               {inq.phone && <span className="text-[10px] text-slate-400 block">{inq.phone}</span>}
                             </td>
                             <td className="py-3 px-4 max-w-md">
-                              <span className="font-bold text-slate-800 block truncate">{inq.subject || inq.topic || inq.course_title || inq.barrier_description || 'General Inquiry'}</span>
+                              {inquiryType === 'volunteer' && inq.roles_of_interest ? (
+                                <span className="font-bold text-slate-800 block truncate">
+                                  {(() => {
+                                    try {
+                                      const parsed = JSON.parse(inq.roles_of_interest);
+                                      return Array.isArray(parsed) && parsed.length > 0 ? parsed.join(', ') : 'Volunteer Application';
+                                    } catch {
+                                      return String(inq.roles_of_interest);
+                                    }
+                                  })()}
+                                </span>
+                              ) : (
+                                <span className="font-bold text-slate-800 block truncate">{inq.subject || inq.topic || inq.course_title || inq.barrier_description || 'General Inquiry'}</span>
+                              )}
                               <span className="text-[11px] text-slate-500 line-clamp-2">{inq.message || inq.skills_experience || inq.goals_and_notes || ''}</span>
                               {(inq.city || inq.organization_name) && (
                                 <span className="text-[10px] text-purple-700 font-medium block mt-0.5">
@@ -6834,9 +6848,9 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                                 </span>
                               )}
                             </div>
-                            {selectedInquiryView.full_name && (selectedInquiryView.preferred_name || selectedInquiryView.preferredName) && (
+                            {selectedInquiryView.legal_name && selectedInquiryView.legal_name !== (selectedInquiryView.preferred_name || selectedInquiryView.preferredName || selectedInquiryView.full_name) && (
                               <span className="text-[11px] text-slate-500 block mt-1">
-                                Legal Name (Confidential): <strong className="text-slate-700">{selectedInquiryView.full_name}</strong>
+                                Historical Record Name: <strong className="text-slate-700">{selectedInquiryView.legal_name}</strong>
                               </span>
                             )}
                           </div>
@@ -6909,8 +6923,24 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
 
                         {selectedInquiryView.roles_of_interest && (
                           <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Volunteer Roles of Interest</span>
-                            <p className="text-xs font-medium text-slate-800 mt-0.5">{selectedInquiryView.roles_of_interest}</p>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Volunteer Opportunities</span>
+                            <div className="flex flex-wrap gap-1.5 mt-1">
+                              {(() => {
+                                try {
+                                  const parsed = JSON.parse(selectedInquiryView.roles_of_interest);
+                                  if (Array.isArray(parsed) && parsed.length > 0) {
+                                    return parsed.map((opp, idx) => (
+                                      <span key={idx} className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-bold">
+                                        {opp}
+                                      </span>
+                                    ));
+                                  }
+                                } catch {
+                                  // fall back to plain string
+                                }
+                                return <p className="text-xs font-medium text-slate-800">{selectedInquiryView.roles_of_interest}</p>;
+                              })()}
+                            </div>
                           </div>
                         )}
 
@@ -7766,15 +7796,27 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                       <>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Full Name *</label>
+                            <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Preferred Name *</label>
                             <input
                               type="text"
-                              value={newInquiryForm.full_name || newInquiryForm.name || ''}
-                              onChange={(e) => setNewInquiryForm(prev => ({ ...prev, full_name: e.target.value, name: e.target.value }))}
+                              value={newInquiryForm.preferred_name || newInquiryForm.full_name || newInquiryForm.name || ''}
+                              onChange={(e) => setNewInquiryForm(prev => ({ ...prev, preferred_name: e.target.value, full_name: e.target.value, name: e.target.value }))}
                               className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
                               required
                             />
                           </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Pronouns</label>
+                            <input
+                              type="text"
+                              value={newInquiryForm.pronouns || ''}
+                              onChange={(e) => setNewInquiryForm(prev => ({ ...prev, pronouns: e.target.value }))}
+                              placeholder="e.g. they/them, she/her, he/him"
+                              className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Email *</label>
                             <input
@@ -7785,8 +7827,6 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                               required
                             />
                           </div>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Phone</label>
                             <input
@@ -7796,23 +7836,14 @@ function AdminPortal({ auth0 = FALLBACK_AUTH0 }) {
                               className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
                             />
                           </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">City</label>
-                            <input
-                              type="text"
-                              value={newInquiryForm.city || 'Ventura'}
-                              onChange={(e) => setNewInquiryForm(prev => ({ ...prev, city: e.target.value }))}
-                              className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
-                            />
-                          </div>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Roles of Interest</label>
+                          <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">Volunteer Opportunities</label>
                           <input
                             type="text"
                             value={newInquiryForm.roles_of_interest || ''}
                             onChange={(e) => setNewInquiryForm(prev => ({ ...prev, roles_of_interest: e.target.value }))}
-                            placeholder="e.g. ['Event Support', 'Community Outreach']"
+                            placeholder='["AIDS Walk", "Pride Prom", "Pride", "Diversity Gala"]'
                             className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-600 font-medium"
                           />
                         </div>

@@ -450,7 +450,7 @@ export default function Sponsorships() {
             </div>
           </div>
 
-          <div className="rounded-3xl border border-purple-200/90 bg-white/95 shadow-md overflow-hidden">
+          <div className="rounded-3xl border-2 border-purple-300/90 bg-white/95 shadow-md overflow-hidden">
             {/* PDF-style header bar */}
             <div className="bg-gradient-to-r from-[#5A1E65] via-purple-800 to-indigo-900 text-white px-5 py-3.5 border-b-4 border-amber-400 flex items-center justify-between gap-4">
               <span className="text-xs font-extrabold uppercase tracking-wider">
@@ -464,15 +464,15 @@ export default function Sponsorships() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] text-left border-collapse">
                 <thead>
-                  <tr className="text-xs font-extrabold">
-                    <th scope="col" className="py-4 px-4 sm:px-5 w-52 bg-slate-900 text-white border-r border-slate-700">
+                  <tr className="text-xs font-extrabold border-b-2 border-slate-400">
+                    <th scope="col" className="py-4 px-4 sm:px-5 w-52 bg-slate-900 text-white border-r-2 border-slate-600">
                       Benefit &amp; Alignment
                     </th>
                     {(pageContent.tiers || DEFAULT_SPONSORSHIP_PAGE_CONTENT.tiers).slice(0, 4).map((tier, cIdx) => {
                       const colHeads = [
-                        { th: 'bg-[#5A1E65] text-white border-r border-purple-400/40', price: 'text-amber-300' },
-                        { th: 'bg-[#3730A3] text-white border-r border-indigo-400/40', price: 'text-amber-200' },
-                        { th: 'bg-[#9D174D] text-white border-r border-rose-400/40', price: 'text-amber-200' },
+                        { th: 'bg-[#5A1E65] text-white border-r-2 border-purple-400/50', price: 'text-amber-300' },
+                        { th: 'bg-[#3730A3] text-white border-r-2 border-indigo-400/50', price: 'text-amber-200' },
+                        { th: 'bg-[#9D174D] text-white border-r-2 border-rose-400/50', price: 'text-amber-200' },
                         { th: 'bg-[#0F766E] text-white', price: 'text-amber-200' }
                       ][cIdx];
                       return (
@@ -486,21 +486,21 @@ export default function Sponsorships() {
                     })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/90 text-xs">
+                <tbody className="divide-y-2 divide-slate-300 text-xs">
                   {(pageContent.comparisonRows || DEFAULT_SPONSORSHIP_PAGE_CONTENT.comparisonRows).map((row, idx) => {
                     const colBg = [
                       idx % 2 === 0
-                        ? 'bg-purple-50/70 border-l border-purple-200/70'
-                        : 'bg-purple-50/95 border-l border-purple-200/70',
+                        ? 'bg-purple-50/70 border-l-2 border-purple-300'
+                        : 'bg-purple-50/95 border-l-2 border-purple-300',
                       idx % 2 === 0
-                        ? 'bg-sky-50/70 border-l border-sky-200/70'
-                        : 'bg-sky-50/95 border-l border-sky-200/70',
+                        ? 'bg-sky-50/70 border-l-2 border-sky-300'
+                        : 'bg-sky-50/95 border-l-2 border-sky-300',
                       idx % 2 === 0
-                        ? 'bg-rose-50/65 border-l border-rose-200/70'
-                        : 'bg-rose-50/95 border-l border-rose-200/70',
+                        ? 'bg-rose-50/65 border-l-2 border-rose-300'
+                        : 'bg-rose-50/95 border-l-2 border-rose-300',
                       idx % 2 === 0
-                        ? 'bg-emerald-50/65 border-l border-emerald-200/70'
-                        : 'bg-emerald-50/95 border-l border-emerald-200/70'
+                        ? 'bg-emerald-50/65 border-l-2 border-emerald-300'
+                        : 'bg-emerald-50/95 border-l-2 border-emerald-300'
                     ];
                     const checkBadges = [
                       'bg-[#5A1E65] text-white',
@@ -512,7 +512,7 @@ export default function Sponsorships() {
                     return (
                       <tr
                         key={`${row.feature}-${idx}`}
-                        className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'}
+                        className={`border-b-2 border-slate-300 last:border-b-0 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'}`}
                       >
                         <th scope="row" className={`py-4 px-4 sm:px-5 font-extrabold text-slate-950 align-top ${idx % 2 === 0 ? 'bg-amber-50/45' : 'bg-amber-50/75'}`}>
                           {row.feature}

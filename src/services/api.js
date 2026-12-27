@@ -249,34 +249,33 @@ export async function submitInquiry(data) {
 export async function submitVolunteer(data) {
   const {
     preferredName,
+    name,
     pronouns,
-    fullName,
     email,
     phone,
     city = 'Ventura County',
-    areasOfInterest,
+    opportunities,
     roles,
-    availability,
     message,
     skills,
     backgroundCheckConsent,
     consent,
     turnstileToken
   } = data;
-  const resolvedRoles = roles || areasOfInterest || [];
+  const resolvedOpportunities = Array.isArray(opportunities)
+    ? opportunities
+    : (Array.isArray(roles) ? roles : []);
   const resolvedConsent = Boolean(backgroundCheckConsent ?? consent);
-  const effectivePreferredName = (preferredName || '').trim();
-  const effectiveFullName = (fullName || '').trim();
-  const primaryName = effectivePreferredName || effectiveFullName;
+  const primaryName = String(preferredName || name || '').trim();
 
   if (!primaryName) {
-    return { success: false, message: 'Name is required.', errors: { fullName: 'Name is required' } };
+    return { success: false, message: 'Preferred name is required.', errors: { preferredName: 'Preferred name is required' } };
   }
   if (!email?.trim() || !email.includes('@')) {
     return { success: false, message: 'Valid email address is required.', errors: { email: 'Valid email is required' } };
   }
   if (!resolvedConsent) {
-    return { success: false, message: 'Consent for background verification is required for youth-serving volunteer roles.', errors: { backgroundCheckConsent: 'Consent required' } };
+    return { success: false, message: 'Please confirm the volunteer consent checkbox before submitting.', errors: { backgroundCheckConsent: 'Consent required' } };
   }
 
   try {
@@ -284,17 +283,15 @@ export async function submitVolunteer(data) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        preferredName: effectivePreferredName || effectiveFullName,
+        preferredName: primaryName,
         pronouns: (pronouns || '').trim(),
-        fullName: effectiveFullName || effectivePreferredName,
-        email,
-        phone,
+        email: email.trim(),
+        phone: (phone || '').trim(),
         city,
-        areasOfInterest: resolvedRoles,
-        roles: resolvedRoles,
-        availability,
-        message,
-        skills: skills || message,
+        opportunities: resolvedOpportunities,
+        roles: resolvedOpportunities,
+        message: message || '',
+        skills: skills || message || '',
         backgroundCheckConsent: resolvedConsent,
         consent: resolvedConsent,
         turnstileToken,
@@ -306,12 +303,12 @@ export async function submitVolunteer(data) {
       const json = await res.json();
       return {
         success: true,
-        message: `Thank you, ${primaryName}! Your volunteer application has been received. Our volunteer coordinator will reach out to schedule an orientation.`,
+        message: `Thank you, ${primaryName}! Your volunteer application has been received. Our team will reach out with upcoming event details.`,
         data: {
           ...json,
-          preferredName: effectivePreferredName || effectiveFullName,
+          preferredName: primaryName,
           pronouns: (pronouns || '').trim(),
-          fullName: effectiveFullName || effectivePreferredName
+          opportunities: resolvedOpportunities
         }
       };
     } else {
@@ -324,13 +321,13 @@ export async function submitVolunteer(data) {
 
   return {
     success: true,
-    message: `Thank you, ${primaryName}! Your volunteer application has been received. Our volunteer coordinator will reach out to schedule an orientation.`,
+    message: `Thank you, ${primaryName}! Your volunteer application has been received. Our team will reach out with upcoming event details.`,
     data: {
       id: `vol_${Date.now()}`,
-      preferredName: effectivePreferredName || effectiveFullName,
+      preferredName: primaryName,
       pronouns: (pronouns || '').trim(),
-      fullName: effectiveFullName || effectivePreferredName,
-      email,
+      opportunities: resolvedOpportunities,
+      email: email.trim(),
       queued: true
     }
   };

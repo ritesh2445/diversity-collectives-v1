@@ -3891,14 +3891,15 @@ export default {
           return errorResponse('Security verification failed', 400, turnstile.error, cors);
         }
 
-        const preferredName = (body.preferredName || '').trim();
+        const preferredName = (body.preferredName || body.name || '').trim();
         const pronouns = (body.pronouns || '').trim();
-        const fullName = (body.fullName || '').trim();
-        const effectiveDisplayName = preferredName || fullName;
+        const effectiveDisplayName = preferredName || (body.fullName || '').trim();
         const email = (body.email || '').trim().toLowerCase();
         const phone = (body.phone || '').trim();
         const city = (body.city || 'Ventura County').trim();
-        const roles = Array.isArray(body.roles) ? body.roles : (Array.isArray(body.areasOfInterest) ? body.areasOfInterest : []);
+        const opportunities = Array.isArray(body.opportunities)
+          ? body.opportunities
+          : (Array.isArray(body.roles) ? body.roles : []);
         const consent = Boolean(body.consent ?? body.backgroundCheckConsent);
 
         if (!effectiveDisplayName || !email || !email.includes('@') || !consent) {
@@ -3909,7 +3910,7 @@ export default {
         const db = getDb(env);
 
         if (db) {
-          // Ensure additive columns exist
+          // Ensure additive columns exist (never drop or mutate historical columns)
           await db.execute({ sql: `ALTER TABLE volunteer_applications ADD COLUMN preferred_name TEXT`, args: [] }).catch(() => {});
           await db.execute({ sql: `ALTER TABLE volunteer_applications ADD COLUMN pronouns TEXT`, args: [] }).catch(() => {});
           await db.execute({ sql: `ALTER TABLE volunteer_applications ADD COLUMN legal_name TEXT`, args: [] }).catch(() => {});
@@ -3920,14 +3921,14 @@ export default {
             args: [
               id,
               effectiveDisplayName,
-              preferredName || effectiveDisplayName,
+              effectiveDisplayName,
               pronouns || '',
-              fullName || '',
+              '',
               email,
               phone || 'Not provided',
               city,
-              body.availability || '',
-              JSON.stringify(roles),
+              '',
+              JSON.stringify(opportunities),
               body.skills || body.message || '',
               body.livedExperience || '',
               1
@@ -3943,9 +3944,9 @@ export default {
                 email,
                 phone || 'Not provided',
                 city,
-                body.availability || '',
-                JSON.stringify(roles),
-                `Preferred: ${effectiveDisplayName}${pronouns ? ` (${pronouns})` : ''} | Legal: ${fullName}\n${body.skills || body.message || ''}`,
+                '',
+                JSON.stringify(opportunities),
+                `Preferred: ${effectiveDisplayName}${pronouns ? ` (${pronouns})` : ''}\n${body.skills || body.message || ''}`,
                 body.livedExperience || '',
                 1
               ]
@@ -3954,20 +3955,17 @@ export default {
         }
 
         const staffTpl = templateVolunteerStaffNotification({
-          preferredName,
+          preferredName: effectiveDisplayName,
           pronouns,
-          legalName: fullName,
-          fullName: `${effectiveDisplayName}${pronouns ? ` (${pronouns})` : ''}${fullName && fullName !== effectiveDisplayName ? ` [Legal: ${fullName}]` : ''}`,
           email,
           phone: phone || 'Not provided',
           city,
-          roles,
-          availability: body.availability || 'Flexible',
+          opportunities,
+          roles: opportunities,
           reference: id
         });
         const userTpl = templateVolunteerAcknowledgment({
-          preferredName: effectiveDisplayName,
-          fullName: effectiveDisplayName
+          preferredName: effectiveDisplayName
         });
 
         await Promise.allSettled([
